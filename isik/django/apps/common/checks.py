@@ -11,16 +11,15 @@ by the enums here rather than by strings:
         Check.HISTORY_INDEXES: {CheckOption.ENABLED: False},
     }
 
-Every check takes `CheckOption.ENABLED` (default True, but False for `Check.DECLARED_NAMES` - a policy,
-not a fault) and `CheckOption.SEVERITY` (a `Severity`, default the check's own). A check over routed
-views takes `CheckOption.URLCONFS` - every urlconf the project serves by default (`project_urlconfs()`),
-and a warning, `isik.W003`, names each served one it is told to skip. A check over models takes
-`CheckOption.APPS`, app labels - the project's own apps by default (`project_app_configs()`).
-`Check.DOCUMENTATION` and `Check.DECLARED_NAMES` also take `CheckOption.INHERITED_FROM_LIBRARIES` - True by
-default; False leaves out the fields a model inherits unchanged from a library's abstract base.
-`Check.DECLARED_NAMES` takes `CheckOption.NAMES` too, the set of `Name` members it holds a project's models
-to - every one by default. Anything else in
-`ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - is an error, `isik.E012`.
+Every check takes `CheckOption.ENABLED` (default True, but False for `Check.DECLARED_NAMES` and
+`Check.SCHEDULED_TASK_DESCRIPTIONS` - policies, not faults) and `CheckOption.SEVERITY` (a `Severity`, default the
+check's own). A check over routed views takes `CheckOption.URLCONFS` - every urlconf the project serves by default
+(`project_urlconfs()`), and a warning, `isik.W003`, names each served one it is told to skip. A check over models
+takes `CheckOption.APPS`, app labels - the project's own apps by default (`project_app_configs()`).
+`Check.DOCUMENTATION` and `Check.DECLARED_NAMES` also take `CheckOption.INHERITED_FROM_LIBRARIES` - True by default;
+False leaves out the fields a model inherits unchanged from a library's abstract base. `Check.DECLARED_NAMES` takes
+`CheckOption.NAMES` too, the set of `Name` members it holds a project's models to - every one by default. Anything
+else in `ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - is an error, `isik.E012`.
 
 | check                      | id                     | what it refuses                                              |
 |----------------------------|------------------------|--------------------------------------------------------------|
@@ -53,6 +52,7 @@ to - every one by default. Anything else in
 | Check.APPEND_ONLY_HISTORY  | isik.E030              | a history whose events can be edited, not saying why         |
 | Check.SCHEDULING           | isik.E031              | a scheduled task that can't run or can't be what it says     |
 | Check.RICH_TEXT            | isik.E032              | a rich text field whose format or attachments can't work     |
+| Check.SCHEDULED_TASK_DESCRIPTIONS | isik.E033 (off) | a scheduled task without a title or a description            |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -109,6 +109,7 @@ class Check(Enum):
     APPEND_ONLY_HISTORY = "append_only_history"
     SCHEDULING = "scheduling"
     RICH_TEXT = "rich_text"
+    SCHEDULED_TASK_DESCRIPTIONS = "scheduled_task_descriptions"
 
 
 class CheckOption(Enum):
@@ -174,10 +175,11 @@ CHECKS = {
     Check.APPEND_ONLY_HISTORY: (CheckOption.APPS,),
     Check.SCHEDULING: (),
     Check.RICH_TEXT: (),
+    Check.SCHEDULED_TASK_DESCRIPTIONS: (),
 }
 
 # Checks a project turns on, rather than off: each refuses what's a choice, not a mistake.
-OFF_UNLESS_ASKED = {Check.DECLARED_NAMES}
+OFF_UNLESS_ASKED = {Check.DECLARED_NAMES, Check.SCHEDULED_TASK_DESCRIPTIONS}
 
 DEFAULTS = {
     CheckOption.ENABLED: True,

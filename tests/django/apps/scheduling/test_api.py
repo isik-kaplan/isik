@@ -69,6 +69,8 @@ class TestReading:
         assert response.status_code == 200
         assert response.json() == {
             "name": CLEANUP,
+            "title": None,
+            "description": None,
             "task": "testapp.cleanup",
             "code": {"every": None, "crontab": "0 3 * * *", "paused": False, "on_restart": "code"},
             "saved": {"every": 3600, "crontab": None, "paused": False, "on_restart": None},
@@ -77,6 +79,13 @@ class TestReading:
             "run_by_hand_at": None,
             "last_run_at": None,
         }
+
+    def test_its_title_and_description(self, client, changed):
+        changed(CLEANUP, title="Clean up", description="Cleans up.")
+
+        body = client.get(URL).json()
+
+        assert (body["title"], body["description"]) == ("Clean up", "Cleans up.")
 
     def test_its_last_run(self, client):
         ran = timezone.now()

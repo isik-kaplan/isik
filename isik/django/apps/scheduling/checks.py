@@ -1,6 +1,7 @@
 """
 `isik.E031` - scheduled tasks that can't work: see `setting_problems()`, `declaration_problems()` and
-`history_problems()`.
+`history_problems()`. `isik.E033`, off unless a project turns it on - a scheduled task without a title or a
+description: see `description_problems()`.
 """
 
 from django.core.checks import Error, Tags
@@ -82,3 +83,31 @@ def scheduled_tasks_can_work(options, **kwargs):
     hint = _("See isik.django.apps.scheduling.")
     problems = setting_problems() + declaration_problems() + history_problems()
     return [Error(problem, hint=hint, id="isik.E031") for problem in problems]
+
+
+def description_problems():
+    """Each declared task without a title or a description - what staff see it as - one sentence each."""
+    try:
+        tasks = declared_tasks()
+    except ValueError:
+        # isik.E031 says why.
+        return []
+    problems = []
+    for task in tasks.values():
+        missing = [what for what, value in (("title", task.title), ("description", task.description)) if not value]
+        if missing:
+            problems.append(
+                _(
+                    "%(name)s has no %(missing)s - say what staff see it as: override_scheduled_task(%(name)r, "
+                    "title=..., description=...), or scheduled_task()'s own."
+                )
+                % {"name": task.name, "missing": _(" or ").join(missing)}
+            )
+    return problems
+
+
+@isik_check(Check.SCHEDULED_TASK_DESCRIPTIONS, Tags.models)
+def every_scheduled_task_is_described(options, **kwargs):
+    """Each scheduled task's title and description - turned on by a project showing its tasks to staff."""
+    hint = _("See isik.django.apps.scheduling.")
+    return [Error(problem, hint=hint, id="isik.E033") for problem in description_problems()]

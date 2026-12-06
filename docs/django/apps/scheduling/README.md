@@ -15,6 +15,8 @@ isik declares its own apps' tasks; a project declares its own and changes isik's
 # celery.py
 from datetime import timedelta
 
+from django.utils.translation import gettext_lazy as _
+
 from isik.django.scheduling import StaffMay, Source, merge_beat_schedule, override_scheduled_task, scheduled_task
 
 app = Celery("project")
@@ -24,6 +26,8 @@ scheduled_task(
     "billing.renew",
     task="billing.tasks.renew",            # the Celery task it sends
     crontab="0 3 * * *",                   # or every=timedelta(...)
+    title=_("Renew subscriptions"),        # what staff see it as - a string, or gettext_lazy's
+    description=_("Charges each subscription due today and extends it a month."),
     kwargs={"grace": 3},                   # args=, kwargs=, options= - apply_async()'s
     staff_may=StaffMay.VIEW | StaffMay.PAUSE | StaffMay.RUN_NOW,
     on_restart=Source.CODE,                # the default
@@ -42,20 +46,37 @@ imports wherever the declarations are read.
   `Source.DATABASE`, what staff saved, the declaration seeding it once.
 - `source_editable` - whether staff may switch `on_restart` themselves. False: the declaration's always rules.
 - `paused` - whether it starts paused.
+- `title` and `description` - what staff see it as: a short name, and a sentence saying what it does. Each is a
+  string or a lazy translation (`gettext_lazy`, imported as `_` above), translated where it's shown. None unless
+  given.
 
 `override_scheduled_task(name, **changes)` changes any declared task - isik's own included - as `scheduled_task()`
-takes it; a schedule given replaces the other kind.
+takes it; a schedule given replaces the other kind. A project rewords isik's tasks the same way:
+`override_scheduled_task("isik.features.sweep", title=_("Feature changes"), description=_("..."))`.
 
-isik's own, declared for each of its apps installed:
+isik's own, declared for each of its apps installed - each with a title and a description, translated with isik's
+catalog:
 
-| task | schedule |
-|---|---|
-| `isik.notifications.fan_out` | every 10 seconds |
-| `isik.notifications.reap_stranded` | every minute |
-| `isik.notifications.prune_attempts`, `isik.notifications.prune_notices` | every hour |
-| `isik.features.sweep` | every minute |
-| `isik.accounts.sweep_deletions` | none - the project gives it one |
-| `isik.inbound.work` | none - the project gives it one |
+| task | schedule | title |
+|---|---|---|
+| `isik.notifications.fan_out` | every 10 seconds | Send waiting notifications |
+| `isik.notifications.reap_stranded` | every minute | Recover stranded deliveries |
+| `isik.notifications.prune_attempts` | every hour | Prune delivery attempts |
+| `isik.notifications.prune_notices` | every hour | Prune sent notices |
+| `isik.features.sweep` | every minute | Apply grants starting or ending |
+| `isik.accounts.sweep_deletions` | none - the project gives it one | Delete accounts due for deletion |
+| `isik.inbound.work` | none - the project gives it one | Process inbound webhooks |
+
+### Requiring titles and descriptions
+
+`Check.SCHEDULED_TASK_DESCRIPTIONS` (`isik.E033`, the scheduling app's) refuses a declared task without a title or a
+description, naming it. It's off unless a project turns it on - one showing its tasks to staff:
+
+```python
+ISIK = {"DJANGO": {"CHECKS": {Check.SCHEDULED_TASK_DESCRIPTIONS: {CheckOption.ENABLED: True}}}}
+```
+
+isik's own tasks pass it as they are.
 
 `merge_beat_schedule(app)` merges every declared task with a schedule into the app's beat schedule once it's
 configured, the app's own entries kept beside them. A task with no schedule isn't merged - give it one.
@@ -89,7 +110,7 @@ set back to the declaration's. At a scheduler start, a task in `CODE` mode gets 
 back. Each change is logged at WARNING, and the rows' history records it under the context reason
 `isik.scheduling.reconciled`.
 
-`manage.py scheduled_tasks` lists each task as the scheduler runs it and what staff may do to it, and names the
+`manage.py scheduled_tasks` lists each task as the scheduler runs it, what staff may do to it and its title, and names the
 rows of tasks no longer declared; `--prune` deletes those.
 
 ## The API
@@ -114,6 +135,8 @@ Each task answers with:
 ```json
 {
   "name": "billing.renew",
+  "title": "Renew subscriptions",
+  "description": "Charges each subscription due today and extends it a month.",
   "task": "billing.tasks.renew",
   "code": {"every": null, "crontab": "0 3 * * *", "paused": false, "on_restart": "code"},
   "saved": {"every": 3600, "crontab": null, "paused": false, "on_restart": null},

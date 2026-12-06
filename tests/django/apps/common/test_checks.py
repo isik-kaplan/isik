@@ -162,6 +162,7 @@ class TestTheSettings:
             "append_only_history",
             "scheduling",
             "rich_text",
+            "scheduled_task_descriptions",
         ]
         assert [option.value for option in CheckOption] == [
             "enabled",
@@ -240,7 +241,8 @@ class TestTheSettingsCheck:
             "Check.NOT_ATOMIC, Check.KEPT_FIELD_CONDITIONS, Check.NOTIFICATIONS, Check.TRUNCATE_PROTECTION, "
             "Check.LABELS, Check.FEATURES, Check.IDENTIFIERS, Check.DECLARED_NAMES, Check.META_INHERITANCE, "
             "Check.CONSTRAINT_MESSAGES, Check.SCOPED_KEYS, Check.CHOICE_RULES, Check.SYNC, Check.INBOUND, "
-            "Check.ACCOUNTS, Check.APPEND_ONLY_HISTORY, Check.SCHEDULING, Check.RICH_TEXT."
+            "Check.ACCOUNTS, Check.APPEND_ONLY_HISTORY, Check.SCHEDULING, Check.RICH_TEXT, "
+            "Check.SCHEDULED_TASK_DESCRIPTIONS."
         ]
 
     def test_an_entry_not_a_dict(self, settings):

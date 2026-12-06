@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-06
+
+### Added
+
+- A scheduled task's `title` and `description` - what staff see it as - given to `scheduled_task()` and set or
+  replaced by `override_scheduled_task()`, each a string or a lazy translation. The API answers both for each task,
+  and `manage.py scheduled_tasks` lists the title. isik's own tasks each come with both.
+- `Check.SCHEDULED_TASK_DESCRIPTIONS`, `isik.E033` - off unless a project turns it on: a declared scheduled task
+  without a title or a description.
+- The documents docs show a project holding documents of several kinds: a `kind` of its own, and `key` redeclared
+  unique within each kind.
+
 ## [0.64.0] - 2026-12-06
 
 ### Added

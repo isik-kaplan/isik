@@ -22,6 +22,7 @@ from datetime import timedelta
 from importlib import import_module
 
 from isik._internal.translation import gettext as _
+from isik._internal.translation import gettext_lazy
 
 
 # The scheduling app's scheduler - CELERY_BEAT_SCHEDULER naming it makes the declarations beat's schedule.
@@ -86,6 +87,8 @@ class ScheduledTask:
     on_restart: Source = Source.CODE
     source_editable: bool = False
     paused: bool = False
+    title: str | None = None
+    description: str | None = None
 
     @property
     def schedule(self):
@@ -110,22 +113,71 @@ def _checked_schedule(every, crontab):
         crontab_fields(crontab)
 
 
-def _isik_task(name, every=None):
-    return ScheduledTask(name, name, every=every)
+def _isik_task(name, every=None, *, title, description):
+    return ScheduledTask(name, name, every=every, title=title, description=description)
 
 
 # isik's own apps' tasks, by app - each declared when its app is installed. A task with no schedule is one isik has
 # no default for: the project gives it one, with override_scheduled_task().
 ISIK_TASKS = {
     "isik.django.apps.notifications": (
-        _isik_task("isik.notifications.fan_out", timedelta(seconds=10)),
-        _isik_task("isik.notifications.reap_stranded", timedelta(minutes=1)),
-        _isik_task("isik.notifications.prune_attempts", timedelta(hours=1)),
-        _isik_task("isik.notifications.prune_notices", timedelta(hours=1)),
+        _isik_task(
+            "isik.notifications.fan_out",
+            timedelta(seconds=10),
+            title=gettext_lazy("Send waiting notifications"),
+            description=gettext_lazy(
+                "Fans each waiting notice out to the people it notifies, as deliveries on their channels."
+            ),
+        ),
+        _isik_task(
+            "isik.notifications.reap_stranded",
+            timedelta(minutes=1),
+            title=gettext_lazy("Recover stranded deliveries"),
+            description=gettext_lazy(
+                "Takes back deliveries and fan-out work a stopped worker left half done, and asks for them again."
+            ),
+        ),
+        _isik_task(
+            "isik.notifications.prune_attempts",
+            timedelta(hours=1),
+            title=gettext_lazy("Prune delivery attempts"),
+            description=gettext_lazy("Deletes delivery attempts older than the notifications app keeps them."),
+        ),
+        _isik_task(
+            "isik.notifications.prune_notices",
+            timedelta(hours=1),
+            title=gettext_lazy("Prune sent notices"),
+            description=gettext_lazy(
+                "Deletes notices that are done with and older than the notifications app keeps them."
+            ),
+        ),
     ),
-    "isik.django.apps.features": (_isik_task("isik.features.sweep", timedelta(minutes=1)),),
-    "isik.django.apps.accounts": (_isik_task("isik.accounts.sweep_deletions"),),
-    "isik.django.apps.inbound": (_isik_task("isik.inbound.work"),),
+    "isik.django.apps.features": (
+        _isik_task(
+            "isik.features.sweep",
+            timedelta(minutes=1),
+            title=gettext_lazy("Apply grants starting or ending"),
+            description=gettext_lazy(
+                "Tells the project which features and settings moved as grants started or ended since the last sweep."
+            ),
+        ),
+    ),
+    "isik.django.apps.accounts": (
+        _isik_task(
+            "isik.accounts.sweep_deletions",
+            title=gettext_lazy("Delete accounts due for deletion"),
+            description=gettext_lazy("Deletes each account whose requested deletion has come due."),
+        ),
+    ),
+    "isik.django.apps.inbound": (
+        _isik_task(
+            "isik.inbound.work",
+            title=gettext_lazy("Process inbound webhooks"),
+            description=gettext_lazy(
+                "Retries due inbound events, takes back ones a stopped worker held, and prunes old done ones."
+            ),
+        ),
+    ),
 }
 
 # The project's own declarations, and its changes to any task, by name - in the order made.
@@ -143,6 +195,9 @@ def scheduled_task(name, *, task, **options):
       start; `DATABASE`, what staff saved kept.
     - `source_editable` - whether staff may switch `on_restart` through the API. False unless given.
     - `paused` - whether it starts paused. False unless given.
+    - `title` and `description` - what staff see it as: a short name and a sentence saying what it does, each a
+      string or a lazy translation (`gettext_lazy`). None unless given; `Check.SCHEDULED_TASK_DESCRIPTIONS`, turned
+      on, refuses a task without them.
     """
     if name in declared:
         raise ValueError(_("A scheduled task called %(name)s is declared already.") % {"name": name})
@@ -156,7 +211,8 @@ def scheduled_task(name, *, task, **options):
 def override_scheduled_task(name, **changes):
     """
     Changes the scheduled task `name` - isik's own, say - as `scheduled_task()` declares it: its schedule, what staff
-    may do, `on_restart`. A schedule given replaces the other kind - `crontab=` drops an `every`.
+    may do, `on_restart`, its `title` and `description`. A schedule given replaces the other kind - `crontab=`
+    drops an `every`.
     """
     _checked_schedule(changes.get("every"), changes.get("crontab"))
     if "every" in changes or "crontab" in changes:

@@ -318,10 +318,37 @@ class TestWhatBeatRuns:
 
 
 def test_isiks_own_task_built():
-    assert scheduling._isik_task("isik.x", timedelta(seconds=3)) == ScheduledTask(
-        "isik.x", "isik.x", every=timedelta(seconds=3)
+    built = scheduling._isik_task("isik.x", timedelta(seconds=3), title="X", description="Does x.")
+
+    assert built == ScheduledTask("isik.x", "isik.x", every=timedelta(seconds=3), title="X", description="Does x.")
+    assert scheduling._isik_task("isik.y", title="Y", description="Does y.").every is None
+
+
+def test_isiks_own_are_each_described_and_translated(monkeypatch):
+    from django.utils import translation
+
+    tasks = [task for own in ISIK_TASKS.values() for task in own]
+    monkeypatch.setattr(translation, "gettext", lambda message: f"<{message}>")
+
+    assert all(str(task.title).startswith("<") and str(task.description).startswith("<") for task in tasks)
+    assert {task.name: (str(task.title), str(task.description)) for task in tasks}["isik.features.sweep"] == (
+        "<Apply grants starting or ending>",
+        "<Tells the project which features and settings moved as grants started or ended since the last sweep.>",
     )
-    assert scheduling._isik_task("isik.y") == ScheduledTask("isik.y", "isik.y")
+
+
+def test_a_title_and_description_given_or_overridden(fresh):
+    declared = scheduled_task("renew", task="billing.renew", every=timedelta(hours=1), title="Renew", description="R.")
+    override_scheduled_task("isik.features.sweep", title="Grants", description="G.")
+    override_scheduled_task("renew", description="Renews.")
+
+    tasks = declared_tasks()
+
+    assert (declared.title, declared.description) == ("Renew", "R.")
+    assert (tasks["renew"].title, tasks["renew"].description) == ("Renew", "Renews.")
+    assert (tasks["isik.features.sweep"].title, tasks["isik.features.sweep"].description) == ("Grants", "G.")
+    assert ScheduledTask("a", "b").title is None
+    assert ScheduledTask("a", "b").description is None
 
 
 def test_a_schedule_given_drops_the_other_kind(fresh):

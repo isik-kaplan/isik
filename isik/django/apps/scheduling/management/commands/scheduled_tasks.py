@@ -15,7 +15,8 @@ def described(state_):
 
 class Command(BaseCommand):
     help = (
-        "Lists every declared scheduled task - what the scheduler runs it as, what staff may do to it - and the rows "
+        "Lists every declared scheduled task - what the scheduler runs it as, what staff may do to it, its title - and "
+        "the rows "
         "of tasks no longer declared. --prune deletes those rows."
     )
 
@@ -25,11 +26,17 @@ class Command(BaseCommand):
     def handle(self, *args, prune, **options):
         tasks, saved = declared_tasks(), state.rows()
         rows = [
-            (name, described(state.effective_state(task, saved.get(name))), ", ".join(state.may(task)))
+            (
+                name,
+                described(state.effective_state(task, saved.get(name))),
+                ", ".join(state.may(task)),
+                str(task.title or ""),
+            )
             for name, task in tasks.items()
         ]
         if rows:
-            self.stdout.write("\n".join(columns(rows)))
+            # A task with no title ends at its last column.
+            self.stdout.write("\n".join(line.rstrip() for line in columns(rows)))
         stale = sorted(set(saved) - set(tasks))
         if prune:
             get_task_state_model()._default_manager.filter(name__in=stale).delete()

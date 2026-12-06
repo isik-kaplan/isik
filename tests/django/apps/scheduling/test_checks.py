@@ -1,4 +1,4 @@
-"""isik.E031 - scheduled tasks that can't work."""
+"""isik.E031 - scheduled tasks that can't work - and isik.E033, a scheduled task without a title or description."""
 
 import pytest
 from django.core.management import call_command
@@ -53,6 +53,45 @@ class TestTheDeclarations:
         changed("nothing.declared", paused=True)
 
         assert checks.declaration_problems() == ["No scheduled task called nothing.declared is declared to change."]
+
+
+class TestTheDescriptions:
+    def test_isik_s_own_need_none(self, changed):
+        changed(CLEANUP, title="Clean up", description="Cleans up.")
+
+        assert checks.description_problems() == []
+
+    @pytest.mark.parametrize(
+        ("given", "missing"),
+        [
+            ({}, "title or description"),
+            ({"title": "Clean up"}, "description"),
+            ({"description": "Cleans up.", "title": ""}, "title"),
+        ],
+    )
+    def test_one_missing_either(self, changed, given, missing):
+        changed(CLEANUP, **given)
+
+        assert checks.description_problems() == [
+            f"{CLEANUP} has no {missing} - say what staff see it as: override_scheduled_task({CLEANUP!r}, "
+            "title=..., description=...), or scheduled_task()'s own."
+        ]
+
+    def test_none_while_the_declarations_are_refused(self, changed):
+        changed("nothing.declared", paused=True)
+
+        assert checks.description_problems() == []
+
+    def test_off_unless_asked(self, settings, monkeypatch):
+        from isik.django.apps.common.checks import Check, CheckOption
+
+        monkeypatch.setattr(checks, "description_problems", lambda: ["one"])
+        assert checks.every_scheduled_task_is_described(None) == []
+
+        isik_areas(settings).CHECKS = {Check.SCHEDULED_TASK_DESCRIPTIONS: {CheckOption.ENABLED: True}}
+        [error] = checks.every_scheduled_task_is_described(None)
+
+        assert (error.id, error.msg, error.hint) == ("isik.E033", "one", "See isik.django.apps.scheduling.")
 
 
 class TestTheHistory:
@@ -146,7 +185,9 @@ class TestTheCommand:
         assert lines[CLEANUP].split(None, 1)[1] == (
             "0 3 * * *, paused  view, pause, run_now, reschedule, switch_on_restart"
         )
-        assert lines["isik.features.sweep"].split()[1:] == ["0:01:00", "view,", "pause"]
+        assert (
+            " ".join(lines["isik.features.sweep"].split()[1:]) == "0:01:00 view, pause Apply grants starting or ending"
+        )
         assert err == ""
 
     def test_rows_no_longer_declared(self, rows):

@@ -9,10 +9,10 @@ The scheduled tasks over REST - `ScheduledTaskViewSet`, which a project routes:
                                                  {"on_restart": "code" | "database"}; If-Match the task's ETag
     POST  scheduled-tasks/{name}/pause/          and resume/, run/, reset/, reset-at-restart/
 
-Each task answers with what its declaration says (`code`), what staff saved (`saved`), what the scheduler runs it as
-(`effective`), and what staff may do to it (`may`). Something its declaration doesn't allow is a 403,
-`not_allowed_by_declaration`, saying what it does allow. Who counts as staff is `permission_classes` - Django's
-`is_staff` (DRF's `IsAdminUser`) unless the project sets its own.
+Each task answers with its `title` and `description`, what its declaration says (`code`), what staff saved
+(`saved`), what the scheduler runs it as (`effective`), and what staff may do to it (`may`). Something its
+declaration doesn't allow is a 403, `not_allowed_by_declaration`, saying what it does allow. Who counts as staff is
+`permission_classes` - Django's `is_staff` (DRF's `IsAdminUser`) unless the project sets its own.
 """
 
 from datetime import timedelta
@@ -81,6 +81,10 @@ class StateSerializer(serializers.Serializer):
 
 class ScheduledTaskSerializer(serializers.Serializer):
     name = serializers.CharField(read_only=True)
+    title = serializers.CharField(read_only=True, allow_null=True, help_text=gettext_lazy("What staff see it as."))
+    description = serializers.CharField(
+        read_only=True, allow_null=True, help_text=gettext_lazy("What it does, in a sentence.")
+    )
     task = serializers.CharField(read_only=True, help_text=gettext_lazy("The Celery task it sends."))
     code = StateSerializer(read_only=True, help_text=gettext_lazy("What its declaration says - what reset/ sets back."))
     saved = StateSerializer(
@@ -100,6 +104,8 @@ class ScheduledTaskSerializer(serializers.Serializer):
         return super().to_representation(
             {
                 "name": row.name,
+                "title": task.title,
+                "description": task.description,
                 "task": task.task,
                 "code": state.declared_state(task),
                 "saved": row,
