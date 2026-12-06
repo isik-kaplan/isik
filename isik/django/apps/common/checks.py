@@ -52,6 +52,7 @@ to - every one by default. Anything else in
 | Check.ACCOUNTS             | isik.E029              | account deletion that can't work or leaves a person's rows   |
 | Check.APPEND_ONLY_HISTORY  | isik.E030              | a history whose events can be edited, not saying why         |
 | Check.SCHEDULING           | isik.E031              | a scheduled task that can't run or can't be what it says     |
+| Check.RICH_TEXT            | isik.E032              | a rich text field whose format or attachments can't work     |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -61,6 +62,7 @@ anywhere while DEBUG is off.
 
 import difflib
 import functools
+import sys
 from enum import Enum
 
 from django.apps import apps
@@ -106,6 +108,7 @@ class Check(Enum):
     ACCOUNTS = "accounts"
     APPEND_ONLY_HISTORY = "append_only_history"
     SCHEDULING = "scheduling"
+    RICH_TEXT = "rich_text"
 
 
 class CheckOption(Enum):
@@ -170,6 +173,7 @@ CHECKS = {
     Check.ACCOUNTS: (),
     Check.APPEND_ONLY_HISTORY: (CheckOption.APPS,),
     Check.SCHEDULING: (),
+    Check.RICH_TEXT: (),
 }
 
 # Checks a project turns on, rather than off: each refuses what's a choice, not a mistake.
@@ -687,6 +691,47 @@ def every_choice_rule_is_held(options, **kwargs):
 
     hint = _("Base the model on FullCleanOnSaveModel, or see isik.django.apps.common.db.choices.")
     return [Error(problem, hint=hint, id="isik.E026") for problem in choice_rule_problems(_project_configs(options))]
+
+
+def rich_text_problems():
+    """
+    Each `RichTextField` that can't work, one sentence each: one whose format isn't a `Format` - or names none that
+    imports - and one showing attachments while the attachments app isn't installed.
+    """
+    fields = sys.modules.get("isik.django.apps.common.db.richtext.fields")
+    if fields is None:
+        # Nothing imported it, so no model has one.
+        return []
+    from isik.django.apps.common.db.richtext.formats import Format
+
+    problems = []
+    for model in apps.get_models():
+        for field in model._meta.fields:
+            if not isinstance(field, fields.RichTextField):
+                continue
+            where = f"{model._meta.label}.{field.name}"
+            try:
+                format = field.format
+            except ImportError as error:
+                problems.append(_("%(field)s's format doesn't import: %(error)s") % {"field": where, "error": error})
+                continue
+            if not isinstance(format, Format):
+                problems.append(
+                    _("%(field)s's format is %(format)r, not a Format.") % {"field": where, "format": format}
+                )
+            if field.attachments and not apps.is_installed("isik.django.apps.attachments"):
+                problems.append(
+                    _("%(field)s shows attachments, and isik.django.apps.attachments isn't installed.")
+                    % {"field": where}
+                )
+    return problems
+
+
+@isik_check(Check.RICH_TEXT, Tags.models)
+def every_rich_text_field_can_work(options, **kwargs):
+    """A rich text field checks each document against its format, and writes the attachments it shows."""
+    hint = _("See RichTextField (isik.django.apps.common.db.richtext).")
+    return [Error(problem, hint=hint, id="isik.E032") for problem in rich_text_problems()]
 
 
 @isik_check(Check.META_INHERITANCE, Tags.models)

@@ -148,7 +148,7 @@ def memoized():
     """Every function isik memoizes - tests/test_mutation_tooling.py checks none is missing."""
     from isik.cli import commands
     from isik.django.apps.common.db import models
-    from isik.django.apps.feedback.comments import tiptap
+    from isik.django.apps.common.db.richtext import formats
     from isik.django.apps.notifications import drf as notifications
     from isik.django.apps.notifications.channels import push
     from isik.django.apps.templated_fields import engine
@@ -157,7 +157,7 @@ def memoized():
     return [
         commands._command_class,
         models._primary_key_function,
-        tiptap._load_schema,
+        formats.load_schema,
         notifications.inbox_item_serializer,
         notifications.subscription_serializer,
         notifications.endpoint_serializer,

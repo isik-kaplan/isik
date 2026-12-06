@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from hypothesis import given
 from hypothesis import strategies as st
 
+from isik.django.apps.common.db.richtext.formats import load_schema
 from isik.django.apps.feedback.comments import tiptap
 from isik.django.conf import isik_areas, override_isik
 
@@ -131,9 +132,9 @@ class TestParseAndCheckErrorCases:
 class TestSchemaPathResolution:
     def test_falls_back_to_the_django_setting_when_no_explicit_path_is_given(self):
         with override_isik(DJANGO={"FEEDBACK": {"COMMENTS_TIPTAP_SCHEMA_PATH": SCHEMA_PATH}}):
-            tiptap._load_schema.cache_clear()
+            load_schema.cache_clear()
             tiptap.parse_and_check(doc(paragraph(text("hi"))))
-        tiptap._load_schema.cache_clear()
+        load_schema.cache_clear()
 
     def test_a_per_call_schema_path_overrides_the_setting(self):
         """Article uses tiptap for real; the minimal schema doesn't know about `mention`, so a

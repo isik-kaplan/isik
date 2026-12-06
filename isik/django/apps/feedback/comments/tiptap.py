@@ -22,22 +22,13 @@ Only `content`/`group`/`marks`/`inline`/`atom`/`attrs` (with `default`s) matter 
 https://prosemirror.net/docs/guide/#schema for the content-expression syntax.
 """
 
-import functools
-import json
-
 from django.core.exceptions import ValidationError
 from django.utils.deconstruct import deconstructible
-from prosemirror.model import Node, Schema
+from prosemirror.model import Node
 
 from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.richtext.formats import load_schema
 from isik.django.conf import django_setting
-
-
-@functools.lru_cache
-def _load_schema(schema_path):
-    with open(schema_path) as f:
-        spec = json.load(f)
-    return Schema(spec)
 
 
 def _resolve_schema_path(explicit):
@@ -63,7 +54,7 @@ def parse_and_check(value, *, schema_path=None):
         raise ValidationError(_("Tiptap document must be a JSON object."))
     if value.get("type") != "doc":
         raise ValidationError(_("Tiptap document must have a top-level type of 'doc'."))
-    schema = _load_schema(_resolve_schema_path(schema_path))
+    schema = load_schema(_resolve_schema_path(schema_path))
     try:
         node = Node.from_json(schema, value)
         node.check()

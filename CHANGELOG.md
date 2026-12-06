@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-06
+
+### Added
+
+- `RichTextField` (`isik.django.apps.common.db.richtext`, `isik[richtext]`) - a JSON column holding one editor
+  document tagged with its format, `{"format": "tiptap", "doc": {...}}`, checked by `full_clean()` against the
+  editor's schema with prosemirror-py. Its format is an object it's given: `Tiptap` and `ProseMirror` (any
+  ProseMirror schema under prosemirror-markdown's names - plain ProseMirror, Milkdown, Remirror), each checking a
+  document, writing it as Markdown and reading Markdown back in Python alone, giving its plain text and listing what
+  it refers to - attachments, mentions. A node with no Markdown form is written by a hook the format is given, or
+  refused - never dropped. `RichTextSerializerField` and `RichTextModelSerializerMixin` give a serializer the same
+  checks. `ISIK['DJANGO']['RICHTEXT']` - `FORMAT`, `SCHEMA_PATH`. `isik.E032`.
+- `isik.django.apps.attachments` - files a rich text's images show: `Attachment`, stored once per SHA-256
+  (`store_attachment()`); `AttachmentUse`, which row's text shows which attachment - written by each save of a
+  `RichTextField(attachments=True)`, removed with the row, a cascade included - with `PROTECT` keeping an attachment
+  in use; `attachment_use_drift()` and `sweep_unused_attachments(older_than)`. Both models swappable,
+  `ISIK['DJANGO']['ATTACHMENTS']`.
+- `isik.django.apps.documents` - documents edited in the database: `Document` (a key), `DocumentVersion` (numbered,
+  a draft until published) and `DocumentText` (one rich text per language). Triggers freeze a published version and
+  its texts; a draft changes and is deleted freely. `new_draft()`, `publish()`, `current_version()`, `text(language)`
+  with fallbacks. All three swappable, `ISIK['DJANGO']['DOCUMENTS']`.
+
+### Changed
+
+- The `tiptap` extra is `isik[richtext]`, and `comments(tiptap=True)` reads its schema through the formats'
+  `load_schema()`.
+
 ## [0.63.0] - 2026-11-26
 
 ### Changed

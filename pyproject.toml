@@ -39,11 +39,14 @@ push = ["isik[notifications]", "httpx[http2]", "pyjwt[crypto]"]
 sms = ["isik[django]", "httpx"]
 # isik.django.apps.sync serves its feed and push from DRF views, and describes each synced model in the schema.
 sync = ["isik[drf]"]
-tiptap = ["prosemirror"]
+# isik.django.apps.common.db.richtext - RichTextField and its formats - checks documents with prosemirror-py and reads
+# Markdown with markdown-it-py; the attachments and documents apps build on it.
+richtext = ["isik[django]", "prosemirror", "markdown-it-py"]
+tiptap = ["isik[richtext]"]
 templated_fields = ["jinja2"]
 # Ranges, not pins: an app pins its own click and questionary, and isik.cli must not fight that.
 cli = ["click>=8.1", "questionary>=2.1.1"]
-all = ["isik[sentry,django,django-admin,drf,celery,notifications,push,sms,sync,tiptap,templated_fields,cli,inbound,scheduling]"]
+all = ["isik[sentry,django,django-admin,richtext,drf,celery,notifications,push,sms,sync,tiptap,templated_fields,cli,inbound,scheduling]"]
 
 [project.scripts]
 # isik's own commands - `isik exemptions`, `isik check public_names` - on the cli extra.

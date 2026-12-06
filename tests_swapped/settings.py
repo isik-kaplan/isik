@@ -1,5 +1,5 @@
-"""Settings for the swapped project - its own database, and every notifications, features, sync and scheduling
-model the project's."""
+"""Settings for the swapped project - its own database, and every notifications, features, sync, scheduling,
+attachments and documents model the project's."""
 
 import getpass
 import os
@@ -31,6 +31,8 @@ INSTALLED_APPS = [
     "isik.django.apps.features",
     "isik.django.apps.sync",
     "isik.django.apps.scheduling",
+    "isik.django.apps.attachments",
+    "isik.django.apps.documents",
     "tests_swapped.owned",
 ]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -75,5 +77,16 @@ ISIK = {
         },
         "SYNC": {"LOG_MODEL": "owned.SyncLogEntry"},
         "SCHEDULING": {"TASK_MODEL": "owned.ScheduledTaskState"},
+        "ATTACHMENTS": {"ATTACHMENT_MODEL": "owned.Attachment", "USE_MODEL": "owned.AttachmentUse"},
+        "DOCUMENTS": {
+            "DOCUMENT_MODEL": "owned.LegalDocument",
+            "VERSION_MODEL": "owned.LegalVersion",
+            "TEXT_MODEL": "owned.LegalText",
+        },
+        "RICHTEXT": {
+            "SCHEMA_PATH": os.path.join(
+                os.path.dirname(__file__), "..", "tests", "fixtures", "richtext_tiptap_schema.json"
+            )
+        },
     },
 }

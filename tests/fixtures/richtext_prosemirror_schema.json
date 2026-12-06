@@ -1,0 +1,104 @@
+{
+ "nodes": {
+  "doc": {
+   "content": "block+"
+  },
+  "paragraph": {
+   "content": "inline*",
+   "group": "block"
+  },
+  "heading": {
+   "content": "inline*",
+   "group": "block",
+   "attrs": {
+    "level": {
+     "default": 1
+    }
+   }
+  },
+  "blockquote": {
+   "content": "block+",
+   "group": "block"
+  },
+  "bullet_list": {
+   "content": "list_item+",
+   "group": "block"
+  },
+  "ordered_list": {
+   "content": "list_item+",
+   "group": "block",
+   "attrs": {
+    "order": {
+     "default": 1
+    }
+   }
+  },
+  "list_item": {
+   "content": "paragraph block*"
+  },
+  "code_block": {
+   "content": "text*",
+   "group": "block",
+   "marks": "",
+   "code": true,
+   "attrs": {
+    "params": {
+     "default": null
+    }
+   }
+  },
+  "horizontal_rule": {
+   "group": "block"
+  },
+  "image": {
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "attrs": {
+    "src": {
+     "default": null
+    },
+    "alt": {
+     "default": null
+    },
+    "title": {
+     "default": null
+    },
+    "attachment": {
+     "default": null
+    }
+   }
+  },
+  "mention": {
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "attrs": {
+    "id": {}
+   }
+  },
+  "hard_break": {
+   "group": "inline",
+   "inline": true,
+   "selectable": false
+  },
+  "text": {
+   "group": "inline"
+  }
+ },
+ "marks": {
+  "em": {},
+  "strong": {},
+  "code": {},
+  "link": {
+   "attrs": {
+    "href": {},
+    "title": {
+     "default": null
+    }
+   },
+   "inclusive": false
+  },
+  "underline": {}
+ }
+}

@@ -12,6 +12,7 @@ pip install isik[django]      # isik.django.apps, isik.django.http_exceptions
 pip install isik[django-admin]  # isik.django.apps.common.admin - brings the django extra with it
 pip install isik[drf]         # isik.django.drf - brings the django extra with it
 pip install isik[celery]      # isik.django.celery - brings the django extra with it
+pip install isik[richtext]    # RichTextField, attachments and documents - brings the django extra with it
 pip install isik[cli]         # isik.cli - click and questionary
 pip install isik[all]         # everything, sentry/tiptap/templated_fields/cli included
 ```

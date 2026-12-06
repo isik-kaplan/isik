@@ -1,14 +1,16 @@
 """
-Every notifications, features, sync and scheduling model, the project's own - empty subclasses of isik's bases,
-under tables of their own.
+Every notifications, features, sync, scheduling, attachments and documents model, the project's own - empty
+subclasses of isik's bases, under tables of their own.
 """
 
 import pgtrigger
 from django.conf import settings
 from django.db import models
 
+from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentUse
 from isik.django.apps.common.db.history import track_events
 from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrimaryKeyModel
+from isik.django.apps.documents.bases import AbstractDocument, AbstractDocumentText, AbstractDocumentVersion
 from isik.django.apps.features import bases as features
 from isik.django.apps.features.audiences import HolderPeople
 from isik.django.apps.notifications import bases
@@ -195,3 +197,32 @@ class Folder(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
 class ScheduledTaskState(AbstractScheduledTaskState):
     class Meta(AbstractScheduledTaskState.Meta):
         db_table = "owned_scheduled_task_state"
+
+
+# The attachments and documents the project's own - its documents tracked, as a project's legal pages are.
+
+
+class Attachment(AbstractAttachment):
+    class Meta(AbstractAttachment.Meta):
+        db_table = "owned_attachment"
+
+
+class AttachmentUse(AbstractAttachmentUse):
+    class Meta(AbstractAttachmentUse.Meta):
+        db_table = "owned_attachment_use"
+
+
+class LegalDocument(AbstractDocument):
+    class Meta(AbstractDocument.Meta):
+        db_table = "owned_legal_document"
+
+
+@track_events()
+class LegalVersion(AbstractDocumentVersion):
+    class Meta(AbstractDocumentVersion.Meta):
+        db_table = "owned_legal_version"
+
+
+class LegalText(AbstractDocumentText):
+    class Meta(AbstractDocumentText.Meta):
+        db_table = "owned_legal_text"

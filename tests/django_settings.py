@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     "isik.django.apps.inbound",
     "isik.django.apps.accounts",
     "isik.django.apps.scheduling",
+    "isik.django.apps.attachments",
+    "isik.django.apps.documents",
     "tests.testapp",
 ]
 
@@ -104,10 +106,12 @@ REST_FRAMEWORK = {
 }
 
 TIPTAP_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "tiptap_schema.json")
+RICHTEXT_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "richtext_tiptap_schema.json")
 
 ISIK = {
     "DJANGO": {
         "FEEDBACK": {"COMMENTS_TIPTAP_SCHEMA_PATH": TIPTAP_SCHEMA_PATH},
+        "RICHTEXT": {"SCHEMA_PATH": RICHTEXT_SCHEMA_PATH},
         "SESSIONS": {"HEADER_NAME": "X-Session-Key"},
         "NOTIFICATIONS": {
             "PROJECT_NAME": "Testapp",

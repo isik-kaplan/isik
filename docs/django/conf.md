@@ -38,6 +38,9 @@ ISIK = {
 | `DJANGO.DRF` | `PAGINATION_MAX_PAGE_SIZE` | [pagination](drf/pagination.md) |
 | `DJANGO.FEEDBACK` | `COMMENTS_TIPTAP_SCHEMA_PATH` | [tiptap](apps/feedback/comments/tiptap.md) |
 | `DJANGO.TEMPLATED_FIELDS` | `DELIMITERS`, `UNDEFINED`, `POLICY` | [templated fields](apps/templated_fields/README.md) |
+| `DJANGO.RICHTEXT` | `FORMAT`, `SCHEMA_PATH` | [rich text](apps/common/db/richtext.md) |
+| `DJANGO.ATTACHMENTS` | `ATTACHMENT_MODEL`, `USE_MODEL` | [attachments](apps/attachments/README.md) |
+| `DJANGO.DOCUMENTS` | `DOCUMENT_MODEL`, `VERSION_MODEL`, `TEXT_MODEL` | [documents](apps/documents/README.md) |
 
 A key isik doesn't read is an error, `isik.E022`, naming the key it's closest to - in `ISIK`, in `DJANGO`, and
 in each area whose keys are listed above.
