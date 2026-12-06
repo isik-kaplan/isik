@@ -179,12 +179,12 @@ class Tiptap(ProseMirror):
 
 
 def _collect_text(node, blocks, hard_break):
-    if not node.is_textblock:
-        return True
-    text = []
-    node.for_each(lambda child, *_: text.append("\n" if child.type.name == hard_break else child.text or ""))
-    blocks.append("".join(text))
-    return False
+    if node.is_textblock:
+        text = []
+        node.for_each(lambda child, *_: text.append("\n" if child.type.name == hard_break else child.text or ""))
+        blocks.append("".join(text))
+    # Into each block holding blocks, never into a block of text.
+    return not node.is_textblock
 
 
 def _walk(node, visit):

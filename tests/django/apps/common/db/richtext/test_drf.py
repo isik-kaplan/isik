@@ -26,10 +26,12 @@ def body_errors(value):
 @pytest.mark.django_db
 class TestOnAModelSerializer:
     def test_each_rich_text_field_is_one(self):
-        field = TextSerializer().fields["body"]
+        serializer = TextSerializer()
+        field = serializer.fields["body"]
 
         assert isinstance(field, RichTextSerializerField)
         assert field.model_field is DocumentText._meta.get_field("body")
+        assert field.parent is serializer
 
     def test_a_document_of_its_format_passes(self):
         assert body_errors({"format": "tiptap", "doc": DOC}) is None

@@ -96,6 +96,17 @@ class TestItsFormat:
         image = {"type": "doc", "content": [{"type": "image", "attrs": {"attachment": "a"}}]}
         assert field().references({"format": "tiptap", "doc": image}, "attachment") == ["a"]
 
+    def test_a_verbose_name_given_first_is_kept(self):
+        assert RichTextField("Body text").verbose_name == "Body text"
+
+    def test_validating_passes_the_row_on(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(models.JSONField, "validate", lambda field, value, row: seen.append(row))
+
+        field().validate({"format": "tiptap", "doc": DOC}, "row")
+
+        assert seen == ["row"]
+
     def test_described(self):
         assert str(RichTextField.description) == "A rich text document"
 
@@ -128,5 +139,26 @@ class TestFollowingAttachments:
                 app_label = "testapp"
 
         assert followed == [(Held, "body")]
+        assert Held._meta.get_field("body") in Held._meta.local_fields
         assert Held._meta.get_field("body").attachments is True
         assert Plain._meta.get_field("body").attachments is False
+
+    @isolate_apps("tests.testapp")
+    @pytest.mark.parametrize(
+        "add",
+        [
+            lambda made, model: made.contribute_to_class(model, "extra", True),
+            lambda made, model: made.contribute_to_class(model, "extra", private_only=True),
+        ],
+        ids=["positional", "keyword"],
+    )
+    def test_added_as_its_model_says(self, add):
+        class Held(models.Model):
+            class Meta:
+                app_label = "testapp"
+
+        made = RichTextField(format=TIPTAP)
+        add(made, Held)
+
+        assert made in Held._meta.private_fields
+        assert made not in Held._meta.local_fields

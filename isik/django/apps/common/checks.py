@@ -702,28 +702,28 @@ def rich_text_problems():
     if fields is None:
         # Nothing imported it, so no model has one.
         return []
-    from isik.django.apps.common.db.richtext.formats import Format
-
     problems = []
     for model in apps.get_models():
         for field in model._meta.fields:
-            if not isinstance(field, fields.RichTextField):
-                continue
-            where = f"{model._meta.label}.{field.name}"
-            try:
-                format = field.format
-            except ImportError as error:
-                problems.append(_("%(field)s's format doesn't import: %(error)s") % {"field": where, "error": error})
-                continue
-            if not isinstance(format, Format):
-                problems.append(
-                    _("%(field)s's format is %(format)r, not a Format.") % {"field": where, "format": format}
-                )
-            if field.attachments and not apps.is_installed("isik.django.apps.attachments"):
-                problems.append(
-                    _("%(field)s shows attachments, and isik.django.apps.attachments isn't installed.")
-                    % {"field": where}
-                )
+            if isinstance(field, fields.RichTextField):
+                problems.extend(_rich_text_field_problems(f"{model._meta.label}.{field.name}", field))
+    return problems
+
+
+def _rich_text_field_problems(where, field):
+    from isik.django.apps.common.db.richtext.formats import Format
+
+    try:
+        format = field.format
+    except ImportError as error:
+        return [_("%(field)s's format doesn't import: %(error)s") % {"field": where, "error": error}]
+    problems = []
+    if not isinstance(format, Format):
+        problems.append(_("%(field)s's format is %(format)r, not a Format.") % {"field": where, "format": format})
+    if field.attachments and not apps.is_installed("isik.django.apps.attachments"):
+        problems.append(
+            _("%(field)s shows attachments, and isik.django.apps.attachments isn't installed.") % {"field": where}
+        )
     return problems
 
 

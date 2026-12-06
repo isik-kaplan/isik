@@ -5,7 +5,7 @@ import os
 import pytest
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 
-from isik.django.apps.common.db.richtext import Format, ProseMirror, Tiptap
+from isik.django.apps.common.db.richtext import Format, ProseMirror, Tiptap, markdown
 from isik.django.apps.common.db.richtext import formats as formats_module
 from isik.django.apps.common.db.richtext.formats import load_schema, resolve_format
 from isik.django.conf import isik_areas
@@ -113,6 +113,8 @@ class TestTheFormats:
         assert Tiptap(schema_path="a") != Tiptap(schema_path="b")
         assert Tiptap(schema_path="a") != ProseMirror(schema_path="a")
         assert hash(Tiptap(schema_path="a")) == hash(Tiptap(schema_path="a"))
+        assert hash(Tiptap(schema_path="a")) != hash(Tiptap(schema_path="b"))
+        assert hash(Tiptap(schema_path="a")) != hash(ProseMirror(schema_path="a"))
 
     def test_its_options_are_kept(self):
         hook = {"mention": str}
@@ -224,6 +226,27 @@ class TestWritingMarkdown:
     def test_text_is_escaped(self, value, markdown):
         assert TIPTAP.to_markdown(doc(paragraph(text(value)))) == markdown
 
+    def test_an_image_s_alt_is_no_line_start(self):
+        image = {"type": "image", "attrs": {"src": "s", "alt": "# a"}}
+
+        assert PROSEMIRROR.to_markdown(doc(paragraph(image))) == "![# a](s)"
+        assert TIPTAP.to_markdown(doc(image)) == "![# a](s)"
+
+    @pytest.mark.parametrize(("value", "markdown"), [("X", "`X`"), ("ab`", "`` ab` ``"), ("`ab", "`` `ab ``")])
+    def test_code_is_padded_only_beside_a_backtick_or_space(self, value, markdown):
+        assert TIPTAP.to_markdown(doc(paragraph(text(value, {"type": "code"})))) == markdown
+
+    def test_a_node_may_share_an_attribute_s_name(self):
+        format = ProseMirror(names={"paragraph": "order"})
+
+        assert markdown.write(format, doc({"type": "order", "content": [text("hi")]})) == "hi"
+
+    def test_a_code_block_s_texts_run_together(self):
+        assert markdown.write(TIPTAP, doc({"type": "codeBlock", "content": [text("a"), text("b")]})) == "```\nab\n```"
+
+    def test_an_ordered_list_with_no_first_number_starts_at_one(self):
+        assert markdown.write(TIPTAP, doc({"type": "orderedList", "content": items("listItem", "a")})) == "1. a"
+
     def test_a_line_after_a_hard_break_is_escaped_as_a_line(self):
         assert TIPTAP.to_markdown(doc(paragraph(text("a"), {"type": "hardBreak"}, text("# b")))) == "a\\\n\\# b"
 
@@ -314,6 +337,17 @@ class TestReadingMarkdown:
     def test_each(self, markdown, blocks):
         assert TIPTAP.from_markdown(markdown) == doc(*blocks)
 
+    def test_html_is_text(self):
+        assert TIPTAP.from_markdown("<b>hi</b>\n\n<div>\nx\n</div>") == doc(
+            paragraph(text("<b>hi</b>")), paragraph(text("<div> x </div>"))
+        )
+
+    def test_a_line_break_inside_a_mark_carries_it(self):
+        assert TIPTAP.from_markdown("*a\nb*") == doc(paragraph(text("a b", {"type": "italic"})))
+
+    def test_an_image_with_no_source_has_an_empty_one(self):
+        assert TIPTAP.from_markdown("![a]()")["content"][0]["attrs"]["src"] == ""
+
     def test_nothing_is_an_empty_doc(self):
         assert TIPTAP.from_markdown("") == {"type": "doc"}
 
@@ -366,6 +400,8 @@ class TestPlainText:
 
     def test_an_image_has_none(self):
         assert TIPTAP.to_text(doc({"type": "image", "attrs": {"src": "s"}}, paragraph(text("a")))) == "a"
+        image = {"type": "image", "attrs": {"src": "s"}}
+        assert PROSEMIRROR.to_text(doc(paragraph(text("a"), image, text("b")))) == "ab"
 
 
 class TestReferences:

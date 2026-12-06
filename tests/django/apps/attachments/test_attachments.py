@@ -2,13 +2,17 @@
 
 import hashlib
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection
 from django.db.models import ProtectedError
+from django.db.models.signals import post_delete, post_save
+from django.test.utils import CaptureQueriesContext
 
 from isik.django.apps.attachments import files, uses
 from isik.django.apps.attachments.bases import attachment_path
@@ -70,11 +74,15 @@ class TestStoring:
         assert (media / attachment.file.name).read_bytes() == b"hello"
         assert Attachment.objects.get().pk == attachment.pk
 
-    def test_the_same_bytes_are_stored_once(self):
+    def test_the_same_bytes_are_stored_once(self, django_assert_num_queries):
         first = stored(b"same", name="one.png")
 
-        assert stored(b"same", name="two.jpg") == first
+        with django_assert_num_queries(1):
+            assert stored(b"same", name="two.jpg") == first
         assert Attachment.objects.count() == 1
+
+    def test_its_size_counts_every_chunk(self):
+        assert stored(b"x" * (ContentFile.DEFAULT_CHUNK_SIZE + 1)).size == ContentFile.DEFAULT_CHUNK_SIZE + 1
 
     def test_its_content_type_is_the_upload_s_else_octet_stream(self):
         upload = SimpleUploadedFile("a.txt", b"one", content_type="text/plain")
@@ -159,6 +167,38 @@ class TestUses:
 
         assert AttachmentUse.objects.count() == 0
 
+    def test_each_row_its_own(self):
+        one, two = stored(b"1"), stored(b"2")
+
+        first, second = text(one.pk), text(two.pk, language="tr")
+
+        assert (shown(first), shown(second)) == ([str(one.pk)], [str(two.pk)])
+
+    def test_another_model_s_row_of_the_same_key_is_another_holder(self):
+        one = stored(b"1")
+        holder = text(one.pk)
+        AttachmentUse.objects.create(
+            attachment=stored(b"2"),
+            holder_type=ContentType.objects.get_for_model(Document),
+            holder_id=holder.pk,
+            field="body",
+        )
+
+        assert shown(holder) == [str(one.pk)]
+
+    def test_a_save_writes_its_field_s_uses_alone(self):
+        holder = text(stored(b"1").pk)
+        other = AttachmentUse.objects.create(
+            attachment=stored(b"2"),
+            holder_type=ContentType.objects.get_for_model(holder),
+            holder_id=holder.pk,
+            field="other",
+        )
+
+        holder.save()
+
+        assert uses_of(holder, "other").get() == other
+
     def test_one_field_s_uses_alone(self):
         holder = text(stored(b"1").pk)
 
@@ -181,6 +221,7 @@ class TestUses:
         assert refused.value.message_dict == {
             "body": ["It shows attachments that don't exist: 00000000000000000000000000000000, not-an-id."]
         }
+        assert refused.value.error_dict["body"][0].code == "missing_attachment"
 
     def test_missing_attachments_are_those_naming_none(self):
         real = stored(b"1")
@@ -209,7 +250,24 @@ class TestDrift:
         assert shown(holder) == [str(two.pk)]
         assert attachment_use_drift() == []
 
+    def test_another_field_s_uses_are_not_its_own(self):
+        holder = text(stored(b"1").pk)
+        holder_type = ContentType.objects.get_for_model(holder)
+        AttachmentUse.objects.create(
+            attachment=stored(b"2"), holder_type=holder_type, holder_id=holder.pk, field="other"
+        )
+        AttachmentUse.objects.create(attachment=stored(b"3"), holder_type=holder_type, holder_id="gone", field="other")
+
+        assert attachment_use_drift() == []
+
+    def test_another_model_s_uses_are_not_its_own(self):
+        holder_type = ContentType.objects.get_for_model(Document)
+        AttachmentUse.objects.create(attachment=stored(b"1"), holder_type=holder_type, holder_id="gone", field="body")
+
+        assert attachment_use_drift() == []
+
     def test_uses_of_a_row_that_s_gone(self):
+        text(stored(b"kept").pk, language="tr")
         holder = text(stored(b"1").pk)
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM isik_document_text WHERE id = %s", [holder.pk])
@@ -217,11 +275,11 @@ class TestDrift:
         assert attachment_use_drift() == [
             f"isik_documents.DocumentText {holder.pk} is gone, and its body's uses are still there."
         ]
-        assert AttachmentUse.objects.count() == 1
+        assert AttachmentUse.objects.count() == 2
 
         attachment_use_drift(repair=True)
 
-        assert AttachmentUse.objects.count() == 0
+        assert AttachmentUse.objects.count() == 1
 
     def test_a_swapped_or_unmanaged_model_is_skipped(self, monkeypatch):
         class Unmanaged:
@@ -234,9 +292,58 @@ class TestDrift:
                 swapped = "owned.Text"
                 managed = True
 
-        monkeypatch.setattr(uses, "FOLLOWED", [(Unmanaged, None), (Swapped, None)])
+        holder = text(stored(b"1").pk)
+        DocumentText.objects.filter(pk=holder.pk).update(body=body())
+        monkeypatch.setattr(
+            uses, "FOLLOWED", [(Unmanaged, None), (Swapped, None), (DocumentText, DocumentText._meta.get_field("body"))]
+        )
 
-        assert attachment_use_drift() == []
+        assert len(attachment_use_drift()) == 1
+
+
+class TestFollowing:
+    def test_a_model_s_saves_and_deletes_reach_each_field_it_follows(self, monkeypatch):
+        class Holder:
+            pass
+
+        class Other:
+            pass
+
+        synced, removed = [], []
+        body, title = SimpleNamespace(name="body"), SimpleNamespace(name="title")
+        monkeypatch.setattr(uses, "FOLLOWED", [])
+        monkeypatch.setattr(uses, "sync_uses", lambda instance, field: synced.append((instance, field.name)))
+        monkeypatch.setattr(uses, "uses_of", lambda instance: SimpleNamespace(delete=lambda: removed.append(instance)))
+        try:
+            uses.follow(Holder, body)
+            uses.follow(Holder, title)
+            uses.follow(Other, body)
+            post_save.send(Holder, instance="row")
+            post_delete.send(Holder, instance="row")
+        finally:
+            for model in (Holder, Other):
+                post_save.disconnect(uses._saved, sender=model)
+                post_delete.disconnect(uses._deleted, sender=model)
+
+        assert uses.FOLLOWED == [(Holder, body), (Holder, title), (Other, body)]
+        assert synced == [("row", "body"), ("row", "title")]
+        assert removed == ["row"]
+
+    def test_other_models_signals_are_left_alone(self, monkeypatch):
+        class Holder:
+            pass
+
+        class Unfollowed:
+            pass
+
+        monkeypatch.setattr(uses, "FOLLOWED", [])
+        try:
+            uses.follow(Holder, SimpleNamespace(name="body"))
+
+            assert (post_save.has_listeners(Unfollowed), post_delete.has_listeners(Unfollowed)) == (False, False)
+        finally:
+            post_save.disconnect(uses._saved, sender=Holder)
+            post_delete.disconnect(uses._deleted, sender=Holder)
 
 
 class TestSweeping:
@@ -249,6 +356,14 @@ class TestSweeping:
 
         assert not Attachment.objects.exists()
         assert not path.exists()
+
+    def test_rows_another_sweep_holds_are_skipped(self):
+        stored(b"old")
+
+        with CaptureQueriesContext(connection) as queries:
+            sweep_unused_attachments(timedelta(0))
+
+        assert any("SKIP LOCKED" in query["sql"] for query in queries)
 
     def test_a_young_one_stays(self):
         stored(b"young")

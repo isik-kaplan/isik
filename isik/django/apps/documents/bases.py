@@ -53,7 +53,7 @@ class AbstractDocument(BaseModel):
         """A new draft version of it, numbered after its last, holding no text."""
         with transaction.atomic():
             # Two drafts started at once take numbers one after the other.
-            type(self)._default_manager.select_for_update().filter(pk=self.pk).first()
+            type(self)._default_manager.select_for_update().get(pk=self.pk)
             last = self.versions.aggregate(last=Max("number"))["last"] or 0
             return self.versions.create(number=last + 1, note=note)
 

@@ -195,7 +195,7 @@ msgstr ""
 msgid "%(field)s must be one of: %(allowed)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:724
+#: isik/django/apps/common/checks.py:725
 #, python-format
 msgid "%(field)s shows attachments, and isik.django.apps.attachments isn't installed."
 msgstr ""
@@ -220,12 +220,12 @@ msgstr ""
 msgid "%(field)s's db_default %(default)r has no value in Python - give the field one before encoding."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:716
+#: isik/django/apps/common/checks.py:719
 #, python-format
 msgid "%(field)s's format doesn't import: %(error)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:720
+#: isik/django/apps/common/checks.py:722
 #, python-format
 msgid "%(field)s's format is %(format)r, not a Format."
 msgstr ""
@@ -563,12 +563,12 @@ msgstr ""
 msgid "%(middleware)s requires ISIK['DJANGO']['SESSIONS']['HEADER_NAME'] to be set."
 msgstr ""
 
-#: isik/django/apps/attachments/uses.py:119
+#: isik/django/apps/attachments/uses.py:121
 #, python-format
 msgid "%(model)s %(pk)s is gone, and its %(field)s's uses are still there."
 msgstr ""
 
-#: isik/django/apps/attachments/uses.py:110
+#: isik/django/apps/attachments/uses.py:112
 #, python-format
 msgid "%(model)s %(pk)s's %(field)s shows other attachments than its uses say."
 msgstr ""
@@ -1049,7 +1049,7 @@ msgstr ""
 msgid "%(name)s has a row and no declaration - --prune deletes it."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:177
+#: isik/django/apps/common/db/richtext/markdown.py:173
 #, python-format
 msgid "%(name)s has no Markdown form - give the format markdown={%(name)r: ...}."
 msgstr ""
@@ -1948,7 +1948,7 @@ msgstr ""
 msgid "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM credentials."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:86
+#: isik/django/apps/common/db/richtext/markdown.py:88
 #, python-format
 msgid "A level %(level)s heading holding a hard break has no Markdown form."
 msgstr ""
@@ -2706,9 +2706,9 @@ msgstr ""
 msgid "Many partitions"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:285
-#: isik/django/apps/common/db/richtext/markdown.py:318
-#: isik/django/apps/common/db/richtext/markdown.py:341
+#: isik/django/apps/common/db/richtext/markdown.py:280
+#: isik/django/apps/common/db/richtext/markdown.py:313
+#: isik/django/apps/common/db/richtext/markdown.py:336
 #, python-format
 msgid "Markdown's %(kind)s has no node to read into."
 msgstr ""
@@ -3576,7 +3576,7 @@ msgstr ""
 msgid "The language it's in - en, pt-br."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:186
+#: isik/django/apps/common/db/richtext/markdown.py:182
 #, python-format
 msgid "The mark %(name)s has no Markdown form - give the format markdown={%(name)r: (before, after)}."
 msgstr ""
@@ -3711,12 +3711,12 @@ msgstr ""
 msgid "The scheduled task's declared name."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:249
+#: isik/django/apps/common/db/richtext/markdown.py:243
 #, python-format
 msgid "The schema has no %(name)s mark for Markdown's %(role)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:241
+#: isik/django/apps/common/db/richtext/markdown.py:235
 #, python-format
 msgid "The schema has no %(name)s node for Markdown's %(role)s."
 msgstr ""

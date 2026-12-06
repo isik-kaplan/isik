@@ -22,16 +22,19 @@ FOLLOWED = []
 def follow(model, field):
     """Writes `model`'s uses of attachments as its rows are saved and deleted - `field` being one showing them."""
     FOLLOWED.append((model, field))
-    label = f"{model.__module__}.{model.__qualname__}"
+    # Connected once per model however many fields it follows - a receiver and sender connect once.
+    post_save.connect(_saved, sender=model)
+    post_delete.connect(_deleted, sender=model)
 
-    def saved(sender, instance, **kwargs):
-        sync_uses(instance, field)
 
-    def deleted(sender, instance, **kwargs):
-        uses_of(instance).delete()
+def _saved(sender, instance, **kwargs):
+    for model, field in FOLLOWED:
+        if model is sender:
+            sync_uses(instance, field)
 
-    post_save.connect(saved, sender=model, weak=False, dispatch_uid=f"isik_attachment_uses:{label}.{field.name}")
-    post_delete.connect(deleted, sender=model, weak=False, dispatch_uid=f"isik_attachment_uses:{label}")
+
+def _deleted(sender, instance, **kwargs):
+    uses_of(instance).delete()
 
 
 def _normalized(ids):
@@ -50,8 +53,7 @@ def missing_attachments(ids):
     """The ids of `ids` naming no attachment, as given."""
     normalized, invalid = _normalized(ids)
     found = {
-        str(pk)
-        for pk in get_attachment_model()._default_manager.filter(pk__in=list(normalized)).values_list("pk", flat=True)
+        str(pk) for (pk,) in get_attachment_model()._default_manager.filter(pk__in=list(normalized)).values_list("pk")
     }
     return sorted(invalid + [given for key, given in normalized.items() if key not in found])
 

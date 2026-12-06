@@ -29,11 +29,13 @@ _LINE_START = re.compile(r"^([#+\-=>])")
 _NUMBERED = re.compile(r"^(\d+)([.)])")
 
 
-def _escape(text, line_start):
-    text = _ENTITY.sub(r"\\&", _ALWAYS.sub(r"\\\1", text))
-    if not line_start:
-        return text
-    return _NUMBERED.sub(r"\1\\\2", _LINE_START.sub(r"\\\1", text))
+def _escape(text):
+    return _ENTITY.sub(r"\\&", _ALWAYS.sub(r"\\\1", text))
+
+
+def _escape_line(text):
+    """`text` escaped, at a line's start."""
+    return _NUMBERED.sub(r"\1\\\2", _LINE_START.sub(r"\\\1", _escape(text)))
 
 
 class _Writer:
@@ -46,14 +48,14 @@ class _Writer:
         return self.roles.get(node["type"])
 
     def blocks(self, nodes):
-        written, previous, alternate = [], None, False
+        written, previous = [], None
         for node in nodes:
             # Lists of a kind in a row are told apart by their markers, each the other's - one list otherwise.
-            alternate = previous is not None and previous["type"] == node["type"] and not alternate
+            alternate = previous == (node["type"], False)
             block = self.block(node, alternate)
             if block is not None:
                 written.append(block)
-            previous = node
+            previous = (node["type"], alternate)
         return "\n\n".join(written)
 
     def block(self, node, alternate):
@@ -61,13 +63,13 @@ class _Writer:
         if role == "paragraph":
             return self.inline(content) or None
         if role == "heading":
-            return self.heading(attrs.get("level", 1), content)
+            return self.heading(attrs["level"], content)
         if role == "blockquote":
             return _prefix(self.blocks(content), "> ", "> ", ">")
         if role in ("bullet_list", "ordered_list"):
             return self.list(role, attrs, content, alternate)
         if role == "code_block":
-            text = "".join(child.get("text", "") for child in content)
+            text = "".join(child["text"] for child in content)
             fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", text))])
             language = attrs.get(self.names["code_block.language"]) or ""
             return f"{fence}{language}\n{text}\n{fence}" if text else f"{fence}{language}\n{fence}"
@@ -90,7 +92,7 @@ class _Writer:
         return "#" * level + " " + re.sub(r"(#+)$", lambda run: "\\#" * len(run.group(1)), text)
 
     def list(self, role, attrs, items, alternate):
-        start = attrs.get(self.names["ordered_list.start"], 1) or 1
+        start = attrs.get(self.names["ordered_list.start"]) or 1
         written = []
         for number, item in enumerate(items, start):
             if role == "bullet_list":
@@ -102,14 +104,12 @@ class _Writer:
         return "\n".join(written)
 
     def inline(self, nodes):
-        out, active, line_start = [], [], True
+        out, active = [], []
         every = [[mark for mark in node.get("marks") or [] if mark["type"] != self.names["code"]] for node in nodes]
         for index, node in enumerate(nodes):
             marks = every[index]
             coded = len(marks) != len(node.get("marks") or [])
-            kept = 0
-            while kept < len(active) and active[kept] in marks:
-                kept += 1
+            kept = next((at for at, mark in enumerate(active) if mark not in marks), len(active))
             for mark in reversed(active[kept:]):
                 out.append(self.close(mark))
             active = active[:kept]
@@ -117,21 +117,17 @@ class _Writer:
                 if mark not in active:
                     out.append(self.open(mark))
                     active.append(mark)
-                    line_start = False
             role = self.role(node)
             if role == "text":
                 text = node["text"]
-                out.append(_code_span(text) if coded else _escape(text, line_start))
-                line_start = False
+                starts_line = not out or out[-1].endswith("\n")
+                out.append(_code_span(text) if coded else (_escape_line if starts_line else _escape)(text))
             elif role == "hard_break":
                 out.append("\\\n")
-                line_start = True
             elif role == "image":
                 out.append(self.image(node.get("attrs") or {}))
-                line_start = False
             else:
                 out.append(self.hooked(node))
-                line_start = False
         out.extend(self.close(mark) for mark in reversed(active))
         return "".join(out)
 
@@ -166,7 +162,7 @@ class _Writer:
     def image(self, attrs):
         attachment = attrs.get(self.format.attachment_attr)
         source = f"{ATTACHMENT_SCHEME}{attachment}" if attachment is not None else attrs.get("src") or ""
-        alt = _escape(attrs.get("alt") or "", False)
+        alt = _escape(attrs.get("alt") or "")
         return f"![{alt}]({_destination(source)}{_title(attrs.get('title'))})"
 
     def hooked(self, node):
@@ -191,10 +187,8 @@ class _Writer:
 
 def _extent(every, index, mark):
     """How many nodes from `index` on carry `mark`, `every` being each node's marks."""
-    count = 0
-    while index + count < len(every) and mark in every[index + count]:
-        count += 1
-    return count
+    # The empty marks after the last node end every run.
+    return next(count for count, marks in enumerate([*every[index:], ()]) if mark not in marks)
 
 
 def _prefix(text, first, rest, blank):
@@ -271,7 +265,8 @@ class _Reader:
                 stack[-1][1].extend(self.inline(token.children or []))
             elif kind in ("fence", "code_block"):
                 code = token.content.removesuffix("\n")
-                language = token.info.strip() or None if kind == "fence" else None
+                # An indented block's info is empty.
+                language = token.info.strip() or None
                 stack[-1][1].append(
                     self.make(
                         "code_block",

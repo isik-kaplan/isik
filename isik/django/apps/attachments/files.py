@@ -24,18 +24,18 @@ def store_attachment(file, *, content_type=None):
     existing = model._default_manager.filter(sha256=sha256).first()
     if existing is not None:
         return existing
-    file.seek(0)
     attachment = model(
         sha256=sha256,
         size=size,
         content_type=content_type or getattr(file, "content_type", None) or "application/octet-stream",
     )
-    attachment.file.save(file.name, file, save=False)
+    field = model._meta.get_field("file")
+    attachment.file = field.storage.save(field.generate_filename(attachment, file.name), file)
     try:
         with transaction.atomic():
             attachment.save()
     except (IntegrityError, ValidationError):
-        attachment.file.delete(save=False)
+        field.storage.delete(attachment.file.name)
         # Stored by another upload of the same bytes meanwhile - its validation or its insert meeting that row.
         stored = model._default_manager.filter(sha256=sha256).first()
         if stored is None:
