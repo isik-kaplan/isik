@@ -1,6 +1,7 @@
 """The attachments and documents the project's own - uses, freezing and drafts all on its tables, never isik's."""
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, connection, transaction
 
@@ -39,7 +40,7 @@ def test_the_getters_are_the_project_s_and_isik_s_have_no_tables():
 def test_a_text_s_uses_are_the_project_s_and_its_published_version_frozen():
     attachment = store_attachment(ContentFile(b"png", name="a.png"))
     assert isinstance(attachment, owned.Attachment)
-    draft = owned.LegalDocument.objects.create(key="terms").new_draft()
+    draft = owned.LegalDocument.objects.create(kind="legal", key="terms").new_draft()
     text = owned.LegalText.objects.create(version=draft, language="en", body=body(attachment))
 
     assert list(uses_of(text).values_list("attachment_id", flat=True)) == [attachment.pk]
@@ -52,3 +53,13 @@ def test_a_text_s_uses_are_the_project_s_and_its_published_version_frozen():
     second = draft.new_draft()
     assert [each.language for each in second.texts.all()] == ["en"]
     assert owned.LegalVersion.pgh_event_model.objects.filter(pgh_obj=draft, status="published").exists()
+
+
+def test_a_key_is_unique_in_its_kind_alone():
+    owned.LegalDocument.objects.create(kind="legal", key="terms")
+    owned.LegalDocument.objects.create(kind="help", key="terms")
+
+    with pytest.raises(ValidationError):
+        owned.LegalDocument.objects.create(kind="legal", key="terms")
+    with pytest.raises(IntegrityError, match="owned_one_key_per_kind"), transaction.atomic():
+        owned.LegalDocument.objects.bulk_create([owned.LegalDocument(kind="legal", key="terms")])

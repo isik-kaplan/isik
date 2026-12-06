@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import models
 
 from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentUse
+from isik.django.apps.common.db.fields import redeclare
 from isik.django.apps.common.db.history import track_events
 from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrimaryKeyModel
 from isik.django.apps.documents.bases import AbstractDocument, AbstractDocumentText, AbstractDocumentVersion
@@ -213,8 +214,17 @@ class AttachmentUse(AbstractAttachmentUse):
 
 
 class LegalDocument(AbstractDocument):
+    # Documents of several kinds, each kind's keys its own.
+    kind = models.CharField(
+        max_length=20, help_text="What sort of document it is - legal, help.", db_comment="legal, help."
+    )
+    key = redeclare(
+        AbstractDocument.key, unique=False, db_comment="The document's name in code - one per name in each kind."
+    )
+
     class Meta(AbstractDocument.Meta):
         db_table = "owned_legal_document"
+        constraints = [models.UniqueConstraint(fields=["kind", "key"], name="owned_one_key_per_kind")]
 
 
 @track_events()

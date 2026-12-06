@@ -19,6 +19,34 @@ Each is swappable: a project subclasses `AbstractDocument`, `AbstractDocumentVer
 (`bases.py`) and names its own in `ISIK['DJANGO']['DOCUMENTS']` - `DOCUMENT_MODEL`, `VERSION_MODEL`, `TEXT_MODEL`.
 Who published a version and when is its history's to say - `@track_events()` on the project's own.
 
+## Documents of several kinds
+
+A project holds one document model, and documents of several kinds (legal, help pages, announcements) are rows of
+it with a `kind` of the project's own. Its keys can be unique within each kind: `key` is redeclared not unique, and
+a constraint holds it unique beside `kind`:
+
+```python
+from isik.django.apps.common.db import redeclare
+from isik.django.apps.documents.bases import AbstractDocument
+
+
+class Document(AbstractDocument):
+    class Kind(models.TextChoices):
+        LEGAL = "legal"
+        HELP = "help"
+
+    kind = models.CharField(max_length=20, choices=Kind, help_text="...", db_comment="...")
+    key = redeclare(AbstractDocument.key, unique=False, db_comment="Its name in code - one per name in each kind.")
+
+    class Meta(AbstractDocument.Meta):
+        constraints = [models.UniqueConstraint(fields=["kind", "key"], name="document_one_key_per_kind")]
+```
+
+What a kind means is the project's to say, in its own queries and permissions: what signup asks a person to agree
+to is the current version of each legal document -
+`[document.current_version() for document in Document.objects.filter(kind=Document.Kind.LEGAL)]` - and writing
+each kind can take a permission of its own.
+
 ## Frozen once published
 
 Triggers hold it, whatever writes:
