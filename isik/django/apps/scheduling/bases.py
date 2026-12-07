@@ -1,9 +1,9 @@
 """
 The task state model's abstract base - `AbstractScheduledTaskState` - for a project to own the table: subclass it,
-track its history - leaving out `last_run_at`, which beat writes at every run - and name it in
+track its history - leaving out its bookkeeping fields, which each run writes - and name it in
 `ISIK['DJANGO']['SCHEDULING']['TASK_MODEL']`.
 
-    @track_events(exclude=["last_run_at"])
+    @track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)
     class ScheduledTaskState(AbstractScheduledTaskState):
         class Meta(AbstractScheduledTaskState.Meta):
             db_table = "scheduled_task_state"
@@ -13,18 +13,25 @@ from django.db import models
 
 from isik._internal.translation import gettext_lazy
 from isik.django.apps.common.db.models import BaseModel
-from isik.django.scheduling import Source
+from isik.django.scheduling import Outcome, Source
 
 
 class AbstractScheduledTaskState(BaseModel):
     """
     What staff did to one declared scheduled task: whether it's paused, the schedule they gave it, and the restart
     mode they chose - each kept, or set back to the declaration's at a scheduler start, as its `on_restart` says -
-    and when beat last sent it, which a scheduler start reads back. `last_run_at` is a bookkeeping field: beat
-    writing it moves neither the row's ETag nor its history.
+    and when beat last sent it, which a scheduler start reads back - and its last run, as the worker ran it. Those
+    are bookkeeping fields: writing them moves neither the row's ETag nor its history.
     """
 
-    BOOKKEEPING_FIELDS = ("last_run_at",)
+    BOOKKEEPING_FIELDS = (
+        "last_run_at",
+        "last_task_id",
+        "last_started_at",
+        "last_finished_at",
+        "last_outcome",
+        "last_error",
+    )
 
     name = models.CharField(
         max_length=200,
@@ -77,6 +84,47 @@ class AbstractScheduledTaskState(BaseModel):
         db_comment="When beat last sent the task on its schedule - read back at a scheduler start, so a restart "
         "keeps its clock. Writing it isn't a change to the row: updated_at and the history stay put.",
         verbose_name=gettext_lazy("last run at"),
+    )
+    last_task_id = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        help_text=gettext_lazy("The Celery task id of its last run."),
+        db_comment="The Celery task id of the run last started - only that run's end is written over it, so an "
+        "earlier run ending late leaves it be.",
+        verbose_name=gettext_lazy("last task id"),
+    )
+    last_started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=gettext_lazy("When a worker last started it."),
+        db_comment="When a worker started the task's last run - on its schedule or by hand.",
+        verbose_name=gettext_lazy("last started at"),
+    )
+    last_finished_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=gettext_lazy("When its last run ended - none while it runs."),
+        db_comment="When the task's last run ended. Null while it runs, and after a worker died running it.",
+        verbose_name=gettext_lazy("last finished at"),
+    )
+    last_outcome = models.CharField(
+        max_length=16,
+        null=True,
+        blank=True,
+        choices=[(outcome.value, outcome.value) for outcome in Outcome],
+        help_text=gettext_lazy("How its last run ended - none while it runs."),
+        db_comment="succeeded, failed, retried, ignored or rejected - Celery's state at the run's end. Null while "
+        "it runs.",
+        verbose_name=gettext_lazy("last outcome"),
+    )
+    last_error = models.TextField(
+        null=True,
+        blank=True,
+        help_text=gettext_lazy("What its last run raised."),
+        db_comment="The exception the task's last run ended on, as its class and message. Null for a run that "
+        "raised none.",
+        verbose_name=gettext_lazy("last error"),
     )
 
     class Meta:

@@ -48,6 +48,21 @@ class Source(enum.Enum):
     DATABASE = "database"
 
 
+class Outcome(enum.Enum):
+    """How a scheduled task's run ended - Celery's state for it at the end of the run."""
+
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    RETRIED = "retried"
+    IGNORED = "ignored"
+    REJECTED = "rejected"
+
+
+# The message header naming the scheduled task a Celery task is sent as - read by the worker, which writes the run to
+# the task's row.
+RUN_HEADER = "isik_scheduled_task"
+
+
 # A crontab's five fields, in order.
 CRONTAB_FIELDS = ("minute", "hour", "day_of_month", "month_of_year", "day_of_week")
 
@@ -95,6 +110,11 @@ class ScheduledTask:
         """Its Celery schedule - None while it has none, which an isik task waits on its project for."""
         return celery_schedule(self.every, self.crontab)
 
+    @property
+    def send_options(self):
+        """`options` as it's sent with - its headers naming it, `RUN_HEADER`."""
+        return {**self.options, "headers": {**self.options.get("headers", {}), RUN_HEADER: self.name}}
+
     def beat_entry(self):
         """Its entry in a Celery beat schedule."""
         return {
@@ -102,7 +122,7 @@ class ScheduledTask:
             "schedule": self.schedule,
             "args": self.args,
             "kwargs": self.kwargs,
-            "options": self.options,
+            "options": self.send_options,
         }
 
 

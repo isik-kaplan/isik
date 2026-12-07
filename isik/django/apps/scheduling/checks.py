@@ -8,6 +8,7 @@ from django.core.checks import Error, Tags
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.checks import Check, isik_check
+from isik.django.apps.common.db.models import bookkeeping_fields
 from isik.django.apps.scheduling import conf
 from isik.django.apps.scheduling.swapping import get_task_state_model
 from isik.django.scheduling import StaffMay, declared_tasks
@@ -54,25 +55,24 @@ def declaration_problems():
 def history_problems():
     """
     Whether the task state model keeps a history - what says who paused, rescheduled or ran a task - and one
-    leaving out `last_run_at`, which beat writes at every run.
+    leaving out its bookkeeping fields, which each run writes.
     """
     model = get_task_state_model()
     event = getattr(model, "pgh_event_model", None)
+    fix = "@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)"
     if event is None:
         return [
-            _(
-                "%(model)s has no history - it says who paused, rescheduled or ran a task. Track it with "
-                '@track_events(exclude=["last_run_at"]).'
-            )
-            % {"model": model._meta.label}
+            _("%(model)s has no history - it says who paused, rescheduled or ran a task. Track it with %(fix)s.")
+            % {"model": model._meta.label, "fix": fix}
         ]
-    if any(field.name == "last_run_at" for field in event._meta.fields):
+    recorded = [field.name for field in event._meta.fields if field.name in bookkeeping_fields(model)]
+    if recorded:
         return [
             _(
-                "%(model)s's history records last_run_at, which beat writes at every run - an event per run. Track "
-                'it with @track_events(exclude=["last_run_at"]).'
+                "%(model)s's history records %(fields)s, which each run writes - an event per run. Track it with "
+                "%(fix)s."
             )
-            % {"model": model._meta.label}
+            % {"model": model._meta.label, "fields": ", ".join(recorded), "fix": fix}
         ]
     return []
 

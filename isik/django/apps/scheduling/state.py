@@ -236,7 +236,7 @@ def run_now(name):
     def change(task, row):
         row.run_by_hand_at = timezone.now()
         transaction.on_commit(
-            lambda: current_app.send_task(task.task, args=list(task.args), kwargs=task.kwargs, **task.options)
+            lambda: current_app.send_task(task.task, args=list(task.args), kwargs=task.kwargs, **task.send_options)
         )
 
     return _changed(name, StaffMay.RUN_NOW, _("run"), change)

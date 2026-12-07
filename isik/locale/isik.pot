@@ -43,7 +43,7 @@ msgstr ""
 
 #: isik/django/apps/accounts/checks.py:31
 #: isik/django/apps/inbound/checks.py:33
-#: isik/django/apps/scheduling/checks.py:23
+#: isik/django/apps/scheduling/checks.py:24
 #: isik/django/apps/sync/checks.py:45
 #, python-format
 msgid "%(area)s has keys it doesn't know: %(keys)s."
@@ -169,7 +169,7 @@ msgstr ""
 msgid "%(count)d exemption call(s) or type(s) weren't loaded, so the listing isn't complete."
 msgstr ""
 
-#: isik/django/scheduling.py:60
+#: isik/django/scheduling.py:75
 #, python-format
 msgid "%(crontab)r isn't a crontab - it takes five fields: minute hour day-of-month month day-of-week."
 msgstr ""
@@ -647,9 +647,9 @@ msgstr ""
 msgid "%(model)s has no concurrency token."
 msgstr ""
 
-#: isik/django/apps/scheduling/checks.py:63
+#: isik/django/apps/scheduling/checks.py:65
 #, python-format
-msgid "%(model)s has no history - it says who paused, rescheduled or ran a task. Track it with @track_events(exclude=[\"last_run_at\"])."
+msgid "%(model)s has no history - it says who paused, rescheduled or ran a task. Track it with %(fix)s."
 msgstr ""
 
 #: isik/django/apps/features/checks.py:116
@@ -870,7 +870,7 @@ msgstr ""
 
 #: isik/django/apps/scheduling/checks.py:71
 #, python-format
-msgid "%(model)s's history records last_run_at, which beat writes at every run - an event per run. Track it with @track_events(exclude=[\"last_run_at\"])."
+msgid "%(model)s's history records %(fields)s, which each run writes - an event per run. Track it with %(fix)s."
 msgstr ""
 
 #: isik/django/apps/features/checks.py:136
@@ -1063,7 +1063,7 @@ msgstr ""
 msgid "%(name)s has no Markdown form - give the format markdown={%(name)r: ...}."
 msgstr ""
 
-#: isik/django/apps/scheduling/checks.py:37
+#: isik/django/apps/scheduling/checks.py:38
 #, python-format
 msgid "%(name)s has no schedule - isik has none for it. Give it one: override_scheduled_task(%(name)r, every=...) or crontab=."
 msgstr ""
@@ -1093,7 +1093,7 @@ msgstr ""
 msgid "%(name)s is forced, so it can't be changed."
 msgstr ""
 
-#: isik/django/scheduling.py:246
+#: isik/django/scheduling.py:266
 #, python-format
 msgid "%(name)s is isik's own scheduled task - change it with override_scheduled_task()."
 msgstr ""
@@ -1113,7 +1113,7 @@ msgstr ""
 msgid "%(name)s is synced already, by %(model)s."
 msgstr ""
 
-#: isik/django/apps/scheduling/checks.py:45
+#: isik/django/apps/scheduling/checks.py:46
 #, python-format
 msgid "%(name)s lets staff switch its restart mode, and neither pause nor reschedule it - a mode keeping what staff saved would keep nothing."
 msgstr ""
@@ -1148,7 +1148,7 @@ msgstr ""
 msgid "%(name)s needs a feature you don't have."
 msgstr ""
 
-#: isik/django/scheduling.py:206
+#: isik/django/scheduling.py:226
 #, python-format
 msgid "%(name)s needs a schedule - every= or crontab=."
 msgstr ""
@@ -2003,12 +2003,12 @@ msgstr ""
 msgid "A row's id is in its scope once."
 msgstr ""
 
-#: isik/django/scheduling.py:203
+#: isik/django/scheduling.py:223
 #, python-format
 msgid "A scheduled task called %(name)s is declared already."
 msgstr ""
 
-#: isik/django/scheduling.py:111
+#: isik/django/scheduling.py:131
 msgid "A scheduled task runs every so often or at a crontab - give every= or crontab=, not both."
 msgstr ""
 
@@ -2030,7 +2030,7 @@ msgstr ""
 msgid "A subscription is the person's own choice or a force's, never neither."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:88
+#: isik/django/apps/scheduling/bases.py:136
 msgid "A task runs every so often or at a crontab, not both."
 msgstr ""
 
@@ -2120,7 +2120,7 @@ msgstr ""
 msgid "Apple Push Notification service"
 msgstr ""
 
-#: isik/django/scheduling.py:159
+#: isik/django/scheduling.py:179
 msgid "Apply grants starting or ending"
 msgstr ""
 
@@ -2271,7 +2271,7 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
-#: isik/django/scheduling.py:168
+#: isik/django/scheduling.py:188
 msgid "Delete accounts due for deletion"
 msgstr ""
 
@@ -2280,15 +2280,15 @@ msgstr ""
 msgid "Deleted the row of %(name)s, which nothing declares."
 msgstr ""
 
-#: isik/django/scheduling.py:144
+#: isik/django/scheduling.py:164
 msgid "Deletes delivery attempts older than the notifications app keeps them."
 msgstr ""
 
-#: isik/django/scheduling.py:169
+#: isik/django/scheduling.py:189
 msgid "Deletes each account whose requested deletion has come due."
 msgstr ""
 
-#: isik/django/scheduling.py:150
+#: isik/django/scheduling.py:170
 msgid "Deletes notices that are done with and older than the notifications app keeps them."
 msgstr ""
 
@@ -2404,7 +2404,7 @@ msgstr ""
 msgid "Fanned out %(count)s notices."
 msgstr ""
 
-#: isik/django/scheduling.py:128
+#: isik/django/scheduling.py:148
 msgid "Fans each waiting notice out to the people it notifies, as deliveries on their channels."
 msgstr ""
 
@@ -2429,15 +2429,15 @@ msgstr ""
 msgid "Firebase Cloud Messaging"
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:69
+#: isik/django/apps/scheduling/drf.py:70
 msgid "Five fields - null every so often."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:123
+#: isik/django/apps/scheduling/drf.py:143
 msgid "Five fields: minute hour day month weekday."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:129
+#: isik/django/apps/scheduling/drf.py:149
 msgid "Give every or crontab, not both."
 msgstr ""
 
@@ -2461,6 +2461,14 @@ msgstr ""
 
 #: http.HTTPStatus
 msgid "Headers sent to prepare for the response"
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:116
+msgid "How its last run ended - none while it runs."
+msgstr ""
+
+#: isik/django/apps/scheduling/drf.py:112
+msgid "How its last run ended - null while it runs."
 msgstr ""
 
 #: isik/django/apps/notifications/bases.py:575
@@ -2503,7 +2511,7 @@ msgstr ""
 msgid "How many upvoted it."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:45
+#: isik/django/apps/scheduling/bases.py:52
 msgid "How often staff have it run - none for the declaration's schedule."
 msgstr ""
 
@@ -2828,7 +2836,7 @@ msgstr ""
 msgid "No question used the answers for %(keys)s."
 msgstr ""
 
-#: isik/django/scheduling.py:251
+#: isik/django/scheduling.py:271
 #, python-format
 msgid "No scheduled task called %(name)s is declared to change."
 msgstr ""
@@ -2981,7 +2989,7 @@ msgstr ""
 msgid "Precondition in headers is false"
 msgstr ""
 
-#: isik/django/scheduling.py:175
+#: isik/django/scheduling.py:195
 msgid "Process inbound webhooks"
 msgstr ""
 
@@ -2989,11 +2997,11 @@ msgstr ""
 msgid "Production"
 msgstr ""
 
-#: isik/django/scheduling.py:143
+#: isik/django/scheduling.py:163
 msgid "Prune delivery attempts"
 msgstr ""
 
-#: isik/django/scheduling.py:149
+#: isik/django/scheduling.py:169
 msgid "Prune sent notices"
 msgstr ""
 
@@ -3011,7 +3019,7 @@ msgstr ""
 msgid "Read %(option)s from FILE."
 msgstr ""
 
-#: isik/django/scheduling.py:135
+#: isik/django/scheduling.py:155
 msgid "Recover stranded deliveries"
 msgstr ""
 
@@ -3090,7 +3098,7 @@ msgstr ""
 msgid "Retired - only a row already holding one has it, and nothing writes it anew."
 msgstr ""
 
-#: isik/django/scheduling.py:176
+#: isik/django/scheduling.py:196
 msgid "Retries due inbound events, takes back ones a stopped worker held, and prunes old done ones."
 msgstr ""
 
@@ -3116,11 +3124,11 @@ msgstr ""
 msgid "Scheduled tasks name Celery tasks that don't exist: %(tasks)s."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:67
+#: isik/django/apps/scheduling/drf.py:68
 msgid "Seconds between runs - null at a crontab."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:121
+#: isik/django/apps/scheduling/drf.py:141
 msgid "Seconds between runs."
 msgstr ""
 
@@ -3217,7 +3225,7 @@ msgstr ""
 msgid "See track_history() and EditableHistory (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/scheduling.py:127
+#: isik/django/scheduling.py:147
 msgid "Send waiting notifications"
 msgstr ""
 
@@ -3325,11 +3333,11 @@ msgstr ""
 msgid "Takes a Settings class or a command options() was put on, not %(value)r."
 msgstr ""
 
-#: isik/django/scheduling.py:136
+#: isik/django/scheduling.py:156
 msgid "Takes back deliveries and fan-out work a stopped worker left half done, and asks for them again."
 msgstr ""
 
-#: isik/django/scheduling.py:160
+#: isik/django/scheduling.py:180
 msgid "Tells the project which features and settings moved as grants started or ended since the last sweep."
 msgstr ""
 
@@ -3368,7 +3376,11 @@ msgstr ""
 msgid "The Celery app has a beat schedule of its own beside isik's scheduler: %(names)s - declare each with scheduled_task()."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:88
+#: isik/django/apps/scheduling/bases.py:92
+msgid "The Celery task id of its last run."
+msgstr ""
+
+#: isik/django/apps/scheduling/drf.py:89
 msgid "The Celery task it sends."
 msgstr ""
 
@@ -3455,7 +3467,7 @@ msgstr ""
 msgid "The comment, as a Tiptap document."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:53
+#: isik/django/apps/scheduling/bases.py:60
 msgid "The crontab staff have it run at - none for the declaration's schedule."
 msgstr ""
 
@@ -3756,7 +3768,7 @@ msgstr ""
 msgid "The response body, as its codec wrote it."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:62
+#: isik/django/apps/scheduling/bases.py:69
 msgid "The restart mode staff chose - none for the declaration's."
 msgstr ""
 
@@ -3773,7 +3785,7 @@ msgstr ""
 msgid "The same columns as they were before the change, for an update."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:32
+#: isik/django/apps/scheduling/bases.py:39
 msgid "The scheduled task's declared name."
 msgstr ""
 
@@ -4135,7 +4147,7 @@ msgstr ""
 msgid "What happened."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:86
+#: isik/django/apps/scheduling/drf.py:87
 msgid "What it does, in a sentence."
 msgstr ""
 
@@ -4167,8 +4179,16 @@ msgstr ""
 msgid "What it's forced to, while it's forced."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:89
+#: isik/django/apps/scheduling/drf.py:90
 msgid "What its declaration says - what reset/ sets back."
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:124
+msgid "What its last run raised."
+msgstr ""
+
+#: isik/django/apps/scheduling/drf.py:115
+msgid "What its last run raised: its class and message."
 msgstr ""
 
 #: isik/django/apps/notifications/bases.py:468
@@ -4195,15 +4215,15 @@ msgstr ""
 msgid "What staff forced it to for you here, every variant - else none."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:95
+#: isik/django/apps/scheduling/drf.py:96
 msgid "What staff may do to it."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:91
+#: isik/django/apps/scheduling/drf.py:92
 msgid "What staff saved - on_restart null for the declaration's."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:84
+#: isik/django/apps/scheduling/drf.py:85
 msgid "What staff see it as."
 msgstr ""
 
@@ -4223,7 +4243,7 @@ msgstr ""
 msgid "What the notice carried."
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:93
+#: isik/django/apps/scheduling/drf.py:94
 msgid "What the scheduler runs it as."
 msgstr ""
 
@@ -4251,6 +4271,11 @@ msgstr ""
 msgid "When a worker last claimed it."
 msgstr ""
 
+#: isik/django/apps/scheduling/bases.py:100
+#: isik/django/apps/scheduling/drf.py:103
+msgid "When a worker last started it."
+msgstr ""
+
 #: isik/django/apps/notifications/bases.py:391
 msgid "When a worker last took it to send."
 msgstr ""
@@ -4259,8 +4284,8 @@ msgstr ""
 msgid "When a worker took it."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:76
-#: isik/django/apps/scheduling/drf.py:99
+#: isik/django/apps/scheduling/bases.py:83
+#: isik/django/apps/scheduling/drf.py:100
 msgid "When beat last sent it on its schedule."
 msgstr ""
 
@@ -4335,7 +4360,15 @@ msgstr ""
 msgid "When its deliveries were written. Unset, it's waiting to be."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:69
+#: isik/django/apps/scheduling/bases.py:107
+msgid "When its last run ended - none while it runs."
+msgstr ""
+
+#: isik/django/apps/scheduling/drf.py:106
+msgid "When its last run ended - null while it runs."
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:76
 msgid "When staff last ran it by hand."
 msgstr ""
 
@@ -4460,7 +4493,7 @@ msgstr ""
 msgid "Whether the person chose this themselves, or only staff forced it."
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:38
+#: isik/django/apps/scheduling/bases.py:45
 msgid "Whether the task is paused."
 msgstr ""
 
@@ -4787,7 +4820,7 @@ msgstr ""
 msgid "created at"
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:55
+#: isik/django/apps/scheduling/bases.py:62
 msgid "crontab"
 msgstr ""
 
@@ -4931,7 +4964,7 @@ msgid "event type"
 msgstr ""
 
 #: isik/django/apps/inbound/sources.py:184
-#: isik/django/apps/scheduling/bases.py:47
+#: isik/django/apps/scheduling/bases.py:54
 msgid "every"
 msgstr ""
 
@@ -5199,15 +5232,32 @@ msgstr ""
 
 #: isik/django/apps/inbound/bases.py:124
 #: isik/django/apps/notifications/bases.py:304
+#: isik/django/apps/scheduling/bases.py:127
 msgid "last error"
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:79
+#: isik/django/apps/scheduling/bases.py:109
+msgid "last finished at"
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:119
+msgid "last outcome"
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:86
 msgid "last run at"
 msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:311
 msgid "last seen at"
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:102
+msgid "last started at"
+msgstr ""
+
+#: isik/django/apps/scheduling/bases.py:95
+msgid "last task id"
 msgstr ""
 
 #: isik/django/apps/common/db/constraints.py:492
@@ -5239,7 +5289,7 @@ msgstr ""
 
 #: isik/django/apps/features/bases.py:51
 #: isik/django/apps/notifications/bases.py:56
-#: isik/django/apps/scheduling/bases.py:34
+#: isik/django/apps/scheduling/bases.py:41
 #: isik/django/apps/tags/tags.py:86
 msgid "name"
 msgstr ""
@@ -5323,7 +5373,7 @@ msgstr ""
 msgid "on"
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:64
+#: isik/django/apps/scheduling/bases.py:71
 msgid "on restart"
 msgstr ""
 
@@ -5369,7 +5419,7 @@ msgstr ""
 msgid "pause"
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:40
+#: isik/django/apps/scheduling/bases.py:47
 msgid "paused"
 msgstr ""
 
@@ -5557,7 +5607,7 @@ msgstr ""
 msgid "run"
 msgstr ""
 
-#: isik/django/apps/scheduling/bases.py:71
+#: isik/django/apps/scheduling/bases.py:78
 msgid "run by hand at"
 msgstr ""
 
@@ -5853,7 +5903,7 @@ msgstr ""
 msgid "version"
 msgstr ""
 
-#: isik/django/apps/scheduling/drf.py:161
+#: isik/django/apps/scheduling/drf.py:181
 msgid "view"
 msgstr ""
 

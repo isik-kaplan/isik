@@ -22,8 +22,16 @@ class SchedulingConfig(AppConfig):
     verbose_name = gettext_lazy("Scheduled tasks")
 
     def ready(self):
-        from isik.django.apps.scheduling import checks  # noqa: F401 - registers the checks
+        from celery.signals import task_postrun, task_prerun
+
+        from isik.django.apps.scheduling import (
+            checks,  # noqa: F401 - registers the checks
+            runs,
+        )
         from isik.django.scheduling import import_tasks_module
 
         import_tasks_module()
         post_migrate.connect(reconcile_after_migrating, sender=self, dispatch_uid="isik_scheduling_reconcile")
+        # Each worker writes the runs of the scheduled tasks it runs to their rows.
+        task_prerun.connect(runs.started)
+        task_postrun.connect(runs.finished)

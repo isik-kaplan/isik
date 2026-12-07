@@ -107,7 +107,7 @@ class TestTheHistory:
 
         assert checks.history_problems() == [
             "ops.ScheduledTaskState has no history - it says who paused, rescheduled or ran a task. Track it with "
-            '@track_events(exclude=["last_run_at"]).'
+            "@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)."
         ]
 
     def test_one_recording_each_run(self, monkeypatch):
@@ -116,18 +116,21 @@ class TestTheHistory:
                 self.name = name
 
         class Recording:
+            BOOKKEEPING_FIELDS = ("last_run_at", "last_outcome", "last_error")
+
             class _meta:
                 label = "ops.ScheduledTaskState"
+                concrete_fields = [Field("paused"), Field("last_run_at"), Field("last_outcome"), Field("last_error")]
 
             class pgh_event_model:
                 class _meta:
-                    fields = [Field("paused"), Field("last_run_at")]
+                    fields = [Field("paused"), Field("last_run_at"), Field("last_outcome")]
 
         monkeypatch.setattr(checks, "get_task_state_model", lambda: Recording)
 
         assert checks.history_problems() == [
-            "ops.ScheduledTaskState's history records last_run_at, which beat writes at every run - an event per "
-            'run. Track it with @track_events(exclude=["last_run_at"]).'
+            "ops.ScheduledTaskState's history records last_run_at, last_outcome, which each run writes - an event "
+            "per run. Track it with @track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)."
         ]
 
 
@@ -232,6 +235,23 @@ class TestBuiltAtImport:
         assert connected == [
             ((module.reconcile_after_migrating,), {"sender": config, "dispatch_uid": "isik_scheduling_reconcile"})
         ]
+
+    def test_ready_writes_each_run(self, monkeypatch):
+        from celery import signals
+        from django.apps import apps
+
+        from isik.django.apps.scheduling import runs
+
+        connected = []
+        for name in ("task_prerun", "task_postrun"):
+            signal = getattr(signals, name)
+            monkeypatch.setattr(
+                signal, "connect", lambda *args, name=name, **kwargs: connected.append((name, args, kwargs))
+            )
+
+        apps.get_app_config("isik_scheduling").ready()
+
+        assert connected == [("task_prerun", (runs.started,), {}), ("task_postrun", (runs.finished,), {})]
 
     def test_ready_imports_the_projects_tasks(self, monkeypatch):
         from django.apps import apps

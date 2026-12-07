@@ -78,6 +78,10 @@ class TestReading:
             "may": ["view", "pause", "run_now", "reschedule", "switch_on_restart"],
             "run_by_hand_at": None,
             "last_run_at": None,
+            "last_started_at": None,
+            "last_finished_at": None,
+            "last_outcome": None,
+            "last_error": None,
         }
 
     def test_its_title_and_description(self, client, changed):
@@ -92,6 +96,20 @@ class TestReading:
         get_task_state_model()._default_manager.filter(name=CLEANUP).update(last_run_at=ran)
 
         assert datetime.fromisoformat(client.get(URL).json()["last_run_at"]) == ran
+
+    def test_how_its_last_run_went(self, client):
+        started, finished = timezone.now() - timedelta(seconds=2), timezone.now()
+        get_task_state_model()._default_manager.filter(name=CLEANUP).update(
+            last_started_at=started, last_finished_at=finished, last_outcome="failed", last_error="ValueError: x"
+        )
+
+        body = client.get(URL).json()
+
+        assert [datetime.fromisoformat(body[key]) for key in ("last_started_at", "last_finished_at")] == [
+            started,
+            finished,
+        ]
+        assert (body["last_outcome"], body["last_error"]) == ("failed", "ValueError: x")
 
     def test_a_run_leaves_its_etag(self, client):
         before = etag(client)

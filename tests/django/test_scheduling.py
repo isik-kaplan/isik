@@ -15,7 +15,9 @@ from isik.django import scheduling
 from isik.django.conf import isik_areas
 from isik.django.scheduling import (
     ISIK_TASKS,
+    RUN_HEADER,
     SCHEDULER,
+    Outcome,
     ScheduledTask,
     Source,
     StaffMay,
@@ -99,11 +101,19 @@ class TestATask:
             "schedule": timedelta(hours=1),
             "args": (1,),
             "kwargs": {"a": 2},
-            "options": {"queue": "q"},
+            "options": {"queue": "q", "headers": {"isik_scheduled_task": "renew"}},
         }
+
+    def test_its_send_options_name_it_beside_its_own_headers(self):
+        task = ScheduledTask("renew", "billing.renew", options={"queue": "q", "headers": {"trace": "t"}})
+
+        assert task.send_options == {"queue": "q", "headers": {"trace": "t", "isik_scheduled_task": "renew"}}
+        assert task.options == {"queue": "q", "headers": {"trace": "t"}}
 
     def test_the_values(self):
         assert [source.value for source in Source] == ["code", "database"]
+        assert [outcome.value for outcome in Outcome] == ["succeeded", "failed", "retried", "ignored", "rejected"]
+        assert RUN_HEADER == "isik_scheduled_task"
         assert [member.name for member in StaffMay] == ["VIEW", "PAUSE", "RUN_NOW", "RESCHEDULE"]
 
 

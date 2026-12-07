@@ -58,7 +58,7 @@ class TestItsSchedule:
             crontab(minute="0", hour="3"),
             (),
             {"days": 7},
-            {},
+            {"headers": {"isik_scheduled_task": CLEANUP}},
         )
         assert started.schedule[SWEEP].schedule.run_every == timedelta(minutes=1)
         assert started.schedule[SWEEP].app is current_app
@@ -227,7 +227,11 @@ class TestEachEntry:
         started._read()
 
         entry = started.schedule[CLEANUP]
-        assert (entry.name, entry.args, entry.options) == (CLEANUP, (1,), {"queue": "slow"})
+        assert (entry.name, entry.args, entry.options) == (
+            CLEANUP,
+            (1,),
+            {"queue": "slow", "headers": {"isik_scheduled_task": CLEANUP}},
+        )
 
     def test_a_paused_one_skips_only_itself(self, started):
         first = next(iter(declared_tasks()))

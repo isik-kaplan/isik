@@ -100,9 +100,19 @@ the project sets how soon.
 
 Beat writes each task's last run to its row (`last_run_at`) as it sends it, and a scheduler start reads it back, so
 a restart keeps every task's clock: an interval task runs an interval after its last run, not after the restart,
-and one that came due while beat was down runs once at the start. `last_run_at` is a bookkeeping field of the row
-(`BOOKKEEPING_FIELDS`, see [models](../common/db/models.md#bookkeeping-fields)) - writing it moves neither the
-row's `ETag` nor its history.
+and one that came due while beat was down runs once at the start.
+
+Each worker writes the runs of the scheduled tasks it runs to their rows: `last_started_at` as a run starts, then
+`last_finished_at`, `last_outcome` - `succeeded`, `failed`, `retried`, `ignored` or `rejected`, Celery's state at
+its end - and `last_error`, the exception it ended on as its class and message. A run is a scheduled task's when
+its message names it - the header `isik_scheduled_task` (`RUN_HEADER`), which beat and `run/` send it with - so
+the same Celery task sent from anywhere else is no run of it. A start clears the last run's end, and an end is
+written only over its own start (`last_task_id`, the Celery task id): a slow run ending after the next one
+started leaves the next one's start be. A run whose worker died never ends - its row says it started, and no end.
+
+`last_run_at` and the run fields are bookkeeping fields of the row (`BOOKKEEPING_FIELDS`, see
+[models](../common/db/models.md#bookkeeping-fields)) - writing them moves neither the row's `ETag` nor its
+history.
 
 `migrate`, and each scheduler start, reconcile the rows: every declared task gets its row, seeded from its
 declaration, and a restart mode staff chose where the code no longer lets them (`source_editable` turned off) is
@@ -143,17 +153,22 @@ Each task answers with:
   "effective": {"every": 3600, "crontab": null, "paused": false, "on_restart": "code"},
   "may": ["view", "pause", "run_now"],
   "run_by_hand_at": null,
-  "last_run_at": "2026-11-25T03:00:00.004Z"
+  "last_run_at": "2026-11-25T03:00:00.004Z",
+  "last_started_at": "2026-11-25T03:00:00.210Z",
+  "last_finished_at": "2026-11-25T03:00:01.418Z",
+  "last_outcome": "failed",
+  "last_error": "ConnectionError: payment provider unreachable"
 }
 ```
 
-`code` is what `reset/` sets back; `effective` is what the scheduler runs. `may` lists `switch_on_restart` for a
+`code` is what `reset/` sets back; `effective` is what the scheduler runs. `last_finished_at` and `last_outcome`
+are null while the last run runs. `may` lists `switch_on_restart` for a
 task whose declaration says `source_editable`.
 
 ## Owning the model
 
 ```python
-@track_events(exclude=["last_run_at"])
+@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)
 class ScheduledTaskState(AbstractScheduledTaskState):       # isik.django.apps.scheduling.bases
     class Meta(AbstractScheduledTaskState.Meta):
         db_table = "scheduled_task_state"
@@ -161,5 +176,5 @@ class ScheduledTaskState(AbstractScheduledTaskState):       # isik.django.apps.s
 ISIK = {"DJANGO": {"SCHEDULING": {"TASK_MODEL": "ops.ScheduledTaskState"}}}
 ```
 
-Its history is what says who paused, rescheduled or ran a task - `isik.E031` asks for it, leaving out
-`last_run_at`, which beat writes at every run.
+Its history is what says who paused, rescheduled or ran a task - `isik.E031` asks for it, leaving out its
+bookkeeping fields, which each run writes.

@@ -10,7 +10,8 @@ The scheduled tasks over REST - `ScheduledTaskViewSet`, which a project routes:
     POST  scheduled-tasks/{name}/pause/          and resume/, run/, reset/, reset-at-restart/
 
 Each task answers with its `title` and `description`, what its declaration says (`code`), what staff saved
-(`saved`), what the scheduler runs it as (`effective`), and what staff may do to it (`may`). Something its
+(`saved`), what the scheduler runs it as (`effective`), what staff may do to it (`may`), and its last run - sent
+(`last_run_at`), started, finished, and how it ended (`last_outcome`, `last_error`). Something its
 declaration doesn't allow is a 403, `not_allowed_by_declaration`, saying what it does allow. Who counts as staff is
 `permission_classes` - Django's `is_staff` (DRF's `IsAdminUser`) unless the project sets its own.
 """
@@ -36,7 +37,7 @@ from isik.django.drf.viewsets.base import BaseViewSet
 from isik.django.drf.viewsets.preconditions import NoPrecondition, PreconditionMixin
 from isik.django.drf.viewsets.schema_generation import none_during_schema_generation
 from isik.django.drf.viewsets.swapped import SwappedModel
-from isik.django.scheduling import Source, StaffMay, declared_tasks
+from isik.django.scheduling import Outcome, Source, StaffMay, declared_tasks
 
 
 @makes_own_exemptions
@@ -98,6 +99,21 @@ class ScheduledTaskSerializer(serializers.Serializer):
     last_run_at = serializers.DateTimeField(
         read_only=True, allow_null=True, help_text=gettext_lazy("When beat last sent it on its schedule.")
     )
+    last_started_at = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text=gettext_lazy("When a worker last started it.")
+    )
+    last_finished_at = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text=gettext_lazy("When its last run ended - null while it runs.")
+    )
+    last_outcome = serializers.ChoiceField(
+        choices=[outcome.value for outcome in Outcome],
+        read_only=True,
+        allow_null=True,
+        help_text=gettext_lazy("How its last run ended - null while it runs."),
+    )
+    last_error = serializers.CharField(
+        read_only=True, allow_null=True, help_text=gettext_lazy("What its last run raised: its class and message.")
+    )
 
     def to_representation(self, row):
         task = declared_tasks()[row.name]
@@ -113,6 +129,10 @@ class ScheduledTaskSerializer(serializers.Serializer):
                 "may": state.may(task),
                 "run_by_hand_at": row.run_by_hand_at,
                 "last_run_at": row.last_run_at,
+                "last_started_at": row.last_started_at,
+                "last_finished_at": row.last_finished_at,
+                "last_outcome": row.last_outcome,
+                "last_error": row.last_error,
             }
         )
 

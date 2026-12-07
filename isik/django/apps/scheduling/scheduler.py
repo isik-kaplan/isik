@@ -73,7 +73,7 @@ class Scheduler(beat.Scheduler):
                 schedule=current.schedule,
                 args=task.args,
                 kwargs=task.kwargs,
-                options=task.options,
+                options=task.send_options,
                 last_run_at=previous.last_run_at if previous is not None else row.last_run_at,
                 app=self.app,
             )

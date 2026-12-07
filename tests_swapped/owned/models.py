@@ -194,7 +194,7 @@ class Folder(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
 # The scheduled task state the project's own, as the scheduling README has it.
 
 
-@track_events(exclude=["last_run_at"])
+@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)
 class ScheduledTaskState(AbstractScheduledTaskState):
     class Meta(AbstractScheduledTaskState.Meta):
         db_table = "owned_scheduled_task_state"

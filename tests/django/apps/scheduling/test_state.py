@@ -266,7 +266,9 @@ class TestWhatStaffDo:
             saved = state.run_now(CLEANUP)
             assert sent == []
 
-        assert sent == [("testapp.cleanup", {"args": [], "kwargs": {"days": 7}})]
+        assert sent == [
+            ("testapp.cleanup", {"args": [], "kwargs": {"days": 7}, "headers": {"isik_scheduled_task": CLEANUP}})
+        ]
         assert saved.run_by_hand_at is not None
         assert row_of(CLEANUP).run_by_hand_at == saved.run_by_hand_at
 
@@ -275,12 +277,19 @@ class TestWhatStaffDo:
 
         sent = []
         monkeypatch.setattr(current_app, "send_task", lambda name, **kwargs: sent.append(kwargs))
-        changed(CLEANUP, args=(1, 2), options={"queue": "slow"})
+        changed(CLEANUP, args=(1, 2), options={"queue": "slow", "headers": {"trace": "t"}})
 
         with django_capture_on_commit_callbacks(execute=True):
             state.run_now(CLEANUP)
 
-        assert sent == [{"args": [1, 2], "kwargs": {"days": 7}, "queue": "slow"}]
+        assert sent == [
+            {
+                "args": [1, 2],
+                "kwargs": {"days": 7},
+                "queue": "slow",
+                "headers": {"trace": "t", "isik_scheduled_task": CLEANUP},
+            }
+        ]
 
 
 class TestRefused:
