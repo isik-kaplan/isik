@@ -7,8 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-07
+
+### Added
+
+- Each scheduled task's last run, as the worker ran it, on its row: `last_started_at`, `last_finished_at`,
+  `last_outcome` (`Outcome`: `succeeded`, `failed`, `retried`, `ignored`, `rejected`) and `last_error`, written
+  from Celery's `task_prerun` and `task_postrun`. A run is a scheduled task's when its message carries the header
+  `RUN_HEADER` naming it - beat and `run/` send it - and an end is written only over its own start
+  (`last_task_id`), so overlapping runs don't mix. The API answers each beside `last_run_at`. Migration
+  `isik_scheduling.0003_last_run`.
+- `ScheduledTask.send_options` - its `options` with its headers naming it.
+- `AttachmentField(libraries=..., storage=, upload_to=, storages=)` - a protected key to an attachment, writing its
+  row's use, refused outside its libraries or storages. `field.store()` uploads through either field.
+- `add_to_library()`, `remove_from_library()` - refused while a use reaches the file through that library alone -
+  `rename_attachment()` and `delete_attachment()`.
+- `AttachmentViewSet` (`isik.django.apps.attachments.drf`) - the attachments over REST: a list filtered by library,
+  type and use, uploads into libraries (where a named field puts its uploads), a detail with what shows it, rename
+  and alt text under `If-Match`, joining and leaving libraries, and deleting one nothing shows.
+- `attachment_use_drift()` also reports a row showing a file in none of its field's libraries, and a library
+  holding files that isn't declared.
+
 ### Changed
 
+- The task state model's `BOOKKEEPING_FIELDS` are its run fields with `last_run_at`. A project owning the model
+  tracks its history with `@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)`; `isik.E031`
+  refuses a history recording any of them.
 - Attachments live in libraries declared in code - `declare_library(key, *, label, add_permission, content_types,
   max_size, sweep_after)` in the module `ISIK['DJANGO']['ATTACHMENTS']['LIBRARIES']` names. A file sits in any
   number of them, each one's rules holding for it: its permission asked of a person adding a file or taking one
@@ -25,36 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   storing it; the same bytes uploaded twice are two attachments. `sweep_unused_attachments()` takes no age - each
   library's `sweep_after` says it.
 - `isik_attachments.0001_initial` is rewritten in place.
-
-### Added
-
-- `AttachmentField(libraries=..., storage=, upload_to=, storages=)` - a protected key to an attachment, writing its
-  row's use, refused outside its libraries or storages. `field.store()` uploads through either field.
-- `add_to_library()`, `remove_from_library()` - refused while a use reaches the file through that library alone -
-  `rename_attachment()` and `delete_attachment()`.
-- `AttachmentViewSet` (`isik.django.apps.attachments.drf`) - the attachments over REST: a list filtered by library,
-  type and use, uploads into libraries (where a named field puts its uploads), a detail with what shows it, rename
-  and alt text under `If-Match`, joining and leaving libraries, and deleting one nothing shows.
-- `attachment_use_drift()` also reports a row showing a file in none of its field's libraries, and a library
-  holding files that isn't declared.
-
-## [0.66.0] - 2026-12-07
-
-### Added
-
-- Each scheduled task's last run, as the worker ran it, on its row: `last_started_at`, `last_finished_at`,
-  `last_outcome` (`Outcome`: `succeeded`, `failed`, `retried`, `ignored`, `rejected`) and `last_error`, written
-  from Celery's `task_prerun` and `task_postrun`. A run is a scheduled task's when its message carries the header
-  `RUN_HEADER` naming it - beat and `run/` send it - and an end is written only over its own start
-  (`last_task_id`), so overlapping runs don't mix. The API answers each beside `last_run_at`. Migration
-  `isik_scheduling.0003_last_run`.
-- `ScheduledTask.send_options` - its `options` with its headers naming it.
-
-### Changed
-
-- The task state model's `BOOKKEEPING_FIELDS` are its run fields with `last_run_at`. A project owning the model
-  tracks its history with `@track_events(exclude=AbstractScheduledTaskState.BOOKKEEPING_FIELDS)`; `isik.E031`
-  refuses a history recording any of them.
 
 ## [0.65.0] - 2026-12-06
 
