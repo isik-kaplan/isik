@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row's use, refused outside its libraries or storages. `field.store()` uploads through either field.
 - `add_to_library()`, `remove_from_library()` - refused while a use reaches the file through that library alone -
   `rename_attachment()` and `delete_attachment()`.
+- `AttachmentViewSet` (`isik.django.apps.attachments.drf`) - the attachments over REST: a list filtered by library,
+  type and use, uploads into libraries (where a named field puts its uploads), a detail with what shows it, rename
+  and alt text under `If-Match`, joining and leaving libraries, and deleting one nothing shows.
 - `attachment_use_drift()` also reports a row showing a file in none of its field's libraries, and a library
   holding files that isn't declared.
 

@@ -105,6 +105,31 @@ the project's own code, asking nothing:
   commits. Refused while anything shows it.
 - `libraries_of(attachment)` - the keys of the libraries holding it.
 
+## The API
+
+`AttachmentViewSet` (`drf.py`), staff only - DRF's `IsAdminUser` unless the project sets its own
+`permission_classes`:
+
+```python
+router.register("attachments", AttachmentViewSet, basename="attachment")
+```
+
+| request | what it does |
+|---|---|
+| `GET attachments/` | newest first, each with its libraries - `?library=legal`, `?content_type=image/png` or `image/*`, `?unused=true` |
+| `POST attachments/` | multipart `file`, `libraries`, `name`, `alt`, `field` - uploads it |
+| `GET attachments/{id}/` | one, with what shows it - `uses: [{"model", "id", "field"}]` |
+| `PATCH attachments/{id}/` | `{"name": ...}`, `{"alt": ...}` - renames it, or gives it new alt text |
+| `DELETE attachments/{id}/` | deletes it - refused while anything shows it |
+| `POST attachments/{id}/add-library/`, `remove-library/` | `{"library": key}` |
+
+An upload naming a `field` (`"app_label.Model.field"`, one showing attachments) goes where that field puts its
+uploads, in its libraries alone; one naming none goes to the view's `storage` at its `upload_to` - a subclass's to
+set. Each library's rules hold, and its permission is asked of the caller: a refused permission is a 403, a refused
+rule a 400 - `{"detail": [...], "code"}`, the code saying which (`content_type`, `size`, `name_taken`, `in_use`,
+`library`, `invalid_name`). `PATCH` and `DELETE` ask `If-Match` the attachment's `ETag`; every write honors an
+`Idempotency-Key`.
+
 ## Uses
 
 Each field showing attachments writes its row's uses at each save - one per attachment it shows - and removes them
