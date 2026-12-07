@@ -209,7 +209,7 @@ msgstr ""
 msgid "%(field)s shows attachments, and isik.django.apps.attachments isn't installed."
 msgstr ""
 
-#: isik/django/apps/attachments/fields.py:68
+#: isik/django/apps/attachments/fields.py:66
 #, python-format
 msgid "%(field)s shows files of %(allowed)s - not %(libraries)s."
 msgstr ""
@@ -1083,7 +1083,7 @@ msgstr ""
 msgid "%(name)s has no %(missing)s - say what staff see it as: override_scheduled_task(%(name)r, title=..., description=...), or scheduled_task()'s own."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:173
+#: isik/django/apps/common/db/richtext/markdown.py:175
 #, python-format
 msgid "%(name)s has no Markdown form - give the format markdown={%(name)r: ...}."
 msgstr ""
@@ -1990,7 +1990,7 @@ msgstr ""
 msgid "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM credentials."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:88
+#: isik/django/apps/common/db/richtext/markdown.py:89
 #, python-format
 msgid "A level %(level)s heading holding a hard break has no Markdown form."
 msgstr ""
@@ -2028,11 +2028,11 @@ msgstr ""
 msgid "A required setting has no default - drop default= or required=True."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:30
+#: isik/django/apps/common/db/richtext/fields.py:34
 msgid "A rich text document"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:60
+#: isik/django/apps/common/db/richtext/fields.py:78
 #, python-format
 msgid "A rich text value is {\"format\": \"%(tag)s\", \"doc\": {...}}."
 msgstr ""
@@ -2832,9 +2832,9 @@ msgstr ""
 msgid "Many partitions"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:280
-#: isik/django/apps/common/db/richtext/markdown.py:313
-#: isik/django/apps/common/db/richtext/markdown.py:336
+#: isik/django/apps/common/db/richtext/markdown.py:289
+#: isik/django/apps/common/db/richtext/markdown.py:322
+#: isik/django/apps/common/db/richtext/markdown.py:345
 #, python-format
 msgid "Markdown's %(kind)s has no node to read into."
 msgstr ""
@@ -3808,7 +3808,7 @@ msgstr ""
 msgid "The library holding it."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:182
+#: isik/django/apps/common/db/richtext/markdown.py:184
 #, python-format
 msgid "The mark %(name)s has no Markdown form - give the format markdown={%(name)r: (before, after)}."
 msgstr ""
@@ -3944,12 +3944,12 @@ msgstr ""
 msgid "The scheduled task's declared name."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:243
+#: isik/django/apps/common/db/richtext/markdown.py:252
 #, python-format
 msgid "The schema has no %(name)s mark for Markdown's %(role)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:235
+#: isik/django/apps/common/db/richtext/markdown.py:244
 #, python-format
 msgid "The schema has no %(name)s node for Markdown's %(role)s."
 msgstr ""
