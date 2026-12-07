@@ -12,9 +12,10 @@ The attachments over REST - `AttachmentViewSet`, which a project routes, and sub
     POST   attachments/{id}/remove-library/   {"library": key}
 
 Each library's rules hold, and its permission is asked of the caller: a refused permission is a 403, a refused rule
-a 400 saying which. An upload naming a `field` (`"app_label.Model.field"`, one showing attachments) goes where that
-field puts its uploads, in its libraries alone; one naming none goes to the view's `storage` at its `upload_to`. Who
-may use it is `permission_classes` - Django's `is_staff` (DRF's `IsAdminUser`) unless the project sets its own.
+a 400, `{"detail", "code"}`, saying which. An upload naming a `field` (`"app_label.Model.field"`, one showing
+attachments) goes where that field puts its uploads, in its libraries alone; one naming none goes to the view's
+`storage` at its `upload_to`. Who may use it is `permission_classes` - Django's `is_staff` (DRF's `IsAdminUser`)
+unless the project sets its own.
 """
 
 from django.apps import apps
@@ -36,6 +37,7 @@ from isik.django.apps.attachments.libraries import libraries as declared
 from isik.django.apps.attachments.swapping import get_attachment_model
 from isik.django.apps.attachments.uses import FOLLOWED
 from isik.django.apps.idempotency.drf import IdempotencyMixin
+from isik.django.drf.error_handling import refusal
 from isik.django.drf.viewsets.base import BaseViewSet
 from isik.django.drf.viewsets.preconditions import NoPrecondition, PreconditionMixin
 from isik.django.drf.viewsets.schema_generation import none_during_schema_generation
@@ -54,8 +56,8 @@ _EXEMPT = _own_exemptions()
 
 
 def _refused(error):
-    """A Django `ValidationError` from what's done to an attachment, as DRF's 400 - its messages and code."""
-    raise ValidationError({"detail": error.messages, "code": error.code}) from error
+    """A Django `ValidationError` from what's done to an attachment, as a 400 - its message and its code."""
+    raise refusal(" ".join(error.messages), code=error.code, status=400) from error
 
 
 def _declared(key):
@@ -64,7 +66,7 @@ def _declared(key):
     return key
 
 
-class UseSerializer(serializers.Serializer):
+class AttachmentUseSerializer(serializers.Serializer):
     model = serializers.CharField(help_text=gettext_lazy("The model of the row showing it - app_label.Model."))
     id = serializers.CharField(help_text=gettext_lazy("The primary key of the row showing it."))
     field = serializers.CharField(help_text=gettext_lazy("The field showing it."))
@@ -86,7 +88,9 @@ class AttachmentSerializer(serializers.Serializer):
         help_text=gettext_lazy("Since when nothing shows it - null while something does."),
     )
     created_at = serializers.DateTimeField(read_only=True)
-    uses = UseSerializer(many=True, read_only=True, help_text=gettext_lazy("What shows it - in a detail alone."))
+    uses = AttachmentUseSerializer(
+        many=True, read_only=True, help_text=gettext_lazy("What shows it - in a detail alone.")
+    )
 
     def to_representation(self, attachment):
         represented = {
@@ -108,7 +112,7 @@ class AttachmentSerializer(serializers.Serializer):
         return super().to_representation(represented)
 
 
-class UploadSerializer(serializers.Serializer):
+class AttachmentUploadSerializer(serializers.Serializer):
     file = serializers.FileField()
     libraries = serializers.ListField(
         child=serializers.CharField(validators=[_declared]),
@@ -133,12 +137,12 @@ class UploadSerializer(serializers.Serializer):
         return field
 
 
-class ChangeSerializer(serializers.Serializer):
+class AttachmentChangeSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, help_text=gettext_lazy("Its new name."))
     alt = serializers.CharField(required=False, allow_blank=True, help_text=gettext_lazy("Its new alt text."))
 
 
-class LibrarySerializer(serializers.Serializer):
+class AttachmentLibrarySerializer(serializers.Serializer):
     library = serializers.CharField(validators=[_declared], help_text=gettext_lazy("A declared library's key."))
 
 
@@ -182,10 +186,10 @@ class AttachmentViewSet(
         """One attachment, with what shows it."""
         return self._answer(self.get_object())
 
-    @extend_schema(request=UploadSerializer)
+    @extend_schema(request=AttachmentUploadSerializer)
     def create(self, request, *args, **kwargs):
         """Uploads a file into libraries - where `field` puts its uploads, given one."""
-        given = UploadSerializer(data=request.data)
+        given = AttachmentUploadSerializer(data=request.data)
         given.is_valid(raise_exception=True)
         data = given.validated_data
         options = {"libraries": data["libraries"], "name": data.get("name"), "alt": data["alt"], "by": request.user}
@@ -200,11 +204,11 @@ class AttachmentViewSet(
             _refused(error)
         return self._answer(attachment, status.HTTP_201_CREATED)
 
-    @extend_schema(request=ChangeSerializer)
+    @extend_schema(request=AttachmentChangeSerializer)
     def partial_update(self, request, *args, **kwargs):
         """Renames the attachment - `name` - or gives it new alt text - `alt`."""
         attachment = self.get_object()
-        given = ChangeSerializer(data=request.data)
+        given = AttachmentChangeSerializer(data=request.data)
         given.is_valid(raise_exception=True)
         try:
             if "name" in given.validated_data:
@@ -226,7 +230,7 @@ class AttachmentViewSet(
 
     def _library_change(self, change):
         attachment = self.get_object()
-        given = LibrarySerializer(data=self.request.data)
+        given = AttachmentLibrarySerializer(data=self.request.data)
         given.is_valid(raise_exception=True)
         try:
             change(attachment, given.validated_data["library"], by=self.request.user)
@@ -234,13 +238,13 @@ class AttachmentViewSet(
             _refused(error)
         return self._answer(attachment)
 
-    @extend_schema(request=LibrarySerializer)
+    @extend_schema(request=AttachmentLibrarySerializer)
     @action(detail=True, methods=["post"], url_path="add-library")
     def add_library(self, request, *args, **kwargs):
         """Has a library hold the attachment too."""
         return self._library_change(files.add_to_library)
 
-    @extend_schema(request=LibrarySerializer)
+    @extend_schema(request=AttachmentLibrarySerializer)
     @action(detail=True, methods=["post"], url_path="remove-library")
     def remove_library(self, request, *args, **kwargs):
         """Takes the attachment out of a library - refused while something reaches it through that library alone."""

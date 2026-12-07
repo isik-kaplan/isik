@@ -224,7 +224,7 @@ class TestChanging:
 
         assert response.status_code == 400
         assert response.json() == {
-            "detail": ["The library shared has a file called B.png already."],
+            "detail": "The library shared has a file called B.png already.",
             "code": "name_taken",
         }
 
@@ -276,3 +276,18 @@ class TestDeleting:
 
         assert (response.status_code, response.json()["code"]) == (400, "in_use")
         assert Attachment.objects.exists()
+
+
+def test_a_refusal_keeps_its_shape_under_isik_s_exception_handler(client, settings):
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "EXCEPTION_HANDLER": "isik.django.drf.error_handling.exception_handler",
+    }
+    stored("b.png")
+    attachment = stored("a.png")
+    etag = client.get(url(attachment))["ETag"]
+
+    response = client.patch(url(attachment), {"name": "B.png"}, headers={"If-Match": etag})
+
+    assert (response.status_code, response.json()["code"]) == (400, "name_taken")
+    assert response.json()["detail"] == "The library shared has a file called B.png already."

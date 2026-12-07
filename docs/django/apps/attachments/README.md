@@ -126,7 +126,7 @@ router.register("attachments", AttachmentViewSet, basename="attachment")
 An upload naming a `field` (`"app_label.Model.field"`, one showing attachments) goes where that field puts its
 uploads, in its libraries alone; one naming none goes to the view's `storage` at its `upload_to` - a subclass's to
 set. Each library's rules hold, and its permission is asked of the caller: a refused permission is a 403, a refused
-rule a 400 - `{"detail": [...], "code"}`, the code saying which (`content_type`, `size`, `name_taken`, `in_use`,
+rule a 400 - `{"detail", "code"}`, the code saying which (`content_type`, `size`, `name_taken`, `in_use`,
 `library`, `invalid_name`). `PATCH` and `DELETE` ask `If-Match` the attachment's `ETag`; every write honors an
 `Idempotency-Key`.
 

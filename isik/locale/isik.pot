@@ -184,7 +184,7 @@ msgstr ""
 msgid "%(field)r is not a template field on this model."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:132
+#: isik/django/apps/attachments/drf.py:136
 #, python-format
 msgid "%(field)s is no field showing attachments."
 msgstr ""
@@ -1936,7 +1936,7 @@ msgstr ""
 msgid "A context column's name and key are lowercase identifiers - not %(name)r and %(key)r."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:142
+#: isik/django/apps/attachments/drf.py:146
 msgid "A declared library's key."
 msgstr ""
 
@@ -2770,7 +2770,7 @@ msgstr ""
 msgid "It shows attachments that don't exist: %(ids)s."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:76
+#: isik/django/apps/attachments/drf.py:78
 msgid "Its alt text."
 msgstr ""
 
@@ -2778,7 +2778,7 @@ msgstr ""
 msgid "Its file name, as people see it."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:75
+#: isik/django/apps/attachments/drf.py:77
 msgid "Its file name."
 msgstr ""
 
@@ -2786,7 +2786,7 @@ msgstr ""
 msgid "Its grants in force now or to come."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:118
+#: isik/django/apps/attachments/drf.py:122
 msgid "Its name - the file's unless given."
 msgstr ""
 
@@ -2796,15 +2796,15 @@ msgstr ""
 msgid "Its name, as a person reads it."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:138
+#: isik/django/apps/attachments/drf.py:142
 msgid "Its new alt text."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:137
+#: isik/django/apps/attachments/drf.py:141
 msgid "Its new name."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:78
+#: isik/django/apps/attachments/drf.py:80
 msgid "Its size in bytes."
 msgstr ""
 
@@ -2908,7 +2908,7 @@ msgstr ""
 msgid "No kind is called %(kind)s."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:63
+#: isik/django/apps/attachments/drf.py:65
 #: isik/django/apps/attachments/libraries.py:91
 #, python-format
 msgid "No library called %(key)s is declared."
@@ -3384,7 +3384,7 @@ msgstr ""
 msgid "Since when nothing shows it - none while something does."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:86
+#: isik/django/apps/attachments/drf.py:88
 msgid "Since when nothing shows it - null while something does."
 msgstr ""
 
@@ -3707,12 +3707,12 @@ msgstr ""
 msgid "The feature's name, as its declaration gives it."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:122
+#: isik/django/apps/attachments/drf.py:126
 msgid "The field it's uploaded for, app_label.Model.field - where it's stored."
 msgstr ""
 
 #: isik/django/apps/attachments/bases.py:183
-#: isik/django/apps/attachments/drf.py:70
+#: isik/django/apps/attachments/drf.py:72
 msgid "The field showing it."
 msgstr ""
 
@@ -3772,11 +3772,11 @@ msgstr ""
 msgid "The language it's in - en, pt-br."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:81
+#: isik/django/apps/attachments/drf.py:83
 msgid "The libraries holding it."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:116
+#: isik/django/apps/attachments/drf.py:120
 msgid "The libraries to hold it."
 msgstr ""
 
@@ -3821,7 +3821,7 @@ msgstr ""
 msgid "The model label of the row it's about, or none."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:68
+#: isik/django/apps/attachments/drf.py:70
 msgid "The model of the row showing it - app_label.Model."
 msgstr ""
 
@@ -3897,7 +3897,7 @@ msgid "The primary key of the row it's about, or none."
 msgstr ""
 
 #: isik/django/apps/attachments/bases.py:177
-#: isik/django/apps/attachments/drf.py:69
+#: isik/django/apps/attachments/drf.py:71
 msgid "The primary key of the row showing it."
 msgstr ""
 
@@ -4370,7 +4370,7 @@ msgstr ""
 msgid "What refused it, for a client to tell refusals apart."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:89
+#: isik/django/apps/attachments/drf.py:92
 msgid "What shows it - in a detail alone."
 msgstr ""
 
@@ -4595,7 +4595,7 @@ msgstr ""
 msgid "Where its storage keeps its bytes."
 msgstr ""
 
-#: isik/django/apps/attachments/drf.py:79
+#: isik/django/apps/attachments/drf.py:81
 msgid "Where its storage serves it."
 msgstr ""
 
