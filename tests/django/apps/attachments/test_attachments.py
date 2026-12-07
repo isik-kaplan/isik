@@ -741,11 +741,21 @@ class TestAnAttachmentField:
         assert AttachmentUse.objects.count() == 0
 
     def test_what_it_takes_and_what_goes_into_a_migration(self):
-        field = AttachmentField(libraries=["legal"], storage="private", upload_to="covers", storages=["public"])
+        field = AttachmentField(
+            attachment_libraries=["legal"],
+            attachment_storage="private",
+            attachment_upload_to="covers",
+            attachment_storages=["public"],
+        )
         field.set_attributes_from_name("cover")
 
-        assert (field.storage, field.upload_to, field.storages) == ("private", "covers", {"private", "public"})
-        assert (AttachmentField().storage, AttachmentField().upload_to, AttachmentField().storages) == (
+        assert (field.attachment_storage, field.attachment_upload_to, field.attachment_storages) == (
+            "private",
+            "covers",
+            {"private", "public"},
+        )
+        unset = AttachmentField()
+        assert (unset.attachment_storage, unset.attachment_upload_to, unset.attachment_storages) == (
             "default",
             "attachments",
             None,
@@ -759,17 +769,25 @@ class TestAnAttachmentField:
 
     def test_a_field_stores_into_its_storage_and_its_libraries_alone(self, media):
         field = Brochure._meta.get_field("cover")
-        private = AttachmentField(libraries=[SHARED], storage="private", upload_to="covers")
+        private = AttachmentField(
+            attachment_libraries=[SHARED], attachment_storage="private", attachment_upload_to="covers"
+        )
         private.set_attributes_from_name("cover")
 
-        attachment = field.store(ContentFile(b"x", name="x.png"), libraries=[LEGAL], alt="a", content_type="image/png")
-        elsewhere = private.store(ContentFile(b"y", name="y.png"), libraries=[SHARED], name="z.png", by=person())
+        attachment = field.store(
+            ContentFile(b"x", name="x.png"), attachment_libraries=[LEGAL], alt="a", content_type="image/png"
+        )
+        elsewhere = private.store(
+            ContentFile(b"y", name="y.png"), attachment_libraries=[SHARED], name="z.png", by=person()
+        )
         with refused("library") as error:
-            field.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL, DRAFTS])
+            field.store(ContentFile(b"z", name="z.png"), attachment_libraries=[LEGAL, DRAFTS])
         with refused("library") as both:
-            private.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL, DRAFTS])
+            private.store(ContentFile(b"z", name="z.png"), attachment_libraries=[LEGAL, DRAFTS])
         with pytest.raises(PermissionDenied):
-            field.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL], content_type="image/png", by=person())
+            field.store(
+                ContentFile(b"z", name="z.png"), attachment_libraries=[LEGAL], content_type="image/png", by=person()
+            )
 
         assert (attachment.storage, attachment.path, attachment.alt) == (
             "default",
@@ -787,7 +805,7 @@ class TestAnAttachmentField:
         assert Attachment.objects.count() == 2
 
     def test_one_shown_from_a_storage_it_doesn_t_allow_is_refused(self):
-        field = AttachmentField(libraries=[SHARED], storage="private", storages=[])
+        field = AttachmentField(attachment_libraries=[SHARED], attachment_storage="private", attachment_storages=[])
 
         field.refuse_outside([stored(b"1", storage="private").pk])
         with pytest.raises(ValidationError):

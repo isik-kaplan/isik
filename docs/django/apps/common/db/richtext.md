@@ -7,7 +7,9 @@ document, and the formats it holds: `Tiptap`, `ProseMirror`, or a `Format` of th
 from isik.django.apps.common.db.richtext import RichTextField, Tiptap
 
 class Page(BaseModel):
-    body = RichTextField(format=Tiptap(schema_path="frontend/tiptap-schema.json"), libraries=[LEGAL, SHARED])
+    body = RichTextField(
+        format=Tiptap(schema_path="frontend/tiptap-schema.json"), attachment_libraries=[LEGAL, SHARED]
+    )
 ```
 
 The column holds the editor's JSON tagged with its format - `{"format": "tiptap", "doc": {...}}` - so a column
@@ -15,14 +17,14 @@ says which format it holds. `field.wrap(doc)` makes that value, and `field.doc(v
 
 ## RichTextField
 
-`RichTextField(format=None, libraries=None, storage="default", upload_to=None, storages=None, **json_field_options)` -
-a `JSONField`:
+`RichTextField(format=None, attachment_libraries=None, attachment_storage="default", attachment_upload_to=None,
+attachment_storages=None, **json_field_options)` - a `JSONField`:
 
 - `format` - a `Format`. Unset, it's the one `ISIK['DJANGO']['RICHTEXT']['FORMAT']` names (a dotted path to a
   `Format` instance), else `Tiptap()`.
-- `libraries` - given, its documents' images show attachments of those libraries
-  ([attachments](../../attachments/README.md#the-fields-showing-them), with `storage`, `upload_to` and
-  `storages`): `validate()` refuses an image showing one that doesn't exist, or one in none of them, and each save
+- `attachment_libraries` - given, its documents' images show attachments of those libraries
+  ([attachments](../../attachments/README.md#the-fields-showing-them), with `attachment_storage`,
+  `attachment_upload_to` and `attachment_storages`): `validate()` refuses an image showing one that doesn't exist, or one in none of them, and each save
   writes the row's `AttachmentUse` rows.
 
 Neither the format nor the attachment options shape the column, so none is written to a migration - a schema file

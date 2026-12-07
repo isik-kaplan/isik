@@ -1,15 +1,17 @@
 """
-The fields showing attachments - `AttachmentField`, a protected key to one, and `RichTextField(libraries=...)`,
-whose images show them - each saying which libraries its files come from, and where its uploads go:
+The fields showing attachments - `AttachmentField`, a protected key to one, and
+`RichTextField(attachment_libraries=...)`, whose images show them - each saying which libraries its files come from,
+and where its uploads go:
 
-    logo = AttachmentField(libraries=[BRAND], storage="public", null=True)
-    body = RichTextField(libraries=[LEGAL, SHARED])
+    logo = AttachmentField(attachment_libraries=[BRAND], attachment_storage="public", null=True)
+    body = RichTextField(attachment_libraries=[LEGAL, SHARED])
 
-- `libraries` - the libraries a file it shows is in, one at least: a list of them, or `EVERY_LIBRARY`.
-- `storage` - the `settings.STORAGES` alias its uploads go to, `"default"` unless given, and `upload_to` - where in
-  it: a directory each file gets one of its own id in (`attachments`), or `upload_to(attachment, name)`.
-- `storages` - the storages a file it shows may be in: unset, any - a file it shows is shown where it is - else its
-  own storage and these.
+- `attachment_libraries` - the libraries a file it shows is in, one at least: a list of them, or `EVERY_LIBRARY`.
+- `attachment_storage` - the `settings.STORAGES` alias its uploads go to, `"default"` unless given, and
+  `attachment_upload_to` - where in it: a directory each file gets one of its own id in (`attachments`), or
+  `attachment_upload_to(attachment, name)`.
+- `attachment_storages` - the storages a file it shows may be in: unset, any - a file it shows is shown where it
+  is - else its own storage and these.
 
 Each writes its row's uses as the row is saved, and refuses at `full_clean()` a file outside its libraries or its
 storages. Neither shapes the column, so none is written to a migration.
@@ -25,24 +27,20 @@ from isik.django.apps.attachments.libraries import EVERY_LIBRARY, keys_of
 from isik.django.apps.attachments.swapping import ATTACHMENT_MODEL, model_name
 
 
-# What each field showing attachments takes, beside its own - none shaping its column.
-OPTIONS = ("libraries", "storage", "upload_to", "storages")
-
-
 class ShowsAttachments:
     """What a field showing attachments does - see the module."""
 
-    def hold(self, *, libraries, storage, upload_to, storages):
+    def hold(self, *, attachment_libraries, attachment_storage, attachment_upload_to, attachment_storages):
         from isik.django.apps.attachments.files import UPLOAD_TO
 
-        self.libraries = libraries
-        self.storage = storage
-        self.upload_to = UPLOAD_TO if upload_to is None else upload_to
-        self.storages = None if storages is None else {storage, *storages}
+        self.attachment_libraries = attachment_libraries
+        self.attachment_storage = attachment_storage
+        self.attachment_upload_to = UPLOAD_TO if attachment_upload_to is None else attachment_upload_to
+        self.attachment_storages = None if attachment_storages is None else {attachment_storage, *attachment_storages}
 
     def allowed_libraries(self):
         """The keys of the libraries a file it shows is in."""
-        return keys_of(self.libraries)
+        return keys_of(self.attachment_libraries)
 
     def shown(self, instance):
         """The ids of the attachments `instance` shows through it."""
@@ -55,14 +53,14 @@ class ShowsAttachments:
 
             follow(cls, self)
 
-    def store(self, file, *, libraries, name=None, alt="", content_type=None, by=None):
+    def store(self, file, *, attachment_libraries, name=None, alt="", content_type=None, by=None):
         """
-        The attachment holding `file`, uploaded through it - `store_attachment()` into its storage at its
-        `upload_to`, refused into a library it shows none of.
+        The attachment holding `file`, uploaded through it into `attachment_libraries` - `store_attachment()` into
+        its storage at its `attachment_upload_to`, refused into a library it shows none of.
         """
         from isik.django.apps.attachments.files import store_attachment
 
-        outside = sorted(keys_of(libraries) - self.allowed_libraries())
+        outside = sorted(keys_of(attachment_libraries) - self.allowed_libraries())
         if outside:
             raise ValidationError(
                 _("%(field)s shows files of %(allowed)s - not %(libraries)s.")
@@ -75,12 +73,12 @@ class ShowsAttachments:
             )
         return store_attachment(
             file,
-            libraries=libraries,
+            libraries=attachment_libraries,
             name=name,
             alt=alt,
             content_type=content_type,
-            storage=self.storage,
-            upload_to=self.upload_to,
+            storage=self.attachment_storage,
+            upload_to=self.attachment_upload_to,
             by=by,
         )
 
@@ -88,7 +86,7 @@ class ShowsAttachments:
         """Raises `ValidationError` for each of `ids` naming no attachment, or one outside its libraries or storages."""
         from isik.django.apps.attachments.uses import attachment_problems
 
-        problems = attachment_problems(ids, self.allowed_libraries(), self.storages)
+        problems = attachment_problems(ids, self.allowed_libraries(), self.attachment_storages)
         if problems:
             raise ValidationError(problems, code="attachment")
 
@@ -96,8 +94,21 @@ class ShowsAttachments:
 class AttachmentField(ShowsAttachments, models.ForeignKey):
     """A key to an attachment, protected - one a row shows can't be deleted - writing the row's use of it."""
 
-    def __init__(self, *, libraries=EVERY_LIBRARY, storage="default", upload_to=None, storages=None, **kwargs):
-        self.hold(libraries=libraries, storage=storage, upload_to=upload_to, storages=storages)
+    def __init__(
+        self,
+        *,
+        attachment_libraries=EVERY_LIBRARY,
+        attachment_storage="default",
+        attachment_upload_to=None,
+        attachment_storages=None,
+        **kwargs,
+    ):
+        self.hold(
+            attachment_libraries=attachment_libraries,
+            attachment_storage=attachment_storage,
+            attachment_upload_to=attachment_upload_to,
+            attachment_storages=attachment_storages,
+        )
         kwargs["to"] = model_name(ATTACHMENT_MODEL)
         kwargs["on_delete"] = models.PROTECT
         kwargs.setdefault("related_name", "+")

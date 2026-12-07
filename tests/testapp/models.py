@@ -1038,7 +1038,7 @@ class Brochure(UUIDPrimaryKeyModel):
     """A row showing a file through an attachment field - its cover from the legal or shared library."""
 
     cover = AttachmentField(
-        libraries=[LEGAL, SHARED],
+        attachment_libraries=[LEGAL, SHARED],
         null=True,
         blank=True,
         help_text="Its cover image.",

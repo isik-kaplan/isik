@@ -12,9 +12,9 @@ INSTALLED_APPS = [..., "isik.django.apps.attachments", "isik.django.apps.documen
 - `Document` - `key`, a slug unique per document: `terms`, `privacy`.
 - `DocumentVersion` - `document`, `number` (unique per document), `note`, `status` (`Status.DRAFT` /
   `Status.PUBLISHED`).
-- `DocumentText` - `version`, `language` (unique per version), `body` - a `RichTextField(libraries=EVERY_LIBRARY)`
+- `DocumentText` - `version`, `language` (unique per version), `body` - a `RichTextField(attachment_libraries=EVERY_LIBRARY)`
   in the project's format ([richtext](../common/db/richtext.md)). A project's own text narrows its libraries by
-  redeclaring it: `body = redeclare(AbstractDocumentText.body, libraries=[LEGAL, SHARED])`.
+  redeclaring it: `body = redeclare(AbstractDocumentText.body, attachment_libraries=[LEGAL, SHARED])`.
 
 Each is swappable: a project subclasses `AbstractDocument`, `AbstractDocumentVersion`, `AbstractDocumentText`
 (`bases.py`) and names its own in `ISIK['DJANGO']['DOCUMENTS']` - `DOCUMENT_MODEL`, `VERSION_MODEL`, `TEXT_MODEL`.

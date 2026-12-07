@@ -1,7 +1,7 @@
 """
-Which rows show which attachments - each field showing them (an `AttachmentField`, a `RichTextField(libraries=...)`)
-writing its row's `AttachmentUse` rows as the row is saved, and removing them as it's deleted, a cascade's deletes
-included.
+Which rows show which attachments - each field showing them (an `AttachmentField`, a
+`RichTextField(attachment_libraries=...)`) writing its row's `AttachmentUse` rows as the row is saved, and removing
+them as it's deleted, a cascade's deletes included.
 
 A queryset's `update()` or `delete()`, and SQL of a project's own, write no uses; `attachment_use_drift()` says
 where the uses, the rows and the libraries disagree, and `repair=True` sets the uses right.

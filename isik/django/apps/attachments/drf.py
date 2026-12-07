@@ -186,13 +186,17 @@ class AttachmentViewSet(
         given = AttachmentUploadSerializer(data=request.data)
         given.is_valid(raise_exception=True)
         data = given.validated_data
-        options = {"libraries": data["libraries"], "name": data.get("name"), "alt": data["alt"], "by": request.user}
+        options = {"name": data.get("name"), "alt": data["alt"], "by": request.user}
         try:
             if "field" in data:
-                attachment = data["field"].store(data["file"], **options)
+                attachment = data["field"].store(data["file"], attachment_libraries=data["libraries"], **options)
             else:
                 attachment = files.store_attachment(
-                    data["file"], storage=self.storage, upload_to=self.upload_to, **options
+                    data["file"],
+                    libraries=data["libraries"],
+                    storage=self.storage,
+                    upload_to=self.upload_to,
+                    **options,
                 )
         except DjangoValidationError as error:
             _refused(error)

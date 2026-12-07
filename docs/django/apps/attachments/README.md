@@ -64,28 +64,28 @@ bookkeeping field, moving neither the row's `ETag` nor its history.
 ## The fields showing them
 
 ```python
-logo = AttachmentField(libraries=[BRAND], storage="public", null=True)
-body = RichTextField(libraries=[LEGAL, SHARED], storage="private")
+logo = AttachmentField(attachment_libraries=[BRAND], attachment_storage="public", null=True)
+body = RichTextField(attachment_libraries=[LEGAL, SHARED], attachment_storage="private")
 ```
 
 - `AttachmentField` - a key to an attachment, `PROTECT`ed.
-- `RichTextField(libraries=...)` - its images show attachments: an image node carries the attachment's id in its
+- `RichTextField(attachment_libraries=...)` - its images show attachments: an image node carries the attachment's id in its
   `attachment` attribute, never a URL - the URL is its storage's, made on read.
 
 Each takes:
 
-- `libraries` - a list of libraries, or `EVERY_LIBRARY` (an `AttachmentField`'s unless given).
-- `storage` - its uploads' `STORAGES` alias, `"default"` unless given.
-- `upload_to` - a directory each upload gets one of its own id in (`attachments/<id>/<name>` unless given), or
-  `upload_to(attachment, name)`.
-- `storages` - the storages a file it shows may be in. Unset, any: a file it reuses is shown where it is. Else its
+- `attachment_libraries` - a list of libraries, or `EVERY_LIBRARY` (an `AttachmentField`'s unless given).
+- `attachment_storage` - its uploads' `STORAGES` alias, `"default"` unless given.
+- `attachment_upload_to` - a directory each upload gets one of its own id in (`attachments/<id>/<name>` unless
+  given), or `attachment_upload_to(attachment, name)`.
+- `attachment_storages` - the storages a file it shows may be in. Unset, any: a file it reuses is shown where it is. Else its
   own storage and these.
 
 None shapes the column, so none goes into a migration. `full_clean()` refuses a file that doesn't exist, or one in
 none of its libraries or outside its storages.
 
-`field.store(file, *, libraries, name=None, alt="", content_type=None, by=None)` uploads through the field - into its
-storage at its `upload_to`, refused into a library it shows none of.
+`field.store(file, *, attachment_libraries, name=None, alt="", content_type=None, by=None)` uploads through the field -
+into `attachment_libraries`, in its storage at its `attachment_upload_to`, refused into a library it shows none of.
 
 ## What's done to them
 

@@ -151,7 +151,7 @@ class AbstractDocumentText(BaseModel):
         verbose_name=gettext_lazy("language"),
     )
     body = RichTextField(
-        libraries=EVERY_LIBRARY,
+        attachment_libraries=EVERY_LIBRARY,
         help_text=gettext_lazy("What it says."),
         db_comment="The text, as its editor's document - {format, doc} - in ISIK['DJANGO']['RICHTEXT']['FORMAT'].",
         verbose_name=gettext_lazy("body"),

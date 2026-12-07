@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`last_task_id`), so overlapping runs don't mix. The API answers each beside `last_run_at`. Migration
   `isik_scheduling.0003_last_run`.
 - `ScheduledTask.send_options` - its `options` with its headers naming it.
-- `AttachmentField(libraries=..., storage=, upload_to=, storages=)` - a protected key to an attachment, writing its
-  row's use, refused outside its libraries or storages. `field.store()` uploads through either field.
+- `AttachmentField(attachment_libraries=..., attachment_storage=, attachment_upload_to=, attachment_storages=)` -
+  a protected key to an attachment, writing its row's use, refused outside its libraries or storages.
+  `field.store()` uploads through either field.
 - `add_to_library()`, `remove_from_library()` - refused while a use reaches the file through that library alone -
   `rename_attachment()` and `delete_attachment()`.
 - `AttachmentViewSet` (`isik.django.apps.attachments.drf`) - the attachments over REST: a list filtered by library,
@@ -43,8 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Attachment` holds `name`, `alt`, `storage` (a `STORAGES` alias) and `path` in place of `file` and `sha256`, and
   `unused_since`, kept by its uses' trigger - a bookkeeping field. Its bytes live in the storage the field uploading
   it names, at `attachments/<id>/<name>` unless the field says otherwise.
-- `RichTextField(libraries=..., storage=, upload_to=, storages=)` replaces `attachments=True`, refusing an image in
-  none of its libraries or outside its storages. isik's `DocumentText.body` shows every library.
+- `RichTextField(attachment_libraries=..., attachment_storage=, attachment_upload_to=, attachment_storages=)`
+  replaces `attachments=True`, refusing an image in none of its libraries or outside its storages. isik's
+  `DocumentText.body` shows every library.
 - `store_attachment()` takes the libraries to put a file in, its name, alt text, storage, path and the person
   storing it; the same bytes uploaded twice are two attachments. `sweep_unused_attachments()` takes no age - each
   library's `sweep_after` says it.

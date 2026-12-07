@@ -82,15 +82,30 @@ class TestItsFormat:
         assert RichTextField().format is TIPTAP
 
     def test_where_its_uploads_go(self):
-        given = RichTextField(format=TIPTAP, storage="private", upload_to="files", storages=["public"])
+        given = RichTextField(
+            format=TIPTAP, attachment_storage="private", attachment_upload_to="files", attachment_storages=["public"]
+        )
         unset = RichTextField(format=TIPTAP)
 
-        assert (given.storage, given.upload_to, given.storages) == ("private", "files", {"private", "public"})
-        assert (unset.storage, unset.upload_to, unset.storages) == ("default", "attachments", None)
+        assert (given.attachment_storage, given.attachment_upload_to, given.attachment_storages) == (
+            "private",
+            "files",
+            {"private", "public"},
+        )
+        assert (unset.attachment_storage, unset.attachment_upload_to, unset.attachment_storages) == (
+            "default",
+            "attachments",
+            None,
+        )
 
     def test_neither_it_nor_its_attachment_options_go_into_a_migration(self):
         name, path, args, kwargs = RichTextField(
-            format=TIPTAP, libraries=["legal"], storage="private", upload_to="files", storages=["public"], null=True
+            format=TIPTAP,
+            attachment_libraries=["legal"],
+            attachment_storage="private",
+            attachment_upload_to="files",
+            attachment_storages=["public"],
+            null=True,
         ).deconstruct()
 
         assert path == "isik.django.apps.common.db.richtext.fields.RichTextField"
@@ -131,7 +146,7 @@ class TestFollowingAttachments:
 
         rendered = ProjectState.from_apps(apps).apps
 
-        assert rendered.get_model("testapp", "Brochure")._meta.get_field("cover").libraries
+        assert rendered.get_model("testapp", "Brochure")._meta.get_field("cover").attachment_libraries
         assert rendered.get_model("isik_documents", "DocumentText")._meta.get_field("body")
         assert uses.FOLLOWED == []
 
@@ -143,13 +158,13 @@ class TestFollowingAttachments:
         monkeypatch.setattr(uses, "follow", lambda model, field: followed.append((model, field.name)))
 
         class Held(models.Model):
-            body = RichTextField(format=TIPTAP, libraries=["legal"])
+            body = RichTextField(format=TIPTAP, attachment_libraries=["legal"])
 
             class Meta:
                 app_label = "testapp"
 
         class Abstract(models.Model):
-            body = RichTextField(format=TIPTAP, libraries=["legal"])
+            body = RichTextField(format=TIPTAP, attachment_libraries=["legal"])
 
             class Meta:
                 abstract = True
