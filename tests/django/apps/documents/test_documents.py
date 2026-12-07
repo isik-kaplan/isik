@@ -121,7 +121,10 @@ class TestPublished:
             def freeze(self, text):
                 seen.append((text.language, text.version is version, text.version.status))
                 text.body = body(f"frozen {text.language}")
-                return text.language == "en"
+                frozen = text.language == "en"
+                # A column it didn't freeze stays as it was - only what it froze is saved.
+                text.language = text.language.upper()
+                return frozen
 
         monkeypatch.setattr(bases, "_rich_text_fields", lambda model: [Freezing()] if model is DocumentText else [])
         version.publish()
