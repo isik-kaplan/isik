@@ -30,9 +30,13 @@ def test_a_format_that_isnt_one(monkeypatch):
 def test_a_format_setting_that_doesnt_import(settings):
     isik_areas(settings).RICHTEXT = {"FORMAT": "no.such.FORMAT"}
 
-    [problem] = rich_text_problems()
+    problems = sorted(rich_text_problems())
 
-    assert problem.startswith("isik_documents.DocumentText.body's format doesn't import: ")
+    assert [problem.split(" ", 1)[0] for problem in problems] == [
+        "isik_documents.DocumentText.body's",
+        "testapp.Notice.body's",
+    ]
+    assert all(" format doesn't import: " in problem for problem in problems)
 
 
 def test_attachments_with_no_attachments_app(monkeypatch):

@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 
 WORD = st.text(string.ascii_letters + string.digits, min_size=1, max_size=6)
 # Text with no mark: what Markdown would read as markup included, so each has to be escaped.
-PLAIN = st.text(string.ascii_letters + string.digits + " *_`[]<>#&;!-+=.()\\|~1", min_size=1, max_size=12)
+PLAIN = st.text(string.ascii_letters + string.digits + " *_`[]<>#&;!-+=.()\\|~1{}", min_size=1, max_size=12)
 
 
 def _words(draw):

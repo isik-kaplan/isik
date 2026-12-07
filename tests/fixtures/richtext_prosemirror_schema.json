@@ -77,6 +77,23 @@
     "id": {}
    }
   },
+  "variable": {
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "attrs": {
+    "name": {
+     "default": null
+    },
+    "value": {
+     "default": null
+    },
+    "source": {
+     "default": null
+    }
+   },
+   "selectable": true
+  },
   "hard_break": {
    "group": "inline",
    "inline": true,

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-07
+
+### Added
+
+- Rich text variables: `RichTextField(variables=[Variable(name, *, label, value, source=None, snapshot=False)],
+  snapshot_when=...)`. A document shows one as an inline `variable` node naming it; its value is a function of the
+  row, `returns(x)` for a fixed one, and `source` says where it comes from where there's no row. A variable with
+  `snapshot=True` freezes the first time the row is saved with `snapshot_when(row)` true, into the field's
+  companion column `<field>_variables` - a migration in the project. A document naming a variable its field
+  doesn't declare is refused at `full_clean()`, code `variable`, and each variable node is saved by its name alone.
+- `field.variable_values(row)`, `field.render_json(row, value=None)` - the document with each variable's value -
+  `field.render_markdown(row)` and `field.render_text(row)`; `RichTextVariablesField` gives a row's variables over
+  REST.
+- Markdown writes a variable as its value, else `{{name}}`, and reads `{{name}}` back to a variable the field
+  declares; two braces in text are escaped. `Format.variables(doc)` lists the variables a document shows.
+
+### Changed
+
+- A project's own `Format` implements `variables(doc)`, and its `from_markdown(text, variables=())` takes the names
+  to read `{{name}}` into.
+
 ## [0.66.0] - 2026-12-07
 
 ### Added

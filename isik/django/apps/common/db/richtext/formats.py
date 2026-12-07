@@ -21,6 +21,7 @@ from prosemirror.model import Node, Schema
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.db.richtext import markdown
+from isik.django.apps.common.db.richtext.variables import variable_text
 from isik.django.conf import django_setting
 
 
@@ -48,8 +49,8 @@ class Format(ABC):
         """`doc` as Markdown - raising `ValueError` on what has no Markdown form, never dropping it."""
 
     @abstractmethod
-    def from_markdown(self, text):
-        """The document the Markdown `text` is."""
+    def from_markdown(self, text, variables=()):
+        """The document the Markdown `text` is - each `{{name}}` of `variables` a variable."""
 
     @abstractmethod
     def to_text(self, doc):
@@ -59,6 +60,10 @@ class Format(ABC):
     def references(self, doc, kind):
         """What `doc` refers to of `kind`: `"attachment"` - each attachment its images show - or a node's name,
         each of those nodes' `id`."""
+
+    @abstractmethod
+    def variables(self, doc):
+        """The name of each variable `doc` shows - None for one naming none."""
 
 
 class ProseMirror(Format):
@@ -91,6 +96,7 @@ class ProseMirror(Format):
         "strong": "strong",
         "code": "code",
         "link": "link",
+        "variable": "variable",
         # Attributes: an ordered list's first number, a code block's language.
         "ordered_list.start": "order",
         "code_block.language": "params",
@@ -143,12 +149,12 @@ class ProseMirror(Format):
     def to_markdown(self, doc):
         return markdown.write(self, self.parse(doc).to_json())
 
-    def from_markdown(self, text):
-        return markdown.read(self, text).to_json()
+    def from_markdown(self, text, variables=()):
+        return markdown.read(self, text, variables).to_json()
 
     def to_text(self, doc):
         blocks = []
-        self.parse(doc).descendants(lambda node, *_: _collect_text(node, blocks, self.names["hard_break"]))
+        self.parse(doc).descendants(lambda node, *_: _collect_text(node, blocks, self.names))
         return "\n\n".join(blocks)
 
     def references(self, doc, kind):
@@ -156,6 +162,12 @@ class ProseMirror(Format):
         name, attr = (self.names["image"], self.attachment_attr) if kind == "attachment" else (kind, "id")
         _walk(doc, lambda node: node.get("type") == name and found.append((node.get("attrs") or {}).get(attr)))
         return [each for each in found if each is not None]
+
+    def variables(self, doc):
+        found = []
+        name = self.names["variable"]
+        _walk(doc, lambda node: node.get("type") == name and found.append((node.get("attrs") or {}).get("name")))
+        return found
 
 
 class Tiptap(ProseMirror):
@@ -178,13 +190,21 @@ class Tiptap(ProseMirror):
     }
 
 
-def _collect_text(node, blocks, hard_break):
+def _collect_text(node, blocks, names):
     if node.is_textblock:
         text = []
-        node.for_each(lambda child, *_: text.append("\n" if child.type.name == hard_break else child.text or ""))
+        node.for_each(lambda child, *_: text.append(_inline_text(child, names)))
         blocks.append("".join(text))
     # Into each block holding blocks, never into a block of text.
     return not node.is_textblock
+
+
+def _inline_text(node, names):
+    if node.type.name == names["hard_break"]:
+        return "\n"
+    if node.type.name == names["variable"]:
+        return variable_text(node.attrs)
+    return node.text or ""
 
 
 def _walk(node, visit):

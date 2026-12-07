@@ -6,7 +6,8 @@ emphasis, strong, code and links.
 
 A node or mark with no Markdown form of its own is written by the format's `markdown=` hook for it, or refused with
 `ValueError` - never dropped. An empty paragraph - a blank line in the editor - has no Markdown form, and is left
-out. An image showing an attachment is written `![alt](attachment:<id>)`, and read back to one.
+out. An image showing an attachment is written `![alt](attachment:<id>)`, and read back to one. A variable is
+written as its value, else `{{name}}` - read back to one where its field declares the name.
 """
 
 import re
@@ -15,12 +16,16 @@ from markdown_it import MarkdownIt
 from prosemirror.model import Mark
 
 from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.richtext.variables import NAME, variable_text
 
 
 ATTACHMENT_SCHEME = "attachment:"
 
+_VARIABLE = re.compile(r"\{\{(" + NAME.pattern + r")\}\}")
 # Escaped wherever they're written: each would otherwise open emphasis, code, a link or an autolink.
 _ALWAYS = re.compile(r"([\\`*_\[\]<])")
+# Two braces would open a variable.
+_BRACES = re.compile(r"\{(?=\{)")
 # An entity reference - `&amp;` - read as the character it names unless its `&` is escaped.
 _ENTITY = re.compile(r"&(?=#?[A-Za-z0-9]+;)")
 # At a line's start: a heading, a list item, a block quote, a setext underline or a thematic break - an ordered
@@ -31,7 +36,7 @@ _NUMBERED = re.compile(r"^(\d+)([.)])")
 
 
 def _escape(text):
-    return _ENTITY.sub(r"\\&", _ALWAYS.sub(r"\\\1", text))
+    return _BRACES.sub(r"\\{", _ENTITY.sub(r"\\&", _ALWAYS.sub(r"\\\1", text)))
 
 
 def _escape_line(text):
@@ -128,6 +133,8 @@ class _Writer:
                 out.append("\\\n")
             elif role == "image":
                 out.append(self.image(node.get("attrs") or {}))
+            elif role == "variable":
+                out.append(self.variable(node.get("attrs") or {}))
             else:
                 out.append(self.hooked(node))
         out.extend(self.close(mark) for mark in reversed(active))
@@ -166,6 +173,10 @@ class _Writer:
         source = f"{ATTACHMENT_SCHEME}{attachment}" if attachment is not None else attrs.get("src") or ""
         alt = _escape(attrs.get("alt") or "")
         return f"![{alt}]({_destination(source)}{_title(attrs.get('title'))})"
+
+    def variable(self, attrs):
+        value = attrs.get("value")
+        return variable_text(attrs) if value is None else _escape(variable_text(attrs))
 
     def hooked(self, node):
         name = node["type"]
@@ -232,10 +243,11 @@ def write(format, doc):
 
 
 class _Reader:
-    def __init__(self, format):
+    def __init__(self, format, variables):
         self.format = format
         self.schema = format.schema
         self.names = format.names
+        self.variables = set(variables)
 
     def node_type(self, role):
         name = self.names[role]
@@ -260,6 +272,8 @@ class _Reader:
 
     def read(self, text):
         parser = MarkdownIt("commonmark", {"html": False})
+        # An escaped character apart from the text around it - `\{{name}}` being no variable.
+        parser.disable("text_join")
         # A link's destination as written - markdown-it would percent-encode it.
         parser.normalizeLink = lambda url: url
         stack = [(None, [])]
@@ -325,7 +339,9 @@ class _Reader:
         nodes, marks = [], []
         for token in tokens:
             kind = token.type
-            if kind == "text" and token.content:
+            if kind == "text":
+                nodes.extend(self.text(token.content, Mark.set_from(marks)))
+            elif kind == "text_special":
                 nodes.append(self.schema.text(token.content, Mark.set_from(marks)))
             elif kind == "softbreak":
                 nodes.append(self.schema.text(" ", Mark.set_from(marks)))
@@ -341,8 +357,21 @@ class _Reader:
                 marks.pop()
             elif kind == "image":
                 nodes.append(self.image(token))
-            elif kind != "text":
+            else:
                 raise ValueError(_("Markdown's %(kind)s has no node to read into.") % {"kind": kind})
+        return nodes
+
+    def text(self, content, marks):
+        """`content`'s text, each `{{name}}` of a declared variable a variable."""
+        nodes, at = [], 0
+        for found in _VARIABLE.finditer(content):
+            if found.group(1) in self.variables:
+                if found.start() > at:
+                    nodes.append(self.schema.text(content[at : found.start()], marks))
+                nodes.append(self.make("variable", {"name": found.group(1)}))
+                at = found.end()
+        if at < len(content):
+            nodes.append(self.schema.text(content[at:], marks))
         return nodes
 
     def image(self, token):
@@ -355,6 +384,7 @@ class _Reader:
         return self.make("image", attrs)
 
 
-def read(format, text):
-    """The document of `format` the Markdown `text` is, as the schema's `Node`."""
-    return _Reader(format).read(text)
+def read(format, text, variables=()):
+    """The document of `format` the Markdown `text` is, as the schema's `Node` - each `{{name}}` of `variables` a
+    variable."""
+    return _Reader(format, variables).read(text)

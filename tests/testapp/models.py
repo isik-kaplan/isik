@@ -23,6 +23,7 @@ from django_lifecycle import (
     hook,
 )
 
+from isik.common.utils.functional import returns
 from isik.django.apps.accounts.bases import DeletableAccount
 from isik.django.apps.attachments.fields import AttachmentField
 from isik.django.apps.common.db import (
@@ -39,6 +40,7 @@ from isik.django.apps.common.db import (
 )
 from isik.django.apps.common.db.concurrency import ConcurrencyParts, ConcurrencyToken
 from isik.django.apps.common.db.constraints import as_condition, no_database_form, python_only_validator
+from isik.django.apps.common.db.richtext import RichTextField, Variable
 from isik.django.apps.common.db.scopes import ScopedForeignKey, ScopedModel
 from isik.django.apps.common.fields.generic_foreign_key import AutoGenericForeignKey
 from isik.django.apps.common.forcing import declare_force_source
@@ -1043,4 +1045,22 @@ class Brochure(UUIDPrimaryKeyModel):
         blank=True,
         help_text="Its cover image.",
         db_comment="The attachment its cover shows.",
+    )
+
+
+class Notice(UUIDPrimaryKeyModel):
+    """A row whose rich text shows variables - its company's name frozen as it's published, its help line live."""
+
+    company = models.CharField(max_length=100, default="", help_text="Its company's name.", db_comment="Its company.")
+    published = models.BooleanField(default=False, help_text="Whether it's published.", db_comment="Published.")
+    body = RichTextField(
+        variables=[
+            Variable("company", label="Company", value=lambda notice: notice.company, source="company", snapshot=True),
+            Variable("help", label="Help line", value=returns("help@example.com")),
+        ],
+        snapshot_when=lambda notice: notice.published,
+        null=True,
+        blank=True,
+        help_text="Its text.",
+        db_comment="Its text, as the editor's JSON.",
     )

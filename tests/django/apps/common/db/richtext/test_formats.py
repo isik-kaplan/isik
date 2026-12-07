@@ -383,7 +383,7 @@ class TestReadingMarkdown:
 
         from isik.django.apps.common.db.richtext import markdown
 
-        reader = markdown._Reader(TIPTAP)
+        reader = markdown._Reader(TIPTAP, ())
         monkeypatch.setattr(markdown.MarkdownIt, "parse", lambda self, text: [Token("html_block", "", 0)])
         with pytest.raises(ValueError) as block:
             reader.read("x")
