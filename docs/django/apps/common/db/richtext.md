@@ -7,7 +7,7 @@ document, and the formats it holds: `Tiptap`, `ProseMirror`, or a `Format` of th
 from isik.django.apps.common.db.richtext import RichTextField, Tiptap
 
 class Page(BaseModel):
-    body = RichTextField(format=Tiptap(schema_path="frontend/tiptap-schema.json"), attachments=True)
+    body = RichTextField(format=Tiptap(schema_path="frontend/tiptap-schema.json"), libraries=[LEGAL, SHARED])
 ```
 
 The column holds the editor's JSON tagged with its format - `{"format": "tiptap", "doc": {...}}` - so a column
@@ -15,16 +15,18 @@ says which format it holds. `field.wrap(doc)` makes that value, and `field.doc(v
 
 ## RichTextField
 
-`RichTextField(format=None, attachments=False, **json_field_options)` - a `JSONField`:
+`RichTextField(format=None, libraries=None, storage="default", upload_to=None, storages=None, **json_field_options)` -
+a `JSONField`:
 
 - `format` - a `Format`. Unset, it's the one `ISIK['DJANGO']['RICHTEXT']['FORMAT']` names (a dotted path to a
   `Format` instance), else `Tiptap()`.
-- `attachments=True` - its documents' images show attachments ([attachments](../../attachments/README.md)):
-  `validate()` refuses an image showing an attachment that doesn't exist, and each save writes the row's
-  `AttachmentUse` rows.
+- `libraries` - given, its documents' images show attachments of those libraries
+  ([attachments](../../attachments/README.md#the-fields-showing-them), with `storage`, `upload_to` and
+  `storages`): `validate()` refuses an image showing one that doesn't exist, or one in none of them, and each save
+  writes the row's `AttachmentUse` rows.
 
-Neither the format nor `attachments` shapes the column, so neither is written to a migration - a schema file moving
-moves no migration.
+Neither the format nor the attachment options shape the column, so none is written to a migration - a schema file
+moving moves no migration.
 
 `validate()` - run by `full_clean()`, so by every save of a `BaseModel` - refuses a value of another shape or format,
 and a document its schema refuses. `field.to_markdown(value)`, `field.from_markdown(text)`, `field.to_text(value)`

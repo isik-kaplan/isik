@@ -2,8 +2,8 @@
 `bases.py`."""
 
 from isik._internal.translation import gettext_lazy
-from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentUse
-from isik.django.apps.attachments.swapping import ATTACHMENT_MODEL, USE_MODEL
+from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentMembership, AbstractAttachmentUse
+from isik.django.apps.attachments.swapping import ATTACHMENT_MODEL, MEMBERSHIP_MODEL, USE_MODEL
 
 
 class Attachment(AbstractAttachment):
@@ -12,6 +12,14 @@ class Attachment(AbstractAttachment):
         swappable = ATTACHMENT_MODEL
         verbose_name = gettext_lazy("attachment")
         verbose_name_plural = gettext_lazy("attachments")
+
+
+class AttachmentMembership(AbstractAttachmentMembership):
+    class Meta(AbstractAttachmentMembership.Meta):
+        db_table = "isik_attachment_membership"
+        swappable = MEMBERSHIP_MODEL
+        verbose_name = gettext_lazy("attachment membership")
+        verbose_name_plural = gettext_lazy("attachment memberships")
 
 
 class AttachmentUse(AbstractAttachmentUse):

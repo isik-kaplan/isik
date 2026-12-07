@@ -81,8 +81,10 @@ class TestItsFormat:
 
         assert RichTextField().format is TIPTAP
 
-    def test_neither_it_nor_attachments_goes_into_a_migration(self):
-        name, path, args, kwargs = RichTextField(format=TIPTAP, attachments=True, null=True).deconstruct()
+    def test_neither_it_nor_its_attachment_options_go_into_a_migration(self):
+        name, path, args, kwargs = RichTextField(
+            format=TIPTAP, libraries=["legal"], storage="private", upload_to="files", storages=["public"], null=True
+        ).deconstruct()
 
         assert path == "isik.django.apps.common.db.richtext.fields.RichTextField"
         assert kwargs == {"null": True}
@@ -120,13 +122,13 @@ class TestFollowingAttachments:
         monkeypatch.setattr(uses, "follow", lambda model, field: followed.append((model, field.name)))
 
         class Held(models.Model):
-            body = RichTextField(format=TIPTAP, attachments=True)
+            body = RichTextField(format=TIPTAP, libraries=["legal"])
 
             class Meta:
                 app_label = "testapp"
 
         class Abstract(models.Model):
-            body = RichTextField(format=TIPTAP, attachments=True)
+            body = RichTextField(format=TIPTAP, libraries=["legal"])
 
             class Meta:
                 abstract = True

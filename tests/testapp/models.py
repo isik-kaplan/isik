@@ -24,6 +24,7 @@ from django_lifecycle import (
 )
 
 from isik.django.apps.accounts.bases import DeletableAccount
+from isik.django.apps.attachments.fields import AttachmentField
 from isik.django.apps.common.db import (
     BaseModel,
     ContextField,
@@ -56,6 +57,7 @@ from isik.django.apps.sync.declarations import Memberships, syncs
 from isik.django.apps.tags.tags import AbstractTag, TaggableMixin, tags
 from isik.django.apps.templated_fields import TemplateCharField, TemplatePolicy, TemplateTextField
 from tests.testapp.exemptions import NoComment, NoHelpText
+from tests.testapp.libraries import LEGAL, SHARED
 
 
 @as_condition(lambda field, validator: models.Q(**{f"{field.name}__gte": 0}))
@@ -1029,4 +1031,16 @@ class SyncBoard(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
         default="red",
         help_text="Its color.",
         db_comment="Its color.",
+    )
+
+
+class Brochure(UUIDPrimaryKeyModel):
+    """A row showing a file through an attachment field - its cover from the legal or shared library."""
+
+    cover = AttachmentField(
+        libraries=[LEGAL, SHARED],
+        null=True,
+        blank=True,
+        help_text="Its cover image.",
+        db_comment="The attachment its cover shows.",
     )

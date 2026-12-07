@@ -5,8 +5,8 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, connection, transaction
 
-from isik.django.apps.attachments.files import store_attachment
-from isik.django.apps.attachments.swapping import get_attachment_model, get_attachment_use_model
+from isik.django.apps.attachments.files import rename_attachment, store_attachment
+from isik.django.apps.attachments.swapping import get_attachment_model, get_attachment_use_model, get_membership_model
 from isik.django.apps.attachments.uses import uses_of
 from isik.django.apps.documents.swapping import get_document_model, get_document_text_model, get_document_version_model
 from tests_swapped.owned import models as owned
@@ -27,6 +27,7 @@ def body(attachment):
 
 def test_the_getters_are_the_project_s_and_isik_s_have_no_tables():
     assert get_attachment_model() is owned.Attachment
+    assert get_membership_model() is owned.AttachmentMembership
     assert get_attachment_use_model() is owned.AttachmentUse
     assert (get_document_model(), get_document_version_model(), get_document_text_model()) == (
         owned.LegalDocument,
@@ -34,16 +35,22 @@ def test_the_getters_are_the_project_s_and_isik_s_have_no_tables():
         owned.LegalText,
     )
     tables = set(connection.introspection.table_names())
-    assert not {"isik_attachment", "isik_attachment_use", "isik_document", "isik_document_version"} & tables
+    isiks = {"isik_attachment", "isik_attachment_membership", "isik_attachment_use", "isik_document"}
+    assert not isiks & tables
 
 
 def test_a_text_s_uses_are_the_project_s_and_its_published_version_frozen():
-    attachment = store_attachment(ContentFile(b"png", name="a.png"))
+    attachment = store_attachment(ContentFile(b"png", name="a.png"), libraries=["legal"])
     assert isinstance(attachment, owned.Attachment)
+    assert owned.Attachment.objects.get().unused_since is not None
     draft = owned.LegalDocument.objects.create(kind="legal", key="terms").new_draft()
     text = owned.LegalText.objects.create(version=draft, language="en", body=body(attachment))
 
     assert list(uses_of(text).values_list("attachment_id", flat=True)) == [attachment.pk]
+    # The triggers keep the project's own tables: a use clears its unused_since, a rename its memberships' names.
+    assert owned.Attachment.objects.get().unused_since is None
+    rename_attachment(attachment, "b.png")
+    assert list(owned.AttachmentMembership.objects.values_list("library", "name")) == [("legal", "b.png")]
 
     draft.publish()
     text.language = "tr"

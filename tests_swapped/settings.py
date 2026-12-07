@@ -77,7 +77,12 @@ ISIK = {
         },
         "SYNC": {"LOG_MODEL": "owned.SyncLogEntry"},
         "SCHEDULING": {"TASK_MODEL": "owned.ScheduledTaskState"},
-        "ATTACHMENTS": {"ATTACHMENT_MODEL": "owned.Attachment", "USE_MODEL": "owned.AttachmentUse"},
+        "ATTACHMENTS": {
+            "ATTACHMENT_MODEL": "owned.Attachment",
+            "MEMBERSHIP_MODEL": "owned.AttachmentMembership",
+            "LIBRARIES": "tests_swapped.owned.libraries",
+            "USE_MODEL": "owned.AttachmentUse",
+        },
         "DOCUMENTS": {
             "DOCUMENT_MODEL": "owned.LegalDocument",
             "VERSION_MODEL": "owned.LegalVersion",

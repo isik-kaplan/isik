@@ -12,3 +12,8 @@ class AttachmentsConfig(AppConfig):
     name = "isik.django.apps.attachments"
     label = "isik_attachments"
     verbose_name = gettext_lazy("Attachments")
+
+    def ready(self):
+        from isik.django.apps.attachments.libraries import import_libraries_module
+
+        import_libraries_module()

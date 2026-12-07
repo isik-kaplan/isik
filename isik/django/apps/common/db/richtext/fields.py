@@ -1,13 +1,14 @@
 """
 `RichTextField` - a JSON column holding one editor document, tagged with its format:
 
-    body = RichTextField(format=Tiptap(schema_path="frontend/tiptap-schema.json"), attachments=True)
+    body = RichTextField(format=Tiptap(schema_path="frontend/tiptap-schema.json"), libraries=[LEGAL, SHARED])
 
     {"format": "tiptap", "doc": {"type": "doc", "content": [...]}}
 
 The field's `validate()` - run by `full_clean()` - refuses a value of another format or one its schema refuses.
-Given `attachments=True`, it also refuses an image showing an attachment that doesn't exist, and each save writes
-which attachments the row's document shows into the attachments app's `AttachmentUse` rows.
+Given `libraries`, its images show attachments (the attachments app's - see its `fields.py` for `libraries`,
+`storage`, `upload_to` and `storages`): it refuses an image showing one that doesn't exist or isn't in those
+libraries, and each save writes which attachments the row's document shows into its `AttachmentUse` rows.
 """
 
 from django.core.exceptions import ValidationError
@@ -15,22 +16,28 @@ from django.db import models
 
 from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy
+from isik.django.apps.attachments.fields import ShowsAttachments
 from isik.django.apps.common.db.richtext.formats import resolve_format
 
 
-class RichTextField(models.JSONField):
+class RichTextField(ShowsAttachments, models.JSONField):
     """
     A JSON column holding a document of `format` - a `Format` (`Tiptap`, `ProseMirror`), or unset for the one
-    `ISIK['DJANGO']['RICHTEXT']['FORMAT']` names, else `Tiptap()`. Neither the format nor `attachments` shapes the
-    column, so neither is written to a migration.
+    `ISIK['DJANGO']['RICHTEXT']['FORMAT']` names, else `Tiptap()` - its images showing attachments of `libraries`,
+    when given. Neither the format nor the attachment options shape the column, so none is written to a migration.
     """
 
     description = gettext_lazy("A rich text document")
 
-    def __init__(self, *args, format=None, attachments=False, **kwargs):
+    def __init__(self, *args, format=None, libraries=None, storage="default", upload_to=None, storages=None, **kwargs):
         self.given_format = format
-        self.attachments = attachments
+        self.hold(libraries=libraries, storage=storage, upload_to=upload_to, storages=storages)
         super().__init__(*args, **kwargs)
+
+    @property
+    def attachments(self):
+        """Whether its images show attachments - given `libraries`."""
+        return self.libraries is not None
 
     @property
     def format(self):
@@ -38,10 +45,8 @@ class RichTextField(models.JSONField):
 
     def contribute_to_class(self, cls, name, *args, **kwargs):
         super().contribute_to_class(cls, name, *args, **kwargs)
-        if self.attachments and not cls._meta.abstract:
-            from isik.django.apps.attachments.uses import follow
-
-            follow(cls, self)
+        if self.attachments:
+            self.follow_uses(cls)
 
     def wrap(self, doc):
         """`doc` as this field stores it - tagged with its format."""
@@ -64,14 +69,11 @@ class RichTextField(models.JSONField):
         doc = self.doc(value)
         self.format.check(doc)
         if self.attachments:
-            from isik.django.apps.attachments.uses import missing_attachments
+            self.refuse_outside(self.format.references(doc, "attachment"))
 
-            missing = missing_attachments(self.format.references(doc, "attachment"))
-            if missing:
-                raise ValidationError(
-                    _("It shows attachments that don't exist: %(ids)s.") % {"ids": ", ".join(missing)},
-                    code="missing_attachment",
-                )
+    def shown(self, instance):
+        value = getattr(instance, self.attname)
+        return set() if value is None else set(self.references(value, "attachment"))
 
     def to_markdown(self, value):
         return self.format.to_markdown(self.doc(value))

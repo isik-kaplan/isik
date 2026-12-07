@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Attachments live in libraries declared in code - `declare_library(key, *, label, add_permission, content_types,
+  max_size, sweep_after)` in the module `ISIK['DJANGO']['ATTACHMENTS']['LIBRARIES']` names. A file sits in any
+  number of them, each one's rules holding for it: its permission asked of a person adding a file or taking one
+  out, its content types and size checked as a file joins, its names unique ignoring case, and a file swept only
+  where every library holding it sweeps, after the longest of their delays. `AttachmentMembership` (swappable,
+  `MEMBERSHIP_MODEL`) says which library holds which file, its name kept by triggers so the database holds a
+  library's names unique.
+- `Attachment` holds `name`, `alt`, `storage` (a `STORAGES` alias) and `path` in place of `file` and `sha256`, and
+  `unused_since`, kept by its uses' trigger - a bookkeeping field. Its bytes live in the storage the field uploading
+  it names, at `attachments/<id>/<name>` unless the field says otherwise.
+- `RichTextField(libraries=..., storage=, upload_to=, storages=)` replaces `attachments=True`, refusing an image in
+  none of its libraries or outside its storages. isik's `DocumentText.body` shows every library.
+- `store_attachment()` takes the libraries to put a file in, its name, alt text, storage, path and the person
+  storing it; the same bytes uploaded twice are two attachments. `sweep_unused_attachments()` takes no age - each
+  library's `sweep_after` says it.
+- `isik_attachments.0001_initial` is rewritten in place.
+
+### Added
+
+- `AttachmentField(libraries=..., storage=, upload_to=, storages=)` - a protected key to an attachment, writing its
+  row's use, refused outside its libraries or storages. `field.store()` uploads through either field.
+- `add_to_library()`, `remove_from_library()` - refused while a use reaches the file through that library alone -
+  `rename_attachment()` and `delete_attachment()`.
+- `attachment_use_drift()` also reports a row showing a file in none of its field's libraries, and a library
+  holding files that isn't declared.
+
 ## [0.66.0] - 2026-12-07
 
 ### Added

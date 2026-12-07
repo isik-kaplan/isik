@@ -1,21 +1,24 @@
 """
-Which rows' rich text shows which attachments - each `RichTextField(attachments=True)` writing its row's
-`AttachmentUse` rows as the row is saved, and removing them as it's deleted, a cascade's deletes included.
+Which rows show which attachments - each field showing them (an `AttachmentField`, a `RichTextField(libraries=...)`)
+writing its row's `AttachmentUse` rows as the row is saved, and removing them as it's deleted, a cascade's deletes
+included.
 
 A queryset's `update()` or `delete()`, and SQL of a project's own, write no uses; `attachment_use_drift()` says
-where the uses and the documents disagree, and `repair=True` sets each right.
+where the uses, the rows and the libraries disagree, and `repair=True` sets the uses right.
 """
 
-from django.core.exceptions import ValidationError
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db import models
 from django.db.models.functions import Cast
 from django.db.models.signals import post_delete, post_save
 
 from isik._internal.translation import gettext as _
-from isik.django.apps.attachments.swapping import get_attachment_model, get_attachment_use_model
+from isik.django.apps.attachments.libraries import EVERY_LIBRARY, keys_of, libraries
+from isik.django.apps.attachments.swapping import get_attachment_model, get_attachment_use_model, get_membership_model
 
 
-# (model, field) for each concrete model's RichTextField(attachments=True).
+# (model, field) for each concrete model's field showing attachments.
 FOLLOWED = []
 
 
@@ -37,6 +40,18 @@ def _deleted(sender, instance, **kwargs):
     uses_of(instance).delete()
 
 
+def allowed_libraries(model, field_name):
+    """
+    The keys of the libraries the field `field_name` of `model` shows files of - every library for a field gone, so
+    a use it left behind reaches its file through any.
+    """
+    try:
+        field = model._meta.get_field(field_name)
+    except (AttributeError, FieldDoesNotExist):
+        return keys_of(EVERY_LIBRARY)
+    return field.allowed_libraries() if hasattr(field, "allowed_libraries") else keys_of(EVERY_LIBRARY)
+
+
 def _normalized(ids):
     """{each id as the attachment model's key writes it: the id as given}, and the ids that are none."""
     key = get_attachment_model()._meta.pk
@@ -49,13 +64,38 @@ def _normalized(ids):
     return normalized, invalid
 
 
-def missing_attachments(ids):
-    """The ids of `ids` naming no attachment, as given."""
+def attachment_problems(ids, allowed, storages=None):
+    """
+    What's wrong with showing the attachments `ids` from the libraries `allowed` (keys) and - unless None - the
+    storages `storages`, one sentence each: ids naming none, and attachments outside them.
+    """
     normalized, invalid = _normalized(ids)
-    found = {
-        str(pk) for (pk,) in get_attachment_model()._default_manager.filter(pk__in=list(normalized)).values_list("pk")
+    rows = {
+        str(pk): (keys, storage)
+        for pk, keys, storage in get_attachment_model()
+        ._default_manager.filter(pk__in=list(normalized))
+        .annotate(keys=ArrayAgg("memberships__library", filter=models.Q(memberships__isnull=False), default=[]))
+        .values_list("pk", "keys", "storage")
     }
-    return sorted(invalid + [given for key, given in normalized.items() if key not in found])
+    missing = sorted(invalid + [given for key, given in normalized.items() if key not in rows])
+    problems = []
+    if missing:
+        problems.append(_("It shows attachments that don't exist: %(ids)s.") % {"ids": ", ".join(missing)})
+    outside = sorted(normalized[key] for key, (keys, _storage) in rows.items() if not set(keys) & allowed)
+    if outside:
+        problems.append(
+            _("It shows attachments in none of %(libraries)s: %(ids)s.")
+            % {"libraries": ", ".join(sorted(allowed)) or _("no library"), "ids": ", ".join(outside)}
+        )
+    elsewhere = sorted(
+        normalized[key] for key, (_keys, storage) in rows.items() if storages and storage not in storages
+    )
+    if elsewhere:
+        problems.append(
+            _("It shows attachments kept outside %(storages)s: %(ids)s.")
+            % {"storages": ", ".join(sorted(storages)), "ids": ", ".join(elsewhere)}
+        )
+    return problems
 
 
 def _type_of(model_or_instance):
@@ -66,7 +106,7 @@ def _type_of(model_or_instance):
 
 
 def uses_of(instance, field_name=None):
-    """The uses of attachments `instance`'s rich text writes - `field_name`'s alone, when given."""
+    """The uses of attachments `instance` writes - `field_name`'s alone, when given."""
     uses = get_attachment_use_model()._default_manager.filter(
         holder_type=_type_of(instance), holder_id=str(instance.pk)
     )
@@ -74,12 +114,11 @@ def uses_of(instance, field_name=None):
 
 
 def _shown(instance, field):
-    value = getattr(instance, field.attname)
-    return set(_normalized(field.references(value, "attachment"))[0]) if value is not None else set()
+    return set(_normalized(field.shown(instance))[0])
 
 
 def sync_uses(instance, field):
-    """Writes the uses of `instance`'s `field` - one per attachment its document shows, none else."""
+    """Writes the uses of `instance`'s `field` - one per attachment it shows, none else."""
     shown = _shown(instance, field)
     uses = uses_of(instance, field.name)
     uses.exclude(attachment_id__in=shown).delete()
@@ -96,8 +135,10 @@ def sync_uses(instance, field):
 
 def attachment_use_drift(*, repair=False):
     """
-    Where the uses and the documents disagree, one sentence each: a row whose uses aren't what its text shows, and
-    uses of a row that's gone. `repair=True` sets each right as it's found.
+    Where the uses, the rows and the libraries disagree, one sentence each: a row whose uses aren't what it shows,
+    uses of a row that's gone, a row showing a file in none of its field's libraries, and a library holding files
+    that isn't declared. `repair=True` sets the uses right as they're found - a file outside its libraries, and an
+    undeclared library, are people's to set right.
     """
     found = []
     use = get_attachment_use_model()
@@ -123,4 +164,23 @@ def attachment_use_drift(*, repair=False):
             )
         if repair:
             orphans.delete()
+        reached = get_membership_model()._default_manager.filter(
+            attachment=models.OuterRef("attachment"), library__in=field.allowed_libraries()
+        )
+        outside = (
+            use._default_manager.filter(holder_type=holder_type, field=field.name)
+            .exclude(models.Exists(reached))
+            .order_by("holder_id", "attachment")
+            .values_list("holder_id", "attachment")
+        )
+        for holder_id, attachment in outside:
+            found.append(
+                _("%(model)s %(pk)s's %(field)s shows %(attachment)s, in none of its libraries.")
+                % {"model": model._meta.label, "pk": holder_id, "field": field.name, "attachment": attachment}
+            )
+    undeclared = (
+        get_membership_model()._default_manager.exclude(library__in=list(libraries)).values_list("library", flat=True)
+    )
+    for key in sorted(set(undeclared)):
+        found.append(_("The library %(library)s holds files, and isn't declared.") % {"library": key})
     return found

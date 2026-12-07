@@ -1,26 +1,49 @@
-"""Attachments: storing a file once, the uses each rich text writes, and sweeping the unused."""
+"""Attachments: files in libraries, each library's rules, the uses each field writes, and sweeping the unused."""
 
-import hashlib
 from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_delete, post_save
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
-from isik.django.apps.attachments import files, uses
-from isik.django.apps.attachments.bases import attachment_path
-from isik.django.apps.attachments.files import store_attachment, sweep_unused_attachments
-from isik.django.apps.attachments.models import Attachment, AttachmentUse
-from isik.django.apps.attachments.swapping import get_attachment_model, get_attachment_use_model
-from isik.django.apps.attachments.uses import attachment_use_drift, missing_attachments, sync_uses, uses_of
+from isik.django.apps.attachments import files, libraries, uses
+from isik.django.apps.attachments.fields import AttachmentField
+from isik.django.apps.attachments.files import (
+    add_to_library,
+    delete_attachment,
+    libraries_of,
+    remove_from_library,
+    rename_attachment,
+    store_attachment,
+    sweep_after,
+    sweep_unused_attachments,
+    upload_path,
+)
+from isik.django.apps.attachments.libraries import EVERY_LIBRARY, Library, declare_library, keys_of, library
+from isik.django.apps.attachments.models import Attachment, AttachmentMembership, AttachmentUse
+from isik.django.apps.attachments.swapping import (
+    get_attachment_model,
+    get_attachment_use_model,
+    get_membership_model,
+)
+from isik.django.apps.attachments.uses import (
+    allowed_libraries,
+    attachment_problems,
+    attachment_use_drift,
+    sync_uses,
+    uses_of,
+)
 from isik.django.apps.documents.models import Document, DocumentText
+from tests.testapp.libraries import DRAFTS, LEGAL, SHARED
+from tests.testapp.models import Brochure
 
 
 pytestmark = pytest.mark.django_db
@@ -29,11 +52,24 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(autouse=True)
 def media(settings, tmp_path):
     settings.MEDIA_ROOT = str(tmp_path)
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "private": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": str(tmp_path / "private"), "base_url": "/private/"},
+        },
+    }
     return tmp_path
 
 
-def stored(content=b"bytes", name="a.png"):
-    return store_attachment(ContentFile(content, name=name), content_type="image/png")
+def stored(content=b"bytes", name=None, libraries=(SHARED,), content_type="image/png", **options):
+    name = name or f"{content.decode()}.png"
+    return store_attachment(ContentFile(content, name=name), libraries=libraries, content_type=content_type, **options)
+
+
+def person(*permissions):
+    return SimpleNamespace(has_perm=lambda permission: permission in permissions)
 
 
 def body(*attachments):
@@ -51,74 +87,462 @@ def shown(holder):
     return sorted(str(pk) for pk in uses_of(holder).values_list("attachment_id", flat=True))
 
 
+def files_in(root):
+    return sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file())
+
+
+def refused(code):
+    return pytest.raises(ValidationError, check=lambda error: error.code == code)
+
+
 class TestTheModels:
     def test_the_getters_are_isik_s_unswapped(self):
-        assert get_attachment_model() is Attachment
-        assert get_attachment_use_model() is AttachmentUse
+        assert (get_attachment_model(), get_membership_model(), get_attachment_use_model()) == (
+            Attachment,
+            AttachmentMembership,
+            AttachmentUse,
+        )
 
-    def test_a_file_is_stored_by_its_bytes(self):
-        attachment = Attachment(sha256="ab" + "c" * 62)
+    def test_its_bytes_through_its_storage(self, media):
+        attachment = stored(b"hello", storage="private")
 
-        assert attachment_path(attachment, "Photo.PNG") == f"attachments/ab/ab{'c' * 62}.png"
-        assert attachment_path(attachment, "noext") == f"attachments/ab/ab{'c' * 62}"
+        assert str(attachment) == "hello.png"
+        assert attachment.url == f"/private/attachments/{attachment.pk}/hello.png"
+        with attachment.open() as file:
+            assert file.read() == b"hello"
+        assert (media / "private" / attachment.path).read_bytes() == b"hello"
+
+
+class TestLibraries:
+    def test_one_declared_twice_is_refused(self):
+        with pytest.raises(ImproperlyConfigured, match="A library called legal is declared already."):
+            declare_library("legal")
+
+    def test_each_rule_as_declared(self, monkeypatch):
+        monkeypatch.setattr(libraries, "libraries", {})
+
+        declared = declare_library(
+            "x", label="X", add_permission="p", content_types=["a/b"], max_size=5, sweep_after=timedelta(1)
+        )
+
+        assert declared == Library("x", "X", "p", ("a/b",), 5, timedelta(1))
+        assert libraries.libraries == {"x": declared}
+        assert declare_library("y") == Library("y")
+        assert str(declared) == "x"
+
+    def test_one_never_declared_is_refused(self):
+        with pytest.raises(ImproperlyConfigured, match="No library called nope is declared."):
+            library("nope")
+
+    def test_a_library_or_its_key(self):
+        assert library("legal") is LEGAL
+        assert library(LEGAL) is LEGAL
+        assert keys_of([LEGAL, "shared"]) == {"legal", "shared"}
+        assert keys_of(EVERY_LIBRARY) == {"legal", "shared", "drafts"}
+        assert repr(EVERY_LIBRARY) == "EVERY_LIBRARY"
+
+    def test_the_project_s_module_is_imported(self, settings, monkeypatch):
+        from isik.django.conf import isik_areas
+
+        imported = []
+        monkeypatch.setattr("importlib.import_module", imported.append)
+        libraries.import_libraries_module()
+        isik_areas(settings).ATTACHMENTS = {}
+        libraries.import_libraries_module()
+
+        assert imported == ["tests.testapp.libraries"]
 
 
 class TestStoring:
     def test_a_file_is_stored_with_what_it_is(self, media):
-        attachment = stored(b"hello")
+        attachment = stored(b"hello", alt="A greeting")
 
-        assert attachment.sha256 == hashlib.sha256(b"hello").hexdigest()
-        assert attachment.size == 5
-        assert attachment.content_type == "image/png"
-        assert attachment.file.name == attachment_path(attachment, "a.png")
-        assert (media / attachment.file.name).read_bytes() == b"hello"
-        assert Attachment.objects.get().pk == attachment.pk
+        saved = Attachment.objects.get()
+        assert (saved.pk, saved.name, saved.alt, saved.size, saved.content_type) == (
+            attachment.pk,
+            "hello.png",
+            "A greeting",
+            5,
+            "image/png",
+        )
+        assert (saved.storage, saved.path) == ("default", f"attachments/{attachment.pk}/hello.png")
+        assert files_in(media) == [saved.path]
+        assert libraries_of(saved) == {"shared"}
 
-    def test_the_same_bytes_are_stored_once(self, django_assert_num_queries):
-        first = stored(b"same", name="one.png")
+    def test_its_name_is_the_files_unless_given(self):
+        assert stored(b"x", name="dir/photo.png").name == "photo.png"
+        assert stored(b"y", name="a.png", libraries=[DRAFTS]).name == "a.png"
+        assert store_attachment(ContentFile(b"z", name="z.png"), libraries=[], name="given.png").name == "given.png"
 
-        with django_assert_num_queries(1):
-            assert stored(b"same", name="two.jpg") == first
-        assert Attachment.objects.count() == 1
+    def test_its_path_where_it_s_put(self):
+        attachment = stored(b"x", upload_to="covers")
+        called = stored(b"y", upload_to=lambda attachment, name: f"by-name/{name}")
 
-    def test_its_size_counts_every_chunk(self):
-        assert stored(b"x" * (ContentFile.DEFAULT_CHUNK_SIZE + 1)).size == ContentFile.DEFAULT_CHUNK_SIZE + 1
+        assert attachment.path == f"covers/{attachment.pk}/x.png"
+        assert called.path == "by-name/y.png"
+        assert upload_path("u", SimpleNamespace(pk="id"), "n") == "u/id/n"
 
     def test_its_content_type_is_the_upload_s_else_octet_stream(self):
         upload = SimpleUploadedFile("a.txt", b"one", content_type="text/plain")
 
-        assert store_attachment(upload).content_type == "text/plain"
-        assert store_attachment(ContentFile(b"two", name="b")).content_type == "application/octet-stream"
+        assert store_attachment(upload, libraries=[]).content_type == "text/plain"
+        assert store_attachment(ContentFile(b"two", name="b"), libraries=[]).content_type == "application/octet-stream"
 
-    def test_bytes_stored_meanwhile_by_another_upload_are_that_one(self, monkeypatch, media):
-        other = stored(b"raced")
-        real = Attachment.objects.filter
+    @pytest.mark.parametrize("name", ["a/b.png", "a\\b.png", ".", ".."])
+    def test_a_name_that_isn_t_one_is_refused(self, name, media):
+        with refused("invalid_name"):
+            store_attachment(ContentFile(b"x", name="x.png"), libraries=[], name=name)
 
-        class Missed:
-            def first(self):
-                return None
+        assert files_in(media) == []
 
-        # The first look misses the other upload's row; the insert then meets it.
-        calls = []
-        monkeypatch.setattr(
-            Attachment.objects,
-            "filter",
-            lambda *args, **kwargs: (calls.append(1), Missed())[1] if not calls else real(*args, **kwargs),
+    def test_in_each_library_it_s_put_in(self):
+        attachment = stored(b"x", libraries=[LEGAL, "shared"])
+
+        assert libraries_of(attachment) == {"legal", "shared"}
+        assert sorted(attachment.memberships.values_list("library", "name")) == [
+            ("legal", "x.png"),
+            ("shared", "x.png"),
+        ]
+
+    def test_a_type_a_library_doesn_t_hold_is_refused(self, media):
+        with refused("content_type") as error:
+            stored(b"x", libraries=[SHARED, LEGAL], content_type="image/gif")
+
+        assert error.value.message == "The library legal holds image/png, image/jpeg - not image/gif."
+        assert (Attachment.objects.count(), files_in(media)) == (0, [])
+
+    def test_a_file_too_big_for_a_library_is_refused(self, media):
+        assert stored(b"x" * 1000, name="x.png", libraries=[LEGAL]).size == 1000
+
+        with refused("size") as error:
+            stored(b"y" * 1001, name="y.png", libraries=[LEGAL])
+
+        assert error.value.message == "The library legal holds files of 1000 bytes at most - this is 1001."
+        assert Attachment.objects.count() == 1
+
+    def test_a_person_asks_each_library_s_permission(self, media):
+        with pytest.raises(PermissionDenied, match="Changing what the library legal holds asks testapp.add_legal."):
+            stored(b"x", libraries=[SHARED, LEGAL], by=person())
+
+        assert files_in(media) == []
+        assert stored(b"y", libraries=[LEGAL], by=person("testapp.add_legal")).size == 1
+        assert stored(b"z", libraries=[SHARED], by=person()).size == 1
+
+    def test_a_name_a_library_has_is_refused_ignoring_case(self, media):
+        first = stored(b"x", name="Logo.png", libraries=[LEGAL])
+
+        with refused("name_taken") as error:
+            stored(b"y", name="logo.PNG", libraries=[SHARED, LEGAL])
+
+        assert error.value.message == "The library legal has a file called logo.PNG already."
+        assert list(Attachment.objects.all()) == [first]
+        assert files_in(media) == [first.path]
+        assert stored(b"z", name="logo.png", libraries=[SHARED]).name == "logo.png"
+
+
+class TestTheDatabaseHoldsTheNames:
+    def test_a_membership_s_name_is_its_attachment_s(self):
+        attachment = stored(b"x", libraries=[])
+
+        AttachmentMembership.objects.bulk_create(
+            [AttachmentMembership(attachment=attachment, library="shared", name="whatever")]
         )
 
-        assert store_attachment(ContentFile(b"raced", name="b.png")) == other
-        assert sorted(path.name for path in media.rglob("*") if path.is_file()) == [other.file.name.split("/")[-1]]
+        assert AttachmentMembership.objects.get().name == "x.png"
 
-    def test_a_save_refused_for_anything_else_is_raised(self, monkeypatch, media):
-        with pytest.raises(ValidationError) as refused:
-            store_attachment(ContentFile(b"x", name="a.png"), content_type="t" * 300)
+    def test_a_rename_renames_its_memberships(self):
+        attachment = stored(b"x", libraries=[SHARED, LEGAL])
 
-        assert "content_type" in refused.value.message_dict
+        Attachment.objects.filter(pk=attachment.pk).update(name="y.png")
+
+        assert set(attachment.memberships.values_list("name", flat=True)) == {"y.png"}
+
+    def test_a_library_s_names_are_unique_whatever_writes(self):
+        stored(b"x", name="a.png")
+        other = stored(b"y", name="b.png")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Attachment.objects.filter(pk=other.pk).update(name="A.PNG")
+
+    def test_a_library_holds_one_once(self):
+        attachment = stored(b"x")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            AttachmentMembership.objects.bulk_create([AttachmentMembership(attachment=attachment, library="shared")])
+
+    def test_a_storage_keeps_one_file_at_each_path(self):
+        attachment = stored(b"x")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Attachment.objects.bulk_create(
+                [Attachment(name="n", storage="default", path=attachment.path, content_type="t", size=1)]
+            )
+
+
+class TestJoiningAndLeaving:
+    def test_a_file_joins_a_library_under_its_rules(self):
+        attachment = stored(b"x")
+
+        add_to_library(attachment, LEGAL, by=person("testapp.add_legal"))
+
+        assert libraries_of(attachment) == {"shared", "legal"}
+
+    def test_joining_asks_its_permission_and_holds_its_rules(self):
+        attachment = stored(b"x", content_type="image/gif")
+        stored(b"y", name="X.png", libraries=[DRAFTS])
+
+        with pytest.raises(PermissionDenied):
+            add_to_library(attachment, LEGAL, by=person())
+        with refused("content_type"):
+            add_to_library(attachment, LEGAL)
+        with refused("name_taken"):
+            add_to_library(stored(b"z", name="x.PNG"), DRAFTS)
+        with pytest.raises(ImproperlyConfigured):
+            add_to_library(attachment, "nope")
+
+        assert libraries_of(attachment) == {"shared"}
+
+    def test_a_file_leaves_a_library(self):
+        attachment = stored(b"x", libraries=[SHARED, LEGAL])
+
+        remove_from_library(attachment, LEGAL, by=person("testapp.add_legal"))
+        remove_from_library(attachment, "shared")
+
+        assert libraries_of(attachment) == set()
+        assert Attachment.objects.filter(pk=attachment.pk).exists()
+
+    def test_leaving_asks_its_permission(self):
+        attachment = stored(b"x", libraries=[LEGAL])
+
+        with pytest.raises(PermissionDenied):
+            remove_from_library(attachment, LEGAL, by=person())
+
+        assert libraries_of(attachment) == {"legal"}
+
+    def test_leaving_is_refused_while_a_use_reaches_it_through_that_library_alone(self):
+        attachment = stored(b"x", libraries=[LEGAL, DRAFTS])
+        brochure = Brochure.objects.create(cover=attachment)
+
+        remove_from_library(attachment, DRAFTS)
+        with refused("in_use") as error:
+            remove_from_library(attachment, LEGAL)
+
+        assert error.value.message == (
+            f"Something reaches it through the library legal alone: testapp.Brochure {brochure.pk}'s cover shows it."
+        )
+        assert libraries_of(attachment) == {"legal"}
+
+    def test_a_use_reaching_it_through_another_library_lets_it_leave(self):
+        attachment = stored(b"x", libraries=[LEGAL, SHARED])
+        Brochure.objects.create(cover=attachment)
+
+        remove_from_library(attachment, LEGAL)
+
+        assert libraries_of(attachment) == {"shared"}
+
+    def test_leaving_locks_the_attachment(self):
+        attachment = stored(b"x", libraries=[SHARED, DRAFTS])
+
+        with CaptureQueriesContext(connection) as queries:
+            remove_from_library(attachment, DRAFTS)
+
+        assert any("FOR UPDATE" in query["sql"] for query in queries)
+
+
+class TestRenaming:
+    def test_its_name_and_path_and_bytes_move(self, media, django_capture_on_commit_callbacks):
+        attachment = stored(b"hello", libraries=[SHARED, LEGAL])
+        old = attachment.path
+
+        with django_capture_on_commit_callbacks(execute=False) as callbacks:
+            rename_attachment(attachment, "Greeting.png", by=person("testapp.add_legal"))
+
+        saved = Attachment.objects.get()
+        assert (saved.name, saved.path) == ("Greeting.png", f"attachments/{attachment.pk}/Greeting.png")
+        assert (attachment.name, attachment.path) == (saved.name, saved.path)
+        assert set(saved.memberships.values_list("name", flat=True)) == {"Greeting.png"}
+        assert files_in(media) == sorted([old, saved.path])
+        assert (media / saved.path).read_bytes() == b"hello"
+        for callback in callbacks:
+            callback()
+        assert files_in(media) == [saved.path]
+
+    def test_it_asks_each_library_s_permission_and_a_free_name(self, media):
+        attachment = stored(b"x", libraries=[SHARED, LEGAL])
+        stored(b"y", name="taken.png", libraries=[LEGAL])
+
+        with pytest.raises(PermissionDenied):
+            rename_attachment(attachment, "new.png", by=person())
+        with refused("name_taken"):
+            rename_attachment(attachment, "TAKEN.png")
+        with refused("invalid_name"):
+            rename_attachment(attachment, "a/b")
+
+        assert Attachment.objects.get(pk=attachment.pk).name == "x.png"
+        assert len(files_in(media)) == 2
+
+    def test_a_rename_refused_by_the_database_leaves_it_as_it_was(self, media, monkeypatch):
+        attachment = stored(b"x")
+        stored(b"y", name="taken.png")
+        monkeypatch.setattr(files, "_name_free", lambda *args: None)
+
+        with pytest.raises(IntegrityError):
+            rename_attachment(attachment, "taken.png")
+
+        assert (attachment.name, attachment.path) == ("x.png", f"attachments/{attachment.pk}/x.png")
+        assert Attachment.objects.get(pk=attachment.pk).name == "x.png"
+        assert attachment.path in files_in(media)
+        assert f"attachments/{attachment.pk}/taken.png" not in files_in(media)
+
+
+class TestDeleting:
+    def test_one_unused_goes_with_its_bytes_once_that_commits(self, media, django_capture_on_commit_callbacks):
+        attachment = stored(b"x", libraries=[LEGAL])
+
+        with django_capture_on_commit_callbacks(execute=False) as callbacks:
+            delete_attachment(attachment, by=person("testapp.add_legal"))
+
         assert not Attachment.objects.exists()
-        assert [path for path in media.rglob("*") if path.is_file()] == []
+        assert not AttachmentMembership.objects.exists()
+        assert files_in(media) == [attachment.path]
+        callbacks[0]()
+        assert files_in(media) == []
+
+    def test_it_asks_each_library_s_permission(self):
+        attachment = stored(b"x", libraries=[SHARED, LEGAL])
+
+        with pytest.raises(PermissionDenied):
+            delete_attachment(attachment, by=person())
+
+        assert Attachment.objects.exists()
+
+    def test_one_in_use_is_refused(self):
+        attachment = stored(b"x")
+        holder = text(attachment.pk)
+
+        with refused("in_use") as error:
+            delete_attachment(attachment)
+
+        assert error.value.message == f"Something shows it: isik_documents.DocumentText {holder.pk}'s body shows it."
+        with pytest.raises(ProtectedError):
+            attachment.delete()
 
 
-class TestUses:
+class TestUnusedSince:
+    def unused_since(self, attachment):
+        return Attachment.objects.get(pk=attachment.pk).unused_since
+
+    def test_stamped_as_it_s_stored_and_cleared_while_it_s_shown(self):
+        attachment = stored(b"x")
+        stamped = self.unused_since(attachment)
+
+        brochure = Brochure.objects.create(cover=attachment)
+        assert stamped is not None
+        assert self.unused_since(attachment) is None
+
+        text(attachment.pk)
+        brochure.delete()
+        assert self.unused_since(attachment) is None
+
+        DocumentText.objects.get().delete()
+        assert self.unused_since(attachment) > stamped
+
+    def test_a_use_moved_to_another_attachment(self):
+        one, two = stored(b"1"), stored(b"2")
+        brochure = Brochure.objects.create(cover=one)
+
+        brochure.cover = two
+        brochure.save()
+
+        assert self.unused_since(one) is not None
+        assert self.unused_since(two) is None
+        AttachmentUse.objects.filter(attachment=two).update(attachment=one)
+        assert self.unused_since(one) is None
+        assert self.unused_since(two) is not None
+
+    def test_it_moves_neither_the_row_nor_its_etag(self):
+        attachment = stored(b"x")
+        before = Attachment.objects.get(pk=attachment.pk).updated_at
+
+        Brochure.objects.create(cover=attachment)
+
+        assert Attachment.objects.get(pk=attachment.pk).updated_at == before
+
+
+class TestSweeping:
+    def aged(self, attachment, by):
+        Attachment.objects.filter(pk=attachment.pk).update(unused_since=timezone.now() - by)
+        return attachment
+
+    def sweep(self, django_capture_on_commit_callbacks):
+        with django_capture_on_commit_callbacks(execute=True):
+            return sweep_unused_attachments()
+
+    def test_how_long_each_libraries_files_stay(self):
+        assert sweep_after([]) == timedelta(0)
+        assert sweep_after(["drafts"]) == timedelta(0)
+        assert sweep_after(["legal", "drafts"]) == timedelta(days=1)
+        assert sweep_after(["legal", "shared"]) is None
+        assert sweep_after(["legal", "nope"]) is None
+
+    def test_one_in_no_library_goes_at_once_with_its_bytes(self, media, django_capture_on_commit_callbacks):
+        attachment = stored(b"x", libraries=[])
+        drafted = stored(b"y", libraries=[DRAFTS])
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 2
+
+        assert not Attachment.objects.filter(pk__in=[attachment.pk, drafted.pk]).exists()
+        assert files_in(media) == []
+
+    def test_one_stays_its_libraries_longest_delay(self, django_capture_on_commit_callbacks):
+        young = self.aged(stored(b"young", libraries=[LEGAL, DRAFTS]), timedelta(hours=23))
+        old = self.aged(stored(b"old", libraries=[LEGAL, DRAFTS]), timedelta(days=1, seconds=1))
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 1
+
+        assert list(Attachment.objects.all()) == [young]
+        assert not Attachment.objects.filter(pk=old.pk).exists()
+
+    def test_a_library_keeping_its_files_keeps_it(self, django_capture_on_commit_callbacks):
+        self.aged(stored(b"kept", libraries=[LEGAL, SHARED]), timedelta(days=30))
+        self.aged(stored(b"shared"), timedelta(days=30))
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 0
+        assert Attachment.objects.count() == 2
+
+    def test_a_library_never_declared_keeps_it(self, django_capture_on_commit_callbacks):
+        attachment = stored(b"x", libraries=[DRAFTS])
+        AttachmentMembership.objects.create(attachment=attachment, library="gone", name="x.png")
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 0
+
+    def test_one_in_use_stays(self, django_capture_on_commit_callbacks):
+        attachment = stored(b"x", libraries=[DRAFTS])
+        Brochure.objects.create(cover=stored(b"y", libraries=[LEGAL, DRAFTS]))
+        Brochure.objects.create(cover=attachment)
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 0
+
+    def test_rows_another_sweep_holds_are_skipped(self):
+        stored(b"x", libraries=[])
+
+        with CaptureQueriesContext(connection) as queries:
+            sweep_unused_attachments()
+
+        assert any("SKIP LOCKED" in query["sql"] for query in queries)
+
+    def test_its_bytes_go_only_once_it_commits(self, media, django_capture_on_commit_callbacks):
+        attachment = stored(b"x", libraries=[])
+
+        with django_capture_on_commit_callbacks(execute=False) as callbacks:
+            sweep_unused_attachments()
+
+        assert files_in(media) == [attachment.path]
+        callbacks[0]()
+        assert files_in(media) == []
+
+
+class TestARichTextsUses:
     def test_a_saved_text_writes_what_it_shows(self):
         one, two = stored(b"1"), stored(b"2")
 
@@ -153,17 +577,9 @@ class TestUses:
 
         assert shown(holder) == []
 
-    def test_a_deleted_text_takes_its_uses(self):
-        holder = text(stored(b"1").pk)
-
-        holder.delete()
-
-        assert AttachmentUse.objects.count() == 0
-
-    def test_a_cascade_takes_them_too(self):
-        holder = text(stored(b"1").pk)
-
-        holder.version.delete()
+    def test_a_deleted_text_takes_its_uses_a_cascade_too(self):
+        text(stored(b"1").pk).delete()
+        text(stored(b"2").pk, language="tr").version.delete()
 
         assert AttachmentUse.objects.count() == 0
 
@@ -198,41 +614,154 @@ class TestUses:
         holder.save()
 
         assert uses_of(holder, "other").get() == other
-
-    def test_one_field_s_uses_alone(self):
-        holder = text(stored(b"1").pk)
-
         assert uses_of(holder, "body").count() == 1
-        assert uses_of(holder, "other").count() == 0
 
-    def test_an_attachment_in_use_cant_be_deleted(self):
+    def test_a_text_showing_attachments_that_don_t_exist_is_refused(self):
+        version = Document.objects.create(key="k").new_draft()
+
+        with pytest.raises(ValidationError) as error:
+            DocumentText.objects.create(version=version, language="en", body=body("not-an-id", "0" * 32))
+
+        assert error.value.message_dict == {
+            "body": ["It shows attachments that don't exist: 00000000000000000000000000000000, not-an-id."]
+        }
+
+    def test_a_text_showing_one_in_none_of_its_libraries_is_refused(self):
+        homeless = stored(b"1", libraries=[])
+        version = Document.objects.create(key="k").new_draft()
+
+        with pytest.raises(ValidationError) as error:
+            DocumentText.objects.create(version=version, language="en", body=body(homeless.pk))
+
+        assert error.value.message_dict == {
+            "body": [f"It shows attachments in none of drafts, legal, shared: {homeless.pk}."]
+        }
+
+
+class TestTheProblemsOfShowing:
+    def test_none_for_files_it_may_show(self):
+        assert attachment_problems([stored(b"1").pk], {"shared"}) == []
+
+    def test_each_kind_once(self):
+        legal, private = stored(b"1", libraries=[LEGAL]), stored(b"2", storage="private")
+        homeless = stored(b"3", libraries=[])
+
+        assert attachment_problems(["nope", legal.pk, private.pk, homeless.pk], {"shared"}, {"default", "public"}) == [
+            "It shows attachments that don't exist: nope.",
+            f"It shows attachments in none of shared: {', '.join(sorted([str(legal.pk), str(homeless.pk)]))}.",
+            f"It shows attachments kept outside default, public: {private.pk}.",
+        ]
+
+    def test_a_field_allowing_no_library(self):
+        assert attachment_problems([stored(b"1").pk], set()) == [
+            f"It shows attachments in none of no library: {Attachment.objects.get().pk}."
+        ]
+
+    def test_any_storage_unless_given(self):
+        assert attachment_problems([stored(b"1", storage="private").pk], {"shared"}) == []
+
+
+class TestAnAttachmentField:
+    def test_a_saved_row_writes_its_use(self):
         attachment = stored(b"1")
-        text(attachment.pk)
+
+        brochure = Brochure.objects.create(cover=attachment)
+
+        assert shown(brochure) == [str(attachment.pk)]
+        assert uses_of(brochure).get().field == "cover"
+
+    def test_none_writes_none_and_a_change_moves_it(self):
+        one, two = stored(b"1"), stored(b"2")
+        brochure = Brochure.objects.create()
+        assert shown(brochure) == []
+
+        brochure.cover = one
+        brochure.save()
+        brochure.cover = two
+        brochure.save()
+
+        assert shown(brochure) == [str(two.pk)]
+
+    def test_one_in_none_of_its_libraries_is_refused(self):
+        drafted = stored(b"1", libraries=[DRAFTS])
+
+        with pytest.raises(ValidationError) as error:
+            Brochure(cover=drafted).full_clean()
+
+        assert error.value.message_dict == {"cover": [f"It shows attachments in none of legal, shared: {drafted.pk}."]}
+
+    def test_it_protects_what_it_shows(self):
+        attachment = stored(b"1")
+        brochure = Brochure.objects.create(cover=attachment)
 
         with pytest.raises(ProtectedError):
             attachment.delete()
+        brochure.delete()
+        assert AttachmentUse.objects.count() == 0
 
-    def test_a_text_showing_an_attachment_that_doesnt_exist_is_refused(self):
-        version = Document.objects.create(key="k").new_draft()
+    def test_what_it_takes_and_what_goes_into_a_migration(self):
+        field = AttachmentField(libraries=["legal"], storage="private", upload_to="covers", storages=["public"])
+        field.set_attributes_from_name("cover")
 
-        with pytest.raises(ValidationError) as refused:
-            DocumentText.objects.create(version=version, language="en", body=body("not-an-id", "0" * 32))
+        assert (field.storage, field.upload_to, field.storages) == ("private", "covers", {"private", "public"})
+        assert field.allowed_libraries() == {"legal"}
+        name, path, args, kwargs = field.deconstruct()
+        assert path == "isik.django.apps.attachments.fields.AttachmentField"
+        assert kwargs == {"related_name": "+", "to": "isik_attachments.attachment"}
+        assert AttachmentField(related_name="covers").remote_field.related_name == "covers"
+        assert AttachmentField().allowed_libraries() == {"legal", "shared", "drafts"}
 
-        assert refused.value.message_dict == {
-            "body": ["It shows attachments that don't exist: 00000000000000000000000000000000, not-an-id."]
-        }
-        assert refused.value.error_dict["body"][0].code == "missing_attachment"
+    def test_a_field_stores_into_its_storage_and_its_libraries_alone(self, media):
+        field = Brochure._meta.get_field("cover")
+        private = AttachmentField(libraries=[SHARED], storage="private", upload_to="covers")
+        private.set_attributes_from_name("cover")
 
-    def test_missing_attachments_are_those_naming_none(self):
-        real = stored(b"1")
+        attachment = field.store(ContentFile(b"x", name="x.png"), libraries=[LEGAL], alt="a", content_type="image/png")
+        elsewhere = private.store(ContentFile(b"y", name="y.png"), libraries=[SHARED], name="z.png", by=person())
+        with refused("library") as error:
+            field.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL, DRAFTS])
 
-        assert missing_attachments([str(real.pk), "nope", "1" * 32]) == ["1" * 32, "nope"]
-        assert missing_attachments([]) == []
+        assert (attachment.storage, attachment.path, attachment.alt) == (
+            "default",
+            f"attachments/{attachment.pk}/x.png",
+            "a",
+        )
+        assert (elsewhere.storage, elsewhere.path, elsewhere.name) == (
+            "private",
+            f"covers/{elsewhere.pk}/z.png",
+            "z.png",
+        )
+        assert error.value.message == "cover shows files of legal, shared - not drafts."
+
+    def test_one_shown_from_a_storage_it_doesn_t_allow_is_refused(self):
+        field = AttachmentField(libraries=[SHARED], storage="private", storages=[])
+
+        field.refuse_outside([stored(b"1", storage="private").pk])
+        with pytest.raises(ValidationError):
+            field.refuse_outside([stored(b"2").pk, stored(b"3", storage="private").pk])
+
+    def test_its_shown_ids(self):
+        attachment = stored(b"1")
+
+        assert Brochure._meta.get_field("cover").shown(Brochure(cover=attachment)) == {attachment.pk}
+        assert Brochure._meta.get_field("cover").shown(Brochure()) == set()
+
+
+class TestTheLibrariesAUseAllows:
+    def test_its_field_s(self):
+        assert allowed_libraries(Brochure, "cover") == {"legal", "shared"}
+        assert allowed_libraries(DocumentText, "body") == {"legal", "shared", "drafts"}
+
+    def test_every_one_for_a_field_or_model_gone_or_a_plain_one(self):
+        assert allowed_libraries(Brochure, "gone") == {"legal", "shared", "drafts"}
+        assert allowed_libraries(None, "cover") == {"legal", "shared", "drafts"}
+        assert allowed_libraries(Brochure, "id") == {"legal", "shared", "drafts"}
 
 
 class TestDrift:
     def test_none_when_they_agree(self):
         text(stored(b"1").pk)
+        Brochure.objects.create(cover=stored(b"2"))
 
         assert attachment_use_drift() == []
 
@@ -250,19 +779,17 @@ class TestDrift:
         assert shown(holder) == [str(two.pk)]
         assert attachment_use_drift() == []
 
-    def test_another_field_s_uses_are_not_its_own(self):
+    def test_another_field_s_or_model_s_uses_are_not_its_own(self):
         holder = text(stored(b"1").pk)
         holder_type = ContentType.objects.get_for_model(holder)
+        AttachmentUse.objects.create(attachment=stored(b"2"), holder_type=holder_type, holder_id=holder.pk, field="x")
+        AttachmentUse.objects.create(attachment=stored(b"3"), holder_type=holder_type, holder_id="gone", field="x")
         AttachmentUse.objects.create(
-            attachment=stored(b"2"), holder_type=holder_type, holder_id=holder.pk, field="other"
+            attachment=stored(b"4"),
+            holder_type=ContentType.objects.get_for_model(Document),
+            holder_id="g",
+            field="body",
         )
-        AttachmentUse.objects.create(attachment=stored(b"3"), holder_type=holder_type, holder_id="gone", field="other")
-
-        assert attachment_use_drift() == []
-
-    def test_another_model_s_uses_are_not_its_own(self):
-        holder_type = ContentType.objects.get_for_model(Document)
-        AttachmentUse.objects.create(attachment=stored(b"1"), holder_type=holder_type, holder_id="gone", field="body")
 
         assert attachment_use_drift() == []
 
@@ -280,6 +807,26 @@ class TestDrift:
         attachment_use_drift(repair=True)
 
         assert AttachmentUse.objects.count() == 1
+
+    def test_a_file_moved_out_of_its_field_s_libraries(self):
+        attachment = stored(b"1", libraries=[LEGAL])
+        brochure = Brochure.objects.create(cover=attachment)
+        AttachmentMembership.objects.filter(attachment=attachment).update(library="drafts")
+
+        assert attachment_use_drift(repair=True) == [
+            f"testapp.Brochure {brochure.pk}'s cover shows {attachment.pk}, in none of its libraries."
+        ]
+        assert attachment_use_drift() != []
+
+    def test_a_library_never_declared(self):
+        attachment = stored(b"1")
+        for key in ("old", "older"):
+            AttachmentMembership.objects.create(attachment=attachment, library=key, name="x")
+
+        assert attachment_use_drift() == [
+            "The library old holds files, and isn't declared.",
+            "The library older holds files, and isn't declared.",
+        ]
 
     def test_a_swapped_or_unmanaged_model_is_skipped(self, monkeypatch):
         class Unmanaged:
@@ -345,54 +892,18 @@ class TestFollowing:
             post_save.disconnect(uses._saved, sender=Holder)
             post_delete.disconnect(uses._deleted, sender=Holder)
 
+    def test_an_abstract_model_s_field_is_not_followed(self, monkeypatch):
+        followed = []
+        monkeypatch.setattr(uses, "follow", lambda model, field: followed.append(model))
+        field = AttachmentField()
 
-class TestSweeping:
-    def test_an_unused_old_attachment_goes_with_its_file(self, media, django_capture_on_commit_callbacks):
-        attachment = stored(b"old")
-        path = media / attachment.file.name
+        field.follow_uses(SimpleNamespace(_meta=SimpleNamespace(abstract=True)))
+        field.follow_uses(concrete := SimpleNamespace(_meta=SimpleNamespace(abstract=False)))
 
-        with django_capture_on_commit_callbacks(execute=True):
-            assert sweep_unused_attachments(timedelta(0)) == 1
-
-        assert not Attachment.objects.exists()
-        assert not path.exists()
-
-    def test_rows_another_sweep_holds_are_skipped(self):
-        stored(b"old")
-
-        with CaptureQueriesContext(connection) as queries:
-            sweep_unused_attachments(timedelta(0))
-
-        assert any("SKIP LOCKED" in query["sql"] for query in queries)
-
-    def test_a_young_one_stays(self):
-        stored(b"young")
-
-        assert sweep_unused_attachments(timedelta(hours=1)) == 0
-        assert Attachment.objects.count() == 1
-
-    def test_one_in_use_stays(self, django_capture_on_commit_callbacks):
-        attachment = stored(b"used")
-        text(attachment.pk)
-        stored(b"unused")
-
-        with django_capture_on_commit_callbacks(execute=True):
-            assert sweep_unused_attachments(timedelta(0)) == 1
-
-        assert list(Attachment.objects.all()) == [attachment]
-
-    def test_its_files_go_only_once_it_commits(self, media, django_capture_on_commit_callbacks):
-        path = media / stored(b"old").file.name
-
-        with django_capture_on_commit_callbacks(execute=False) as callbacks:
-            sweep_unused_attachments(timedelta(0))
-
-        assert path.exists()
-        callbacks[0]()
-        assert not path.exists()
+        assert followed == [concrete]
 
 
-def test_a_use_is_written_once_per_text_and_attachment():
+def test_a_use_is_written_once_per_field_and_attachment():
     holder = text(stored(b"1").pk)
     use = AttachmentUse.objects.get()
 
@@ -400,10 +911,6 @@ def test_a_use_is_written_once_per_text_and_attachment():
         AttachmentUse.objects.bulk_create(
             [AttachmentUse(attachment=use.attachment, holder_type=use.holder_type, holder_id=holder.pk, field="body")]
         )
-
-
-def test_storing_reads_through_files_module():
-    assert files.store_attachment is store_attachment
 
 
 class TestTheSettings:
@@ -418,10 +925,45 @@ class TestTheSettings:
     def test_each_from_isik_s_setting_else_isik_s_own(self, settings):
         from isik.django.apps.attachments.swapping import model_name, set_defaults
 
-        del settings.ISIK_ATTACHMENTS_ATTACHMENT_MODEL
-        del settings.ISIK_ATTACHMENTS_USE_MODEL
+        for name in ("ATTACHMENT", "MEMBERSHIP", "USE"):
+            delattr(settings, f"ISIK_ATTACHMENTS_{name}_MODEL")
         settings.ISIK = {"DJANGO": {"ATTACHMENTS": {"USE_MODEL": "owned.Use"}}}
         set_defaults()
 
         assert settings.ISIK_ATTACHMENTS_USE_MODEL == "owned.Use"
         assert model_name("ISIK_ATTACHMENTS_ATTACHMENT_MODEL") == "isik_attachments.Attachment"
+        assert model_name("ISIK_ATTACHMENTS_MEMBERSHIP_MODEL") == "isik_attachments.AttachmentMembership"
+
+
+class TestTheTriggers:
+    def test_each_reads_its_models_tables(self):
+        from isik.django.apps.attachments.triggers import NamedAsItsAttachment, NameKeptByMemberships, UnusedSince
+
+        assert NamedAsItsAttachment(name="t").get_func(AttachmentMembership) == (
+            'NEW."name" := (SELECT "name" FROM "isik_attachment" WHERE "id" = NEW."attachment_id"); RETURN NEW;'
+        )
+        assert NameKeptByMemberships(name="t").get_func(Attachment) == (
+            'UPDATE "isik_attachment_membership" SET "name" = NEW."name" WHERE "attachment_id" = NEW."id"; RETURN NULL;'
+        )
+        assert UnusedSince(name="t").get_func(AttachmentUse) == (
+            'IF TG_OP <> \'INSERT\' AND NOT EXISTS (SELECT 1 FROM "isik_attachment_use" WHERE "attachment_id" = '
+            'OLD."attachment_id") THEN UPDATE "isik_attachment" SET "unused_since" = clock_timestamp() WHERE "id" = '
+            'OLD."attachment_id"; END IF; IF TG_OP <> \'DELETE\' THEN UPDATE "isik_attachment" SET '
+            '"unused_since" = NULL WHERE "id" = NEW."attachment_id"; END IF; RETURN NULL;'
+        )
+
+    def test_a_project_s_own_reads_its_own_and_one_swapped_out_isik_s(self, settings, monkeypatch):
+        from isik.django.apps.attachments import triggers
+
+        project = SimpleNamespace(_meta=SimpleNamespace(swapped=None))
+        swapped = SimpleNamespace(_meta=SimpleNamespace(swapped="owned.File"))
+        monkeypatch.setattr(triggers.apps, "get_model", lambda label: f"isik's {label}")
+
+        assert triggers._model(project, "SETTING", lambda: "the project's") == "the project's"
+        assert triggers._model(swapped, triggers.swapping.USE_MODEL, lambda: "the project's") == (
+            "isik's isik_attachments.AttachmentUse"
+        )
+
+
+def test_an_attachment_field_left_empty_asks_nothing():
+    Brochure._meta.get_field("cover").validate(None, Brochure())

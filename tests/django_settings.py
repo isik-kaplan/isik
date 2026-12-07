@@ -123,6 +123,7 @@ ISIK = {
         },
         "ACCOUNTS": {"DELETION_AFTER": timedelta(days=14), "ERASURES": "tests.testapp.erasures"},
         "SCHEDULING": {"TASKS": "tests.testapp.scheduled_tasks"},
+        "ATTACHMENTS": {"LIBRARIES": "tests.testapp.libraries"},
         "INBOUND": {
             "SOURCES": "tests.testapp.inbound_sources",
             "BACKOFF": (60, 300),

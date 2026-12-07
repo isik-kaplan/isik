@@ -7,7 +7,7 @@ import pgtrigger
 from django.conf import settings
 from django.db import models
 
-from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentUse
+from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentMembership, AbstractAttachmentUse
 from isik.django.apps.common.db.fields import redeclare
 from isik.django.apps.common.db.history import track_events
 from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrimaryKeyModel
@@ -203,9 +203,15 @@ class ScheduledTaskState(AbstractScheduledTaskState):
 # The attachments and documents the project's own - its documents tracked, as a project's legal pages are.
 
 
+@track_events(exclude=AbstractAttachment.BOOKKEEPING_FIELDS)
 class Attachment(AbstractAttachment):
     class Meta(AbstractAttachment.Meta):
         db_table = "owned_attachment"
+
+
+class AttachmentMembership(AbstractAttachmentMembership):
+    class Meta(AbstractAttachmentMembership.Meta):
+        db_table = "owned_attachment_membership"
 
 
 class AttachmentUse(AbstractAttachmentUse):

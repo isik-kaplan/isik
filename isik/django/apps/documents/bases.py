@@ -13,6 +13,7 @@ from django.db import models, transaction
 from django.db.models import Max
 
 from isik._internal.translation import gettext_lazy
+from isik.django.apps.attachments.libraries import EVERY_LIBRARY
 from isik.django.apps.common.db.models import BaseModel
 from isik.django.apps.common.db.richtext.fields import RichTextField
 from isik.django.apps.common.db.triggers import ProtectTruncate
@@ -150,7 +151,7 @@ class AbstractDocumentText(BaseModel):
         verbose_name=gettext_lazy("language"),
     )
     body = RichTextField(
-        attachments=True,
+        libraries=EVERY_LIBRARY,
         help_text=gettext_lazy("What it says."),
         db_comment="The text, as its editor's document - {format, doc} - in ISIK['DJANGO']['RICHTEXT']['FORMAT'].",
         verbose_name=gettext_lazy("body"),

@@ -1,45 +1,125 @@
 # attachments
 
-`isik.django.apps.attachments` (`isik[richtext]`) - files a rich text document's images show, each stored once, and
-which rows' text shows which.
+`isik.django.apps.attachments` (`isik[richtext]`) - files kept in libraries declared in code, which rows show which,
+and sweeping the ones nothing shows.
 
 ```python
 INSTALLED_APPS = [..., "django.contrib.contenttypes", "isik.django.apps.attachments"]
+ISIK = {"DJANGO": {"ATTACHMENTS": {"LIBRARIES": "project.libraries"}}}
 ```
+
+## Libraries
+
+Declared in code, like the permission vocabulary, in the module `ISIK['DJANGO']['ATTACHMENTS']['LIBRARIES']` names
+(`libraries.py`):
+
+```python
+from isik.django.apps.attachments.libraries import declare_library
+
+LEGAL = declare_library(
+    "legal",
+    label=_("Legal documents"),
+    add_permission="documents.manage_legal",
+    content_types=["image/png", "image/jpeg", "image/webp"],
+    max_size=5 * 1024 * 1024,
+    sweep_after=timedelta(days=1),
+)
+BRAND = declare_library("brand", label=_("Brand"), add_permission="site.manage_settings")
+SHARED = declare_library("shared", label=_("Shared"))
+```
+
+`declare_library(key, *, label=None, add_permission=None, content_types=None, max_size=None, sweep_after=None)` - a
+rule left None holds nothing back. A file sits in any number of libraries, and each one's rules hold for it:
+
+- `add_permission` - asked of a person adding a file to the library or taking one out, with `user.has_perm()`.
+- `content_types`, `max_size` (bytes) - a file joining the library is of one of its types and within its size.
+- `sweep_after` - how long a file stays unused before it's swept. None keeps it, and a library keeping its files
+  keeps each file it holds: one is swept only where every library holding it sweeps, after the longest of their
+  delays.
+- Names - a file's name is unique in each library holding it, ignoring case (`Logo.png` is `logo.png`).
+
+`library(key)` is the declared library, and `keys_of(libraries)` their keys - `EVERY_LIBRARY` being each declared.
 
 ## Models
 
-- `Attachment` - a stored file: `file`, `content_type`, `size`, `sha256` (unique - the same bytes are stored once).
-  It's stored at `attachments/<sha256[:2]>/<sha256><extension>` (`attachment_path`). Who uploaded it is its
-  history's to say: `@track_events()` on the project's own.
-- `AttachmentUse` - that one row's rich text shows an attachment: `attachment` (`PROTECT` - one in use can't be
-  deleted), `holder_type`, `holder_id`, `field`. Unique on those four, holder first, so "what does this row's text
-  show" reads its index.
+- `Attachment` - a stored file: `name`, `alt` (a default - each rich text image may give its own), `storage` (the
+  `settings.STORAGES` alias holding its bytes), `path` (where in it - unique there), `content_type`, `size`, and
+  `unused_since`, which the database keeps: when its last use went, or it was stored, and null while anything
+  shows it. Its bytes are never overwritten - a new image is a new attachment, so what a row showed stays what it
+  shows. `attachment.url` is its storage's URL - signed where the storage signs - and `attachment.open()` its
+  bytes.
+- `AttachmentMembership` - that a library holds an attachment: `attachment`, `library` (a declared key), and
+  `name`, the attachment's, kept by triggers - so `UNIQUE (library, lower(name))` holds whatever writes, and a
+  rename a library refuses is refused by the database.
+- `AttachmentUse` - that one row shows an attachment: `attachment` (`PROTECT` - one in use can't be deleted),
+  `holder_type`, `holder_id`, `field`. Unique on those four, holder first, so "what does this row show" reads its
+  index; "what shows this file" reads `attachment`'s.
 
-Each is swappable: a project subclasses `AbstractAttachment` / `AbstractAttachmentUse` (`bases.py`) and names its own
-in `ISIK['DJANGO']['ATTACHMENTS']` - `ATTACHMENT_MODEL`, `USE_MODEL`. `get_attachment_model()` and
-`get_attachment_use_model()` read them.
+Each is swappable: a project subclasses `AbstractAttachment`, `AbstractAttachmentMembership` and
+`AbstractAttachmentUse` (`bases.py`) and names its own in `ISIK['DJANGO']['ATTACHMENTS']` - `ATTACHMENT_MODEL`,
+`MEMBERSHIP_MODEL`, `USE_MODEL`. Who uploaded, renamed or moved a file is its history's to say:
+`@track_events(exclude=AbstractAttachment.BOOKKEEPING_FIELDS)` on the project's own - `unused_since` is a
+bookkeeping field, moving neither the row's `ETag` nor its history.
 
-## Storing
+## The fields showing them
 
-`store_attachment(file, *, content_type=None)` (`files.py`) - the attachment holding `file`'s bytes, stored now or the
-one already holding them. `content_type` is its media type, else the upload's, else `application/octet-stream`. An
-image node carries the attachment's id in its `attachment` attribute; the URL it's served at is the project's to
-make when it renders.
+```python
+logo = AttachmentField(libraries=[BRAND], storage="public", null=True)
+body = RichTextField(libraries=[LEGAL, SHARED], storage="private")
+```
+
+- `AttachmentField` - a key to an attachment, `PROTECT`ed.
+- `RichTextField(libraries=...)` - its images show attachments: an image node carries the attachment's id in its
+  `attachment` attribute, never a URL - the URL is its storage's, made on read.
+
+Each takes:
+
+- `libraries` - a list of libraries, or `EVERY_LIBRARY` (an `AttachmentField`'s unless given).
+- `storage` - its uploads' `STORAGES` alias, `"default"` unless given.
+- `upload_to` - a directory each upload gets one of its own id in (`attachments/<id>/<name>` unless given), or
+  `upload_to(attachment, name)`.
+- `storages` - the storages a file it shows may be in. Unset, any: a file it reuses is shown where it is. Else its
+  own storage and these.
+
+None shapes the column, so none goes into a migration. `full_clean()` refuses a file that doesn't exist, or one in
+none of its libraries or outside its storages.
+
+`field.store(file, *, libraries, name=None, alt="", content_type=None, by=None)` uploads through the field - into its
+storage at its `upload_to`, refused into a library it shows none of.
+
+## What's done to them
+
+Each in `files.py`, holding every library's rules, and asking a person's permission where `by` names one - none is
+the project's own code, asking nothing:
+
+- `store_attachment(file, *, libraries, name=None, alt="", content_type=None, storage="default",
+  upload_to="attachments", by=None)` - stores `file` and has each library hold it. `name` is its name, else the
+  file's; `content_type` its media type, else the upload's, else `application/octet-stream`. Refused, it leaves
+  nothing behind: its bytes go with its row.
+- `add_to_library(attachment, key, *, by=None)`, `remove_from_library(attachment, key, *, by=None)` - a file joining
+  a library, or leaving one; moving it is both. Leaving is refused while something showing the file reaches it
+  through that library alone - its field allows none of the libraries left.
+- `rename_attachment(attachment, name, *, by=None)` - its name in each library holding it, and in its path: its bytes
+  are copied to the new path, and the old deleted once that commits.
+- `delete_attachment(attachment, *, by=None)` - out of each library holding it, and gone with its bytes once that
+  commits. Refused while anything shows it.
+- `libraries_of(attachment)` - the keys of the libraries holding it.
 
 ## Uses
 
-A `RichTextField(attachments=True)` writes its row's uses at each save - one per attachment its document shows - and
-removes them when the row is deleted, a cascade's deletes included (`uses.py`):
+Each field showing attachments writes its row's uses at each save - one per attachment it shows - and removes them
+when the row is deleted, a cascade's deletes included (`uses.py`):
 
-- `uses_of(instance, field_name=None)` - the uses a row's text writes.
+- `uses_of(instance, field_name=None)` - the uses a row writes.
 - `sync_uses(instance, field)` - writes one field's uses again.
-- `attachment_use_drift(repair=False)` - where the uses and the documents disagree, one sentence each: a row whose
-  uses aren't what its text shows, and uses of a row that's gone. A queryset's `update()` or `delete()`, and SQL of
-  the project's own, write no uses; `repair=True` sets each right.
+- `attachment_use_drift(repair=False)` - where the uses, the rows and the libraries disagree, one sentence each: a
+  row whose uses aren't what it shows, uses of a row that's gone, a row showing a file in none of its field's
+  libraries, and a library holding files that isn't declared. A queryset's `update()` or `delete()`, and SQL of the
+  project's own, write no uses; `repair=True` sets the uses right.
 
 ## Sweeping
 
-`sweep_unused_attachments(older_than)` - deletes each attachment no text shows that was stored longer than
-`older_than` (a `timedelta`) ago, and its file once that commits. A file uploaded into a draft not yet saved is
-younger, and stays. The project runs it from a task of its own, at the age it chooses.
+`sweep_unused_attachments()` deletes each attachment nothing shows that its libraries let go - unused for the
+longest `sweep_after` of the libraries holding it, where each sweeps, and at once where none holds it - and its
+bytes once that commits. A library never declared keeps what it holds. Returns how many. The project runs it from
+a task of its own.
