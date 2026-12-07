@@ -6,7 +6,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 
 from isik.django.apps.common.db.richtext import ProseMirror, Tiptap
-from tests.django.apps.common.db.richtext.strategies import documents
+from tests.django.apps.common.db.richtext.strategies import VARIABLES, documents
 
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "..", "fixtures")
@@ -34,6 +34,6 @@ def test_markdown_reads_back_as_the_document(format, inline_image, code_alone):
     def round_trip(doc):
         doc = rebuilt(format.parse(doc)).to_json()
         markdown = format.to_markdown(doc)
-        assert format.from_markdown(markdown) == doc, markdown
+        assert format.from_markdown(markdown, VARIABLES) == doc, markdown
 
     round_trip()

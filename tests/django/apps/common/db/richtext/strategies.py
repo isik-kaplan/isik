@@ -5,6 +5,8 @@ import string
 from hypothesis import strategies as st
 
 
+# The variables a document's fields declare - each read back from its {{name}}.
+VARIABLES = ["company", "help"]
 WORD = st.text(string.ascii_letters + string.digits, min_size=1, max_size=6)
 # Text with no mark: what Markdown would read as markup included, so each has to be escaped.
 PLAIN = st.text(string.ascii_letters + string.digits + " *_`[]<>#&;!-+=.()\\|~1{}", min_size=1, max_size=12)
@@ -23,10 +25,12 @@ def _trimmed(draw):
 @st.composite
 def spans(draw, names, code_alone, depth=0):
     """A run of inline content as nested spans - (marks, leaf) pairs, the marks of each span around it."""
-    kinds = ["text", "text"] + (["mark"] if depth < 2 else []) + (["code"] if depth == 0 or not code_alone else [])
-    kind = draw(st.sampled_from(kinds))
+    kinds = ["text", "text", "variable"] + (["mark"] if depth < 2 else [])
+    kind = draw(st.sampled_from(kinds + (["code"] if depth == 0 or not code_alone else [])))
     if kind == "text":
         return [([], {"type": names["text"], "text": _trimmed(draw)})]
+    if kind == "variable":
+        return [([], {"type": names["variable"], "attrs": {"name": draw(st.sampled_from(VARIABLES))}})]
     if kind == "code":
         return [([{"type": names["code"]}], {"type": names["text"], "text": _words(draw)})]
     mark = draw(
@@ -42,7 +46,10 @@ def spans(draw, names, code_alone, depth=0):
     inner = []
     for index, child in enumerate(draw(st.lists(spans(names, code_alone, depth + 1), min_size=1, max_size=2))):
         # Marked text holds words alone - a mark's delimiters beside a space or punctuation aren't read as one.
-        child = [(marks, {**leaf, "text": _words(draw)}) if not marks else (marks, leaf) for marks, leaf in child]
+        child = [
+            (marks, {**leaf, "text": _words(draw)}) if not marks and "text" in leaf else (marks, leaf)
+            for marks, leaf in child
+        ]
         # A space between two spans - a delimiter between a letter and a link's ")" or code's "`" closes nothing.
         inner.extend([([], {"type": names["text"], "text": " "})] * bool(index) + child)
     # A mark holds no mark of its kind - a link no link.

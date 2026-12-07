@@ -132,8 +132,11 @@ class TestTheCompanionColumn:
             return RichTextField(
                 format=TIPTAP,
                 variables=[Variable("a", label="A", value=returns(1), snapshot=True)],
-                snapshot_when=returns(True),
+                snapshot_when=published,
             )
+
+        def published(row):
+            return True
 
         class Live(models.Model):
             body = RichTextField(format=TIPTAP, variables=[Variable("a", label="A", value=returns(1))])
@@ -155,7 +158,14 @@ class TestTheCompanionColumn:
         assert [each.name for each in Live._meta.get_fields()] == ["id", "body"]
         assert [each.name for each in Base._meta.get_fields()] == ["body"]
         assert [each.name for each in Child._meta.get_fields()] == ["id", "body", "body_variables"]
-        assert Child._meta.get_field("body_variables").rich_text is Child._meta.get_field("body")
+        companion = Child._meta.get_field("body_variables")
+        assert companion.rich_text is Child._meta.get_field("body")
+        assert Child._meta.get_field("body").snapshot_when is published
+        assert str(companion.help_text) == "The values of body's frozen variables, and when they froze."
+        assert companion.db_comment == "The values of body's frozen variables as they froze, and when - written once."
+        assert (companion.null, companion.blank, companion.editable) == (True, True, False)
+        assert companion.encoder.__name__ == "DjangoJSONEncoder"
+        assert VariableSnapshotField("Frozen", rich_text=None).verbose_name == "Frozen"
 
 
 @pytest.mark.django_db
@@ -337,6 +347,26 @@ class TestMarkdown:
         assert written == "\\{{company}} {x} \\{{"
         assert TIPTAP.from_markdown(written, ["company"]) == doc
 
+    def test_marked_text_escapes_and_variables_keep_their_marks(self):
+        bold = [{"type": "bold"}]
+        doc = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {"type": "text", "text": "a * ", "marks": bold},
+                        {**variable("company", value=None, source=None), "marks": bold},
+                    ],
+                }
+            ],
+        }
+
+        written = TIPTAP.to_markdown(doc)
+
+        assert written == "**a \\* {{company}}**"
+        assert TIPTAP.from_markdown(written, ["company"]) == doc
+
     def test_undeclared_names_are_text(self):
         assert TIPTAP.from_markdown("{{company}}") == {
             "type": "doc",
@@ -369,4 +399,5 @@ class TestOverRest:
 
         assert NoticeSerializer(notice).data["variables"] == field().variable_values(notice)
         assert NoticeSerializer().fields["variables"].read_only is True
+        assert RichTextVariablesField("body", label="Values").label == "Values"
         assert NoticeSerializer(data={"company": "x", "variables": []}).is_valid() is True

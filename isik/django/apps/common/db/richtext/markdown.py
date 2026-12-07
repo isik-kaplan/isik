@@ -265,10 +265,10 @@ class _Reader:
             )
         return self.schema.mark(name, attrs)
 
-    def make(self, role, attrs=None, content=None):
+    def make(self, role, attrs=None, content=None, marks=None):
         node_type = self.node_type(role)
         known = {key: value for key, value in (attrs or {}).items() if key in node_type.attrs}
-        return node_type.create(known or None, content)
+        return node_type.create(known or None, content, marks)
 
     def read(self, text):
         parser = MarkdownIt("commonmark", {"html": False})
@@ -368,7 +368,7 @@ class _Reader:
             if found.group(1) in self.variables:
                 if found.start() > at:
                     nodes.append(self.schema.text(content[at : found.start()], marks))
-                nodes.append(self.make("variable", {"name": found.group(1)}))
+                nodes.append(self.make("variable", {"name": found.group(1)}, marks=marks))
                 at = found.end()
         if at < len(content):
             nodes.append(self.schema.text(content[at:], marks))
