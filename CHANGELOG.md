@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   library's `sweep_after` says it.
 - `isik_attachments.0001_initial` is rewritten in place.
 
+### Fixed
+
+- A rich text heading of `#` alone, or ending in `#`s after one escaped at its start, is written to Markdown that
+  reads back as it.
+
 ## [0.65.0] - 2026-12-06
 
 ### Added
