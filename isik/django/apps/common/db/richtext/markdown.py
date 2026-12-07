@@ -26,6 +26,7 @@ _ENTITY = re.compile(r"&(?=#?[A-Za-z0-9]+;)")
 # At a line's start: a heading, a list item, a block quote, a setext underline or a thematic break - an ordered
 # item's number is kept from being one by escaping what follows it, a digit having no escape.
 _LINE_START = re.compile(r"^([#+\-=>])")
+_CLOSING = re.compile(r"(\\*)(#+)$")
 _NUMBERED = re.compile(r"^(\d+)([.)])")
 
 
@@ -88,8 +89,9 @@ class _Writer:
                     _("A level %(level)s heading holding a hard break has no Markdown form.") % {"level": level}
                 )
             return f"{text}\n{'=' if level == 1 else '-'}"
-        # A heading's closing #s would be read as part of its line, not its text.
-        return "#" * level + " " + re.sub(r"(#+)$", lambda run: "\\#" * len(run.group(1)), text)
+        # A heading's closing #s would be read as part of its line, not its text - each escaped once: one escaped
+        # already, at the line's start, follows an odd run of backslashes.
+        return "#" * level + " " + _CLOSING.sub(_closing_escaped, text)
 
     def list(self, role, attrs, items, alternate):
         start = attrs.get(self.names["ordered_list.start"]) or 1
@@ -183,6 +185,13 @@ class _Writer:
                 % {"name": name}
             )
         return hook
+
+
+def _closing_escaped(run):
+    backslashes, hashes = run.group(1), run.group(2)
+    if len(backslashes) % 2:
+        return backslashes + "#" + "\\#" * (len(hashes) - 1)
+    return backslashes + "\\#" * len(hashes)
 
 
 def _extent(every, index, mark):

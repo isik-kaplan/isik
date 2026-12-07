@@ -144,6 +144,9 @@ class TestWritingMarkdown:
             ([{"type": "heading", "attrs": {"level": 3}, "content": [text("Title")]}], "### Title"),
             ([{"type": "heading", "content": [text("Title")]}], "# Title"),
             ([{"type": "heading", "attrs": {"level": 2}, "content": [text("Ends ##")]}], "## Ends \\#\\#"),
+            ([{"type": "heading", "content": [text("#")]}], "# \\#"),
+            ([{"type": "heading", "content": [text("##")]}], "# \\#\\#"),
+            ([{"type": "heading", "content": [text("a\\#")]}], "# a\\\\\\#"),
             ([{"type": "blockquote", "content": [paragraph(text("a")), paragraph(text("b"))]}], "> a\n>\n> b"),
             ([{"type": "bulletList", "content": items("listItem", "a", "b")}], "* a\n* b"),
             ([{"type": "orderedList", "attrs": {"start": 3}, "content": items("listItem", "a", "b")}], "3. a\n4. b"),
@@ -254,6 +257,12 @@ class TestWritingMarkdown:
         assert TIPTAP.to_markdown(doc(paragraph(text("# a", {"type": "bold"})))) == "**# a**"
         image = {"type": "image", "attrs": {"src": "s"}}
         assert PROSEMIRROR.to_markdown(doc(paragraph(image, text("# a")))) == "![](s)# a"
+
+    @pytest.mark.parametrize("title", ["#", "##", "a\\#", "a\\\\##", "Ends ##"])
+    def test_a_heading_s_closing_hashes_read_back_as_its_text(self, title):
+        written = doc({"type": "heading", "attrs": {"level": 1}, "content": [text(title)]})
+
+        assert TIPTAP.from_markdown(TIPTAP.to_markdown(written)) == written
 
     def test_a_setext_heading_holds_a_hard_break(self):
         def heading(level):
