@@ -115,6 +115,7 @@ class TestTheCompanionColumn:
         assert isinstance(companion, VariableSnapshotField)
         assert companion.rich_text is field()
         assert (companion.null, companion.blank, companion.editable) == (True, True, False)
+        assert str(companion.verbose_name) == "body's frozen variables"
         assert str(companion.help_text) == "The values of body's frozen variables, and when they froze."
         assert companion.db_comment == "The values of body's frozen variables as they froze, and when - written once."
         assert field().snapshot_name == "body_variables"
@@ -161,6 +162,7 @@ class TestTheCompanionColumn:
         companion = Child._meta.get_field("body_variables")
         assert companion.rich_text is Child._meta.get_field("body")
         assert Child._meta.get_field("body").snapshot_when is published
+        assert str(companion.verbose_name) == "body's frozen variables"
         assert str(companion.help_text) == "The values of body's frozen variables, and when they froze."
         assert companion.db_comment == "The values of body's frozen variables as they froze, and when - written once."
         assert (companion.null, companion.blank, companion.editable) == (True, True, False)
@@ -170,6 +172,29 @@ class TestTheCompanionColumn:
 
 @pytest.mark.django_db
 class TestFreezing:
+    def test_freezing_writes_the_row_s_values_unsaved_once(self):
+        notice = Notice.objects.create(company="Acme")
+
+        assert field().freeze(notice) is True
+        frozen = notice.body_variables
+        notice.company = "Other"
+        assert field().freeze(notice) is False
+
+        assert frozen["values"] == {"company": "Acme"}
+        assert datetime.fromisoformat(frozen["frozen_at"]) <= datetime.now().astimezone()
+        assert notice.body_variables is frozen
+        assert Notice.objects.get().body_variables is None
+
+    @isolate_apps("tests.testapp")
+    def test_a_field_freezing_nothing_freezes_nothing(self):
+        class Live(models.Model):
+            body = RichTextField(format=TIPTAP, variables=[Variable("a", label="A", value=returns(1))])
+
+            class Meta:
+                app_label = "testapp"
+
+        assert Live._meta.get_field("body").freeze(Live()) is False
+
     def test_once_as_it_s_first_saved_published_never_after(self):
         notice = Notice.objects.create(company="Acme", body=body(variable("company")))
         assert Notice.objects.get().body_variables is None

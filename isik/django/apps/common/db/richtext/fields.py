@@ -16,6 +16,7 @@ document shows into its `AttachmentUse` rows.
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy
@@ -130,6 +131,17 @@ class RichTextField(ShowsAttachments, models.JSONField):
         if isinstance(node.get("content"), list):
             node["content"] = [self._with_variables(child, attrs_of) for child in node["content"]]
         return node
+
+    def freeze(self, row):
+        """
+        Freezes `row`'s snapshot variables into its companion column, unsaved - True where it froze them, False where
+        they were frozen already or it freezes none.
+        """
+        if not self.freezes or getattr(row, self.snapshot_name) is not None:
+            return False
+        values = {name: variable.resolved(row) for name, variable in self.variables.items() if variable.snapshot}
+        setattr(row, self.snapshot_name, {"frozen_at": timezone.now().isoformat(), "values": values})
+        return True
 
     def variable_values(self, row):
         """

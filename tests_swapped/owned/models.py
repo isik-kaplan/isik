@@ -8,10 +8,13 @@ from django.conf import settings
 from django.db import models
 
 from isik.django.apps.attachments.bases import AbstractAttachment, AbstractAttachmentMembership, AbstractAttachmentUse
+from isik.django.apps.attachments.libraries import EVERY_LIBRARY
 from isik.django.apps.common.db.fields import redeclare
 from isik.django.apps.common.db.history import track_events
 from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrimaryKeyModel
+from isik.django.apps.common.db.richtext import RichTextField, Variable
 from isik.django.apps.documents.bases import AbstractDocument, AbstractDocumentText, AbstractDocumentVersion
+from isik.django.apps.documents.choices import Status
 from isik.django.apps.features import bases as features
 from isik.django.apps.features.audiences import HolderPeople
 from isik.django.apps.notifications import bases
@@ -240,5 +243,18 @@ class LegalVersion(AbstractDocumentVersion):
 
 
 class LegalText(AbstractDocumentText):
+    # Each text names its document's version, frozen as the version's published.
+    body = RichTextField(
+        attachment_libraries=EVERY_LIBRARY,
+        variables=[
+            Variable("number", label="Version", value=lambda text: text.version.number, snapshot=True, source="number"),
+            Variable("status", label="Status", value=lambda text: text.version.status, snapshot=True, source="status"),
+        ],
+        snapshot_when=lambda text: text.version.status == Status.PUBLISHED,
+        help_text="What it says.",
+        db_comment="The text, as its editor's document.",
+        verbose_name="body",
+    )
+
     class Meta(AbstractDocumentText.Meta):
         db_table = "owned_legal_text"

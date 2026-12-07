@@ -70,3 +70,24 @@ def test_a_key_is_unique_in_its_kind_alone():
         owned.LegalDocument.objects.create(kind="legal", key="terms")
     with pytest.raises(IntegrityError, match="owned_one_key_per_kind"), transaction.atomic():
         owned.LegalDocument.objects.bulk_create([owned.LegalDocument(kind="legal", key="terms")])
+
+
+def variables_body():
+    named = [{"type": "variable", "attrs": {"name": "number"}}, {"type": "variable", "attrs": {"name": "status"}}]
+    return {"format": "tiptap", "doc": {"type": "doc", "content": [{"type": "paragraph", "content": named}]}}
+
+
+def test_publishing_freezes_each_text_s_variables_as_published_and_a_new_draft_freezes_its_own():
+    draft = owned.LegalDocument.objects.create(kind="legal", key="terms").new_draft()
+    text = owned.LegalText.objects.create(version=draft, language="en", body=variables_body())
+    assert owned.LegalText.objects.get(pk=text.pk).body_variables is None
+
+    draft.publish()
+    second = draft.new_draft()
+
+    assert owned.LegalText.objects.get(pk=text.pk).body_variables["values"] == {"number": 1, "status": "published"}
+    copied = second.texts.get()
+    assert copied.body_variables is None
+    second.publish()
+    assert owned.LegalText.objects.get(pk=copied.pk).body_variables["values"] == {"number": 2, "status": "published"}
+    assert str(owned.LegalText._meta.get_field("body_variables").verbose_name) == "body's frozen variables"

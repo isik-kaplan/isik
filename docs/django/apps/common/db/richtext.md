@@ -61,13 +61,17 @@ schema's `variable` node, with `name`, `value` and `source` attributes, each def
   written - it's called with None, unless `source` is given; one failing with None is refused naming the variable,
   asking for `source`.
 - `source` - where its value comes from (`"version.number"`), given in its place where there's no row.
-- `snapshot` - its value frozen the first time the row is saved with `snapshot_when(row)` true, and kept from then on.
+- `snapshot` - its value frozen the first time the row is saved with `snapshot_when(row)` true, or
+  `field.freeze(row)` is called, and kept from then on.
 
 A field with a variable that freezes adds a companion column, `<field>_variables` - `{"frozen_at": ..., "values":
 {name: value}}`, a `JSONField` written as the row is saved with it (a `save(update_fields=...)` leaving it out freezes
 nothing) - and needs `snapshot_when`. Each frozen value is a JSON value (dates and decimals as Django's JSON encoder
 writes them).
 
+- `field.freeze(row)` - freezes `row`'s snapshot variables into its companion column, unsaved: True where it froze
+  them, False where they were frozen already or the field freezes none. For a row that freezes as something else is
+  saved - a document's texts as their version is published.
 - `field.variable_values(row)` - each variable, `{name, label, snapshot, value, source, frozen_at}`: a frozen one's
   value as it froze, else its value for the row; with `row` None, one with a `source` has no value.
 - `field.render_json(row, value=None)` - `value` (unset, the row's) with each variable node's `value` and `source`

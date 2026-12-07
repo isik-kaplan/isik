@@ -1,9 +1,11 @@
 """Documents: numbered versions, drafts that change freely, published versions frozen - texts and all."""
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.test.utils import isolate_apps
 
+from isik.django.apps.common.db.richtext.variables import VariableSnapshotField
+from isik.django.apps.documents import bases
 from isik.django.apps.documents.choices import Status
 from isik.django.apps.documents.models import Document, DocumentText, DocumentVersion
 from isik.django.apps.documents.swapping import (
@@ -107,6 +109,30 @@ class TestPublished:
         with refused(), transaction.atomic():
             DocumentVersion.objects.filter(pk=published.pk).update(status=Status.DRAFT)
 
+    def test_publishing_freezes_each_text_s_rich_text_seen_published_saving_those_it_froze(self, document, monkeypatch):
+        version = document.new_draft()
+        DocumentText.objects.create(version=version, language="en", body=body("a"))
+        DocumentText.objects.create(version=version, language="tr", body=body("b"))
+        seen = []
+
+        class Freezing:
+            snapshot_name = "body"
+
+            def freeze(self, text):
+                seen.append((text.language, text.version is version, text.version.status))
+                text.body = body(f"frozen {text.language}")
+                return text.language == "en"
+
+        monkeypatch.setattr(bases, "_rich_text_fields", lambda model: [Freezing()] if model is DocumentText else [])
+        version.publish()
+
+        assert sorted(seen) == [("en", True, Status.PUBLISHED), ("tr", True, Status.PUBLISHED)]
+        assert DocumentVersion.objects.get().status == Status.PUBLISHED
+        assert sorted((text.language, text.body) for text in DocumentText.objects.all()) == [
+            ("en", body("frozen en")),
+            ("tr", body("b")),
+        ]
+
     def test_it_cant_be_deleted(self, published):
         with refused(), transaction.atomic():
             published.delete()
@@ -128,6 +154,23 @@ class TestPublished:
 
         with refused(), transaction.atomic():
             DocumentText.objects.filter(pk=text.pk).update(version=published)
+
+
+class TestCopying:
+    def test_a_text_s_rich_text_fields(self):
+        assert bases._rich_text_fields(DocumentText) == [DocumentText._meta.get_field("body")]
+
+    @isolate_apps("tests.testapp")
+    def test_a_copy_carries_neither_frozen_variables_nor_what_it_leaves_out(self):
+        class Copied(models.Model):
+            kept = models.TextField()
+            left = models.TextField()
+            frozen = VariableSnapshotField(rich_text=None)
+
+            class Meta:
+                app_label = "testapp"
+
+        assert bases._copied_fields(Copied, "left") == ["kept"]
 
 
 class TestCurrent:

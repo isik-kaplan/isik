@@ -16,6 +16,7 @@ from isik._internal.translation import gettext_lazy
 from isik.django.apps.attachments.libraries import EVERY_LIBRARY
 from isik.django.apps.common.db.models import BaseModel
 from isik.django.apps.common.db.richtext.fields import RichTextField
+from isik.django.apps.common.db.richtext.variables import VariableSnapshotField
 from isik.django.apps.common.db.triggers import ProtectTruncate
 from isik.django.apps.documents.choices import Status
 from isik.django.apps.documents.swapping import DOCUMENT_MODEL, VERSION_MODEL, model_name
@@ -23,9 +24,20 @@ from isik.django.apps.documents.triggers import FrozenOncePublished, FrozenWithV
 
 
 def _copied_fields(model, *leaving_out):
-    """The names of `model`'s columns a copy carries: every one but its key, its kept timestamps and `leaving_out`."""
+    """
+    The names of `model`'s columns a copy carries: every one but its key, its kept timestamps, its rich text's frozen
+    variables - a copy freezes its own - and `leaving_out`.
+    """
     skipped = {*BaseModel.FIELDS, *leaving_out}
-    return [field.name for field in model._meta.concrete_fields if not field.primary_key and field.name not in skipped]
+    return [
+        field.name
+        for field in model._meta.concrete_fields
+        if not field.primary_key and field.name not in skipped and not isinstance(field, VariableSnapshotField)
+    ]
+
+
+def _rich_text_fields(model):
+    return [field for field in model._meta.concrete_fields if isinstance(field, RichTextField)]
 
 
 class AbstractDocument(BaseModel):
@@ -103,9 +115,19 @@ class AbstractDocumentVersion(BaseModel):
         triggers = [FrozenOncePublished(name="frozen_once_published"), ProtectTruncate(name="protect_truncate")]
 
     def publish(self):
-        """Publishes the draft - frozen from then on, its texts too."""
+        """
+        Publishes the draft - frozen from then on, its texts too - first freezing each text's snapshot variables, as
+        `field.freeze(text)` of each of its rich text fields.
+        """
         self.status = Status.PUBLISHED
-        self.save()
+        with transaction.atomic():
+            # Each text frozen as it's seen published, before the version's row is - then refusing any change.
+            for text in self.texts.all():
+                text.version = self
+                frozen = [field.snapshot_name for field in _rich_text_fields(type(text)) if field.freeze(text)]
+                if frozen:
+                    text.save(update_fields=frozen)
+            self.save()
 
     def text(self, language):
         """

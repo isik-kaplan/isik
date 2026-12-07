@@ -13,9 +13,9 @@ Variables in a rich text document - an inline `variable` node naming one, `{"typ
 - `value` - a function of the row giving the variable's value: `returns(x)` for one the row doesn't change.
   Without a row - a document being written - it's called with None, unless `source` says where the value comes
   from: shown in its place.
-- `snapshot=True` - its value frozen the first time the row is saved with `snapshot_when(row)` true, kept in the
-  field's companion column `<field>_variables` - `{"frozen_at": ..., "values": {name: value}}` - each frozen value a
-  JSON value. Unset, it's the row's value each time.
+- `snapshot=True` - its value frozen the first time the row is saved with `snapshot_when(row)` true, or
+  `field.freeze(row)` is called, kept in the field's companion column `<field>_variables` - `{"frozen_at": ...,
+  "values": {name: value}}` - each frozen value a JSON value. Unset, it's the row's value each time.
 
 A document stores each variable by its name alone; `field.render_json(row)` gives it with each one's `value` and
 `source` too, and `to_markdown()` and `to_text()` of that write each value in its place - `{{name}}` for one
@@ -27,7 +27,6 @@ import re
 from django.core.exceptions import ImproperlyConfigured
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
-from django.utils import timezone
 from django.utils.text import format_lazy
 
 from isik._internal.translation import gettext as _
@@ -97,7 +96,7 @@ def declared(variables, snapshot_when):
 class VariableSnapshotField(models.JSONField):
     """
     A rich text field's companion column - its frozen variables' values, `{"frozen_at": ..., "values": {...}}` - written
-    as its row is first saved with the field's `snapshot_when(row)` true, and never after.
+    once: as its row is first saved with the field's `snapshot_when(row)` true, or by `field.freeze(row)`.
     """
 
     def __init__(self, *args, rich_text=None, **kwargs):
@@ -114,24 +113,16 @@ class VariableSnapshotField(models.JSONField):
         return name, "django.db.models.JSONField", args, kwargs
 
     def pre_save(self, model_instance, add):
-        frozen = getattr(model_instance, self.attname)
-        if frozen is None and self.rich_text.snapshot_when(model_instance):
-            frozen = {
-                "frozen_at": timezone.now().isoformat(),
-                "values": {
-                    variable.name: variable.resolved(model_instance)
-                    for variable in self.rich_text.variables.values()
-                    if variable.snapshot
-                },
-            }
-            setattr(model_instance, self.attname, frozen)
-        return frozen
+        if self.rich_text.snapshot_when(model_instance):
+            self.rich_text.freeze(model_instance)
+        return getattr(model_instance, self.attname)
 
 
 def snapshot_field(rich_text, name):
     """The companion column of the rich text field `name` freezing variables."""
     return VariableSnapshotField(
         rich_text=rich_text,
+        verbose_name=format_lazy(gettext_lazy("{field}'s frozen variables"), field=name),
         help_text=format_lazy(
             gettext_lazy("The values of {field}'s frozen variables, and when they froze."), field=name
         ),

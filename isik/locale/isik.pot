@@ -184,7 +184,7 @@ msgstr ""
 msgid "%(field)r is not a template field on this model."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:111
+#: isik/django/apps/common/db/richtext/fields.py:112
 #, python-format
 msgid "%(field)s has no variable called %(names)s."
 msgstr ""
@@ -1198,7 +1198,7 @@ msgstr ""
 msgid "%(name)s: there's no home directory to expand ~ in - set it to a full path"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:91
+#: isik/django/apps/common/db/richtext/variables.py:90
 #, python-format
 msgid "%(names)s freeze - give the field snapshot_when=, saying when."
 msgstr ""
@@ -1950,7 +1950,7 @@ msgstr ""
 msgid "A declared library's key."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:100
+#: isik/django/apps/documents/bases.py:112
 msgid "A document has one version of each number."
 msgstr ""
 
@@ -2038,11 +2038,11 @@ msgstr ""
 msgid "A required setting has no default - drop default= or required=True."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:35
+#: isik/django/apps/common/db/richtext/fields.py:36
 msgid "A rich text document"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:95
+#: isik/django/apps/common/db/richtext/fields.py:96
 #, python-format
 msgid "A rich text value is {\"format\": \"%(tag)s\", \"doc\": {...}}."
 msgstr ""
@@ -2094,12 +2094,12 @@ msgstr ""
 msgid "A trigger"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:52
+#: isik/django/apps/common/db/richtext/variables.py:51
 #, python-format
 msgid "A variable's name is a letter or _ and then letters, digits and _ - not %(name)r."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:166
+#: isik/django/apps/documents/bases.py:188
 msgid "A version has one text in each language."
 msgstr ""
 
@@ -3635,7 +3635,7 @@ msgstr ""
 msgid "The device's primary key."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:70
+#: isik/django/apps/documents/bases.py:82
 msgid "The document it's a version of."
 msgstr ""
 
@@ -3787,7 +3787,7 @@ msgstr ""
 msgid "The kind's one variant this is for, or none for every one."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:149
+#: isik/django/apps/documents/bases.py:171
 msgid "The language it's in - en, pt-br."
 msgstr ""
 
@@ -4109,16 +4109,16 @@ msgstr ""
 msgid "The user whose inbox it lands in."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:136
+#: isik/django/apps/common/db/richtext/variables.py:127
 msgid "The values of {field}'s frozen variables, and when they froze."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:78
+#: isik/django/apps/common/db/richtext/variables.py:77
 #, python-format
 msgid "The variable %(name)s has no value without a row - %(error)s. Give it source= to say where."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:56
+#: isik/django/apps/common/db/richtext/variables.py:55
 #, python-format
 msgid "The variable %(name)s's value is a function of the row - returns(%(value)r) for a fixed one."
 msgstr ""
@@ -4131,7 +4131,7 @@ msgstr ""
 msgid "The variants the kind declares - the only ones a notice or subscription may name."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:143
+#: isik/django/apps/documents/bases.py:165
 msgid "The version it's the text of."
 msgstr ""
 
@@ -4249,7 +4249,7 @@ msgstr ""
 msgid "Twilio refused the message (%(status)s, code %(code)s): %(said)s"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/variables.py:87
+#: isik/django/apps/common/db/richtext/variables.py:86
 #, python-format
 msgid "Two variables are called %(name)s."
 msgstr ""
@@ -4332,7 +4332,7 @@ msgstr ""
 msgid "What came back, redacted and cut short."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:81
+#: isik/django/apps/documents/bases.py:93
 msgid "What changed in it."
 msgstr ""
 
@@ -4360,7 +4360,7 @@ msgstr ""
 msgid "What it may be - None among them, with its label, where it may be None."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:155
+#: isik/django/apps/documents/bases.py:177
 msgid "What it says."
 msgstr ""
 
@@ -4436,7 +4436,7 @@ msgstr ""
 msgid "What started it - the send task, the reaper, or someone by hand."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:37
+#: isik/django/apps/documents/bases.py:49
 msgid "What the document is called in code - terms, privacy."
 msgstr ""
 
@@ -4674,7 +4674,7 @@ msgstr ""
 msgid "Whether it went through."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:89
+#: isik/django/apps/documents/bases.py:101
 msgid "Whether it's a draft or published."
 msgstr ""
 
@@ -4758,7 +4758,7 @@ msgstr ""
 msgid "Which try it was, from 1."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:75
+#: isik/django/apps/documents/bases.py:87
 msgid "Which version of its document it is."
 msgstr ""
 
@@ -4994,7 +4994,7 @@ msgstr ""
 msgid "being handled"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:157
+#: isik/django/apps/documents/bases.py:179
 #: isik/django/apps/idempotency/claims.py:203
 msgid "body"
 msgstr ""
@@ -5118,7 +5118,7 @@ msgstr ""
 msgid "django_permission's message= takes a template, a message or a callable - not %(message)r"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:72
+#: isik/django/apps/documents/bases.py:84
 #: isik/django/apps/documents/models.py:13
 msgid "document"
 msgstr ""
@@ -5450,7 +5450,7 @@ msgstr ""
 msgid "its %(field)s must be %(what)s"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:39
+#: isik/django/apps/documents/bases.py:51
 #: isik/django/apps/idempotency/claims.py:70
 msgid "key"
 msgstr ""
@@ -5460,7 +5460,7 @@ msgstr ""
 msgid "kind"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:151
+#: isik/django/apps/documents/bases.py:173
 msgid "language"
 msgstr ""
 
@@ -5565,7 +5565,7 @@ msgstr ""
 msgid "none"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:83
+#: isik/django/apps/documents/bases.py:95
 msgid "note"
 msgstr ""
 
@@ -5592,7 +5592,7 @@ msgstr ""
 msgid "notices"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:77
+#: isik/django/apps/documents/bases.py:89
 msgid "number"
 msgstr ""
 
@@ -5954,7 +5954,7 @@ msgstr ""
 msgid "state"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:91
+#: isik/django/apps/documents/bases.py:103
 #: isik/django/apps/features/bases.py:136
 #: isik/django/apps/idempotency/claims.py:82
 #: isik/django/apps/notifications/bases.py:99
@@ -6155,7 +6155,7 @@ msgstr ""
 msgid "variants"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:145
+#: isik/django/apps/documents/bases.py:167
 msgid "version"
 msgstr ""
 
@@ -6195,4 +6195,8 @@ msgstr ""
 #: isik/cli/testing.py:172
 #: isik/common/settings/conversion.py:125
 msgid "yes"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:125
+msgid "{field}'s frozen variables"
 msgstr ""

@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `snapshot=True` freezes the first time the row is saved with `snapshot_when(row)` true, into the field's
   companion column `<field>_variables` - a migration in the project. A document naming a variable its field
   doesn't declare is refused at `full_clean()`, code `variable`, and each variable node is saved by its name alone.
+- `field.freeze(row)` freezes a row's snapshot variables without saving it. A document version's `publish()` freezes
+  each of its texts' variables before the version's frozen, and `new_draft()` copies its texts without their frozen
+  values.
 - `field.variable_values(row)`, `field.render_json(row, value=None)` - the document with each variable's value -
   `field.render_markdown(row)` and `field.render_text(row)`; `RichTextVariablesField` gives a row's variables over
   REST.

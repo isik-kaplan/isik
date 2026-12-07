@@ -59,8 +59,10 @@ Triggers hold it, whatever writes:
 ## Helpers
 
 - `document.new_draft(note="")` - a new draft numbered after its last, holding no text.
-- `version.new_draft(note="")` - the same, holding a copy of each of the version's texts.
-- `version.publish()` - publishes the draft.
+- `version.new_draft(note="")` - the same, holding a copy of each of the version's texts - each copy's
+  [variables](../common/db/richtext.md#variables) unfrozen, to freeze as it's published.
+- `version.publish()` - publishes the draft, first freezing each of its texts' snapshot variables - `field.freeze(text)`
+  of each rich text field, the text's version seen published - in the same transaction.
 - `document.current_version()` - the version in force: the published one numbered highest. A project's own model
   says otherwise by overriding it - from an effective date of its own.
 - `document.published_versions()`.
