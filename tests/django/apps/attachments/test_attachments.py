@@ -8,10 +8,10 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, connection, models, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_delete, post_save
-from django.test.utils import CaptureQueriesContext
+from django.test.utils import CaptureQueriesContext, isolate_apps
 from django.utils import timezone
 
 from isik.django.apps.attachments import files, libraries, uses
@@ -110,13 +110,17 @@ class TestTheModels:
         assert attachment.url == f"/private/attachments/{attachment.pk}/hello.png"
         with attachment.open() as file:
             assert file.read() == b"hello"
+        with attachment.open("r") as file:
+            assert file.read() == "hello"
         assert (media / "private" / attachment.path).read_bytes() == b"hello"
 
 
 class TestLibraries:
     def test_one_declared_twice_is_refused(self):
-        with pytest.raises(ImproperlyConfigured, match="A library called legal is declared already."):
+        with pytest.raises(ImproperlyConfigured) as error:
             declare_library("legal")
+
+        assert str(error.value) == "A library called legal is declared already."
 
     def test_each_rule_as_declared(self, monkeypatch):
         monkeypatch.setattr(libraries, "libraries", {})
@@ -380,6 +384,21 @@ class TestRenaming:
 
         assert Attachment.objects.get(pk=attachment.pk).name == "x.png"
         assert len(files_in(media)) == 2
+
+    def test_its_own_name_in_another_case_is_free(self, media):
+        attachment = stored(b"x")
+
+        rename_attachment(attachment, "X.png")
+
+        assert Attachment.objects.get().name == "X.png"
+
+    def test_it_writes_its_name_and_path_alone(self, media):
+        attachment = stored(b"x")
+        Attachment.objects.filter(pk=attachment.pk).update(alt="Kept")
+
+        rename_attachment(attachment, "y.png")
+
+        assert (Attachment.objects.get().name, Attachment.objects.get().alt) == ("y.png", "Kept")
 
     def test_a_rename_refused_by_the_database_leaves_it_as_it_was(self, media, monkeypatch):
         attachment = stored(b"x")
@@ -690,6 +709,28 @@ class TestAnAttachmentField:
 
         assert error.value.message_dict == {"cover": [f"It shows attachments in none of legal, shared: {drafted.pk}."]}
 
+    @isolate_apps("tests.testapp")
+    @pytest.mark.parametrize(
+        "add",
+        [
+            lambda made, model: made.contribute_to_class(model, "extra", True),
+            lambda made, model: made.contribute_to_class(model, "extra", private_only=True),
+        ],
+        ids=["positional", "keyword"],
+    )
+    def test_added_as_its_model_says(self, add, monkeypatch):
+        monkeypatch.setattr(uses, "FOLLOWED", [])
+
+        class Held(models.Model):
+            class Meta:
+                app_label = "testapp"
+
+        made = AttachmentField()
+        add(made, Held)
+
+        assert made in Held._meta.private_fields
+        assert made not in Held._meta.local_fields
+
     def test_it_protects_what_it_shows(self):
         attachment = stored(b"1")
         brochure = Brochure.objects.create(cover=attachment)
@@ -704,6 +745,11 @@ class TestAnAttachmentField:
         field.set_attributes_from_name("cover")
 
         assert (field.storage, field.upload_to, field.storages) == ("private", "covers", {"private", "public"})
+        assert (AttachmentField().storage, AttachmentField().upload_to, AttachmentField().storages) == (
+            "default",
+            "attachments",
+            None,
+        )
         assert field.allowed_libraries() == {"legal"}
         name, path, args, kwargs = field.deconstruct()
         assert path == "isik.django.apps.attachments.fields.AttachmentField"
@@ -720,18 +766,25 @@ class TestAnAttachmentField:
         elsewhere = private.store(ContentFile(b"y", name="y.png"), libraries=[SHARED], name="z.png", by=person())
         with refused("library") as error:
             field.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL, DRAFTS])
+        with refused("library") as both:
+            private.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL, DRAFTS])
+        with pytest.raises(PermissionDenied):
+            field.store(ContentFile(b"z", name="z.png"), libraries=[LEGAL], content_type="image/png", by=person())
 
         assert (attachment.storage, attachment.path, attachment.alt) == (
             "default",
             f"attachments/{attachment.pk}/x.png",
             "a",
         )
-        assert (elsewhere.storage, elsewhere.path, elsewhere.name) == (
+        assert (elsewhere.storage, elsewhere.path, elsewhere.name, elsewhere.alt) == (
             "private",
             f"covers/{elsewhere.pk}/z.png",
             "z.png",
+            "",
         )
         assert error.value.message == "cover shows files of legal, shared - not drafts."
+        assert both.value.message == "cover shows files of shared - not drafts, legal."
+        assert Attachment.objects.count() == 2
 
     def test_one_shown_from_a_storage_it_doesn_t_allow_is_refused(self):
         field = AttachmentField(libraries=[SHARED], storage="private", storages=[])
@@ -898,7 +951,7 @@ class TestFollowing:
         field = AttachmentField()
 
         field.follow_uses(SimpleNamespace(_meta=SimpleNamespace(abstract=True)))
-        field.follow_uses(concrete := SimpleNamespace(_meta=SimpleNamespace(abstract=False)))
+        field.follow_uses(concrete := SimpleNamespace(_meta=SimpleNamespace(abstract=False, apps=None)))
 
         assert followed == [concrete]
 
@@ -959,10 +1012,10 @@ class TestTheTriggers:
         swapped = SimpleNamespace(_meta=SimpleNamespace(swapped="owned.File"))
         monkeypatch.setattr(triggers.apps, "get_model", lambda label: f"isik's {label}")
 
-        assert triggers._model(project, "SETTING", lambda: "the project's") == "the project's"
-        assert triggers._model(swapped, triggers.swapping.USE_MODEL, lambda: "the project's") == (
-            "isik's isik_attachments.AttachmentUse"
-        )
+        settings.ISIK_ATTACHMENTS_USE_MODEL = "owned.Use"
+
+        assert triggers._model(project, triggers.swapping.USE_MODEL) == "isik's owned.Use"
+        assert triggers._model(swapped, triggers.swapping.USE_MODEL) == "isik's isik_attachments.AttachmentUse"
 
 
 def test_an_attachment_field_left_empty_asks_nothing():

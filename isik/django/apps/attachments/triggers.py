@@ -22,9 +22,9 @@ def _quoted(name):
     return connection.ops.quote_name(name)
 
 
-def _model(model, setting, getter):
+def _model(model, setting):
     """The model `setting` names beside `model` - isik's own for a model swapped out, else the project's."""
-    return apps.get_model(swapping.DEFAULTS[setting]) if model._meta.swapped else getter()
+    return apps.get_model(swapping.DEFAULTS[setting] if model._meta.swapped else swapping.model_name(setting))
 
 
 def _column(model, name):
@@ -38,7 +38,7 @@ class NamedAsItsAttachment(pgtrigger.Trigger):
     operation = pgtrigger.Insert | pgtrigger.Update
 
     def get_func(self, model):
-        attachments = _model(model, swapping.ATTACHMENT_MODEL, swapping.get_attachment_model)
+        attachments = _model(model, swapping.ATTACHMENT_MODEL)
         return (
             f"NEW.{_column(model, 'name')} := (SELECT {_column(attachments, 'name')} "
             f"FROM {_quoted(attachments._meta.db_table)} "
@@ -54,7 +54,7 @@ class NameKeptByMemberships(pgtrigger.Trigger):
     operation = pgtrigger.UpdateOf("name")
 
     def get_func(self, model):
-        memberships = _model(model, swapping.MEMBERSHIP_MODEL, swapping.get_membership_model)
+        memberships = _model(model, swapping.MEMBERSHIP_MODEL)
         return (
             f"UPDATE {_quoted(memberships._meta.db_table)} SET {_column(memberships, 'name')} = "
             f"NEW.{_column(model, 'name')} "
@@ -70,7 +70,7 @@ class UnusedSince(pgtrigger.Trigger):
     operation = pgtrigger.Insert | pgtrigger.Update | pgtrigger.Delete
 
     def get_func(self, model):
-        attachments = _model(model, swapping.ATTACHMENT_MODEL, swapping.get_attachment_model)
+        attachments = _model(model, swapping.ATTACHMENT_MODEL)
         table, key = _quoted(attachments._meta.db_table), _quoted(attachments._meta.pk.column)
         since = _column(attachments, "unused_since")
         column = _column(model, "attachment")

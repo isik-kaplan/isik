@@ -182,7 +182,7 @@ def rename_attachment(attachment, name, *, by=None):
             attachment.save(update_fields=["name", "path"])
     except BaseException:
         target.delete(new)
-        attachment.refresh_from_db(fields=["name", "path"])
+        attachment.refresh_from_db()
         raise
     transaction.on_commit(lambda: target.delete(old))
 

@@ -17,6 +17,8 @@ storages. Neither shapes the column, so none is written to a migration.
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.migrations.state import StateApps
+from django.utils.functional import cached_property
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.attachments.libraries import EVERY_LIBRARY, keys_of
@@ -47,7 +49,8 @@ class ShowsAttachments:
         raise NotImplementedError
 
     def follow_uses(self, cls):
-        if not cls._meta.abstract:
+        # A model a migration's state renders is the model as that migration saw it - its rows are the real model's.
+        if not cls._meta.abstract and not isinstance(cls._meta.apps, StateApps):
             from isik.django.apps.attachments.uses import follow
 
             follow(cls, self)
@@ -113,7 +116,9 @@ class AttachmentField(ShowsAttachments, models.ForeignKey):
         value = getattr(instance, self.attname)
         return set() if value is None else {value}
 
-    def validate(self, value, model_instance):
-        super().validate(value, model_instance)
-        if value is not None:
-            self.refuse_outside([value])
+    @cached_property
+    def validators(self):
+        return [*super().validators, self._shown_from_its_libraries]
+
+    def _shown_from_its_libraries(self, value):
+        self.refuse_outside([value])

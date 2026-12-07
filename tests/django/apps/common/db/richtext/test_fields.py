@@ -81,6 +81,13 @@ class TestItsFormat:
 
         assert RichTextField().format is TIPTAP
 
+    def test_where_its_uploads_go(self):
+        given = RichTextField(format=TIPTAP, storage="private", upload_to="files", storages=["public"])
+        unset = RichTextField(format=TIPTAP)
+
+        assert (given.storage, given.upload_to, given.storages) == ("private", "files", {"private", "public"})
+        assert (unset.storage, unset.upload_to, unset.storages) == ("default", "attachments", None)
+
     def test_neither_it_nor_its_attachment_options_go_into_a_migration(self):
         name, path, args, kwargs = RichTextField(
             format=TIPTAP, libraries=["legal"], storage="private", upload_to="files", storages=["public"], null=True
@@ -114,6 +121,20 @@ class TestItsFormat:
 
 
 class TestFollowingAttachments:
+    def test_a_model_a_migration_s_state_renders_is_not(self, monkeypatch):
+        from django.apps import apps
+        from django.db.migrations.state import ProjectState
+
+        from isik.django.apps.attachments import uses
+
+        monkeypatch.setattr(uses, "FOLLOWED", [])
+
+        rendered = ProjectState.from_apps(apps).apps
+
+        assert rendered.get_model("testapp", "Brochure")._meta.get_field("cover").libraries
+        assert rendered.get_model("isik_documents", "DocumentText")._meta.get_field("body")
+        assert uses.FOLLOWED == []
+
     @isolate_apps("tests.testapp")
     def test_a_concrete_model_s_field_is_followed(self, monkeypatch):
         from isik.django.apps.attachments import uses

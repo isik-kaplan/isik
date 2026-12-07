@@ -18,8 +18,6 @@ attachments) goes where that field puts its uploads, in its libraries alone; one
 unless the project sets its own.
 """
 
-from django.apps import apps
-from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, status
@@ -127,14 +125,10 @@ class AttachmentUploadSerializer(serializers.Serializer):
     )
 
     def validate_field(self, value):
-        try:
-            app_label, model_name, field_name = value.split(".")
-            field = apps.get_model(app_label, model_name)._meta.get_field(field_name)
-        except (ValueError, LookupError, FieldDoesNotExist):
-            field = None
-        if not any(followed is field for _model, followed in FOLLOWED):
+        fields = {f"{model._meta.label}.{field.name}": field for model, field in FOLLOWED}
+        if value not in fields:
             raise ValidationError(_("%(field)s is no field showing attachments.") % {"field": value})
-        return field
+        return fields[value]
 
 
 class AttachmentChangeSerializer(serializers.Serializer):

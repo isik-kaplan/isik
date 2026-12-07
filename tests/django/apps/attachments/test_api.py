@@ -7,9 +7,10 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
-from isik.django.apps.attachments.drf import AttachmentViewSet
+from isik.django.apps.attachments.drf import AttachmentViewSet, _own_exemptions
 from isik.django.apps.attachments.files import libraries_of, store_attachment
 from isik.django.apps.attachments.models import Attachment
 from isik.django.conf import isik_with
@@ -215,6 +216,35 @@ class TestChanging:
 
         assert (Attachment.objects.get().name, Attachment.objects.get().alt) == ("b.png", "Kept")
 
+    def test_alt_text_writes_its_alt_alone(self, client):
+        attachment = stored()
+        etag = client.get(url(attachment))["ETag"]
+
+        with CaptureQueriesContext(connection) as queries:
+            client.patch(url(attachment), {"alt": "Only"}, headers={"If-Match": etag})
+
+        writes = [query["sql"] for query in queries if query["sql"].startswith('UPDATE "isik_attachment"')]
+        assert len(writes) == 1
+        assert '"alt"' in writes[0] and '"unused_since"' not in writes[0]
+
+    def test_a_name_that_s_none_is_refused(self, client):
+        attachment = stored()
+        etag = client.get(url(attachment))["ETag"]
+
+        response = client.patch(url(attachment), {"name": ""}, format="json", headers={"If-Match": etag})
+
+        assert response.status_code == 400
+        assert response.json() == {"name": ["This field may not be blank."]}
+
+    def test_a_rename_asks_each_library_s_permission(self, client):
+        attachment = stored(libraries=(SHARED, LEGAL))
+        etag = client.get(url(attachment))["ETag"]
+
+        response = client.patch(url(attachment), {"name": "b.png"}, headers={"If-Match": etag})
+
+        assert response.status_code == 403
+        assert Attachment.objects.get().name == "a.png"
+
     def test_a_name_taken_is_refused(self, client):
         stored("b.png")
         attachment = stored("a.png")
@@ -230,6 +260,14 @@ class TestChanging:
 
 
 class TestTheLibraries:
+    def test_joining_and_leaving_ask_no_etag(self):
+        exempt = AttachmentViewSet.precondition_exempt_actions
+
+        assert exempt["add_library"] is exempt["remove_library"]
+        assert _own_exemptions().reason == (
+            "has a library hold the file or let it go - the state it names, so two people racing agree"
+        )
+
     def test_adding_and_removing(self, client):
         attachment = stored()
 

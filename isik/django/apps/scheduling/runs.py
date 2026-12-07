@@ -44,9 +44,8 @@ def started(sender, task_id, task, **kwargs):
 
 def finished(sender, task_id, task, retval, state, **kwargs):
     """A run ending - `task_postrun`'s receiver."""
-    name = scheduled_task_of(task)
-    if name is not None:
-        get_task_state_model()._default_manager.filter(name=name, last_task_id=task_id).update(
+    if scheduled_task_of(task) is not None:
+        get_task_state_model()._default_manager.filter(last_task_id=task_id).update(
             last_finished_at=timezone.now(),
             last_outcome=OUTCOMES[state].value,
             last_error=_error(retval),
