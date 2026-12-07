@@ -93,7 +93,7 @@ class TestDeclaring:
 
         assert str(refused.value) == (
             "The variable number has no value without a row - AttributeError: 'NoneType' object has no attribute "
-            "'version'. Give it source= to say where its value comes from."
+            "'version'. Give it source= to say where."
         )
         assert isinstance(refused.value.__cause__, AttributeError)
 

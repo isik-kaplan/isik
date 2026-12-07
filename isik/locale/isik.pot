@@ -184,6 +184,11 @@ msgstr ""
 msgid "%(field)r is not a template field on this model."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/fields.py:111
+#, python-format
+msgid "%(field)s has no variable called %(names)s."
+msgstr ""
+
 #: isik/django/apps/attachments/drf.py:130
 #, python-format
 msgid "%(field)s is no field showing attachments."
@@ -254,7 +259,7 @@ msgstr ""
 msgid "%(file)s:%(line)s makes an exemption through %(name)s that loading the project didn't."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:116
+#: isik/django/apps/common/db/richtext/formats.py:122
 #, python-format
 msgid "%(format)s has no schema - give it schema_path=, or set ISIK['DJANGO']['RICHTEXT']['SCHEMA_PATH']."
 msgstr ""
@@ -1083,7 +1088,7 @@ msgstr ""
 msgid "%(name)s has no %(missing)s - say what staff see it as: override_scheduled_task(%(name)r, title=..., description=...), or scheduled_task()'s own."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:175
+#: isik/django/apps/common/db/richtext/markdown.py:186
 #, python-format
 msgid "%(name)s has no Markdown form - give the format markdown={%(name)r: ...}."
 msgstr ""
@@ -1191,6 +1196,11 @@ msgstr ""
 #: isik/common/settings/messages.py:53
 #, python-format
 msgid "%(name)s: there's no home directory to expand ~ in - set it to a full path"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:91
+#, python-format
+msgid "%(names)s freeze - give the field snapshot_when=, saying when."
 msgstr ""
 
 #: isik/django/apps/templated_fields/engine.py:135
@@ -1887,7 +1897,7 @@ msgstr ""
 msgid "@options(...) goes above @click.command(), so it has the command to add to."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:126
+#: isik/django/apps/common/db/richtext/formats.py:132
 #, python-format
 msgid "A %(format)s document is a JSON object of type %(doc)s."
 msgstr ""
@@ -1990,7 +2000,7 @@ msgstr ""
 msgid "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM credentials."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:89
+#: isik/django/apps/common/db/richtext/markdown.py:94
 #, python-format
 msgid "A level %(level)s heading holding a hard break has no Markdown form."
 msgstr ""
@@ -2028,11 +2038,11 @@ msgstr ""
 msgid "A required setting has no default - drop default= or required=True."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:34
+#: isik/django/apps/common/db/richtext/fields.py:35
 msgid "A rich text document"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:78
+#: isik/django/apps/common/db/richtext/fields.py:95
 #, python-format
 msgid "A rich text value is {\"format\": \"%(tag)s\", \"doc\": {...}}."
 msgstr ""
@@ -2082,6 +2092,11 @@ msgstr ""
 
 #: isik/django/apps/notifications/choices.py:44
 msgid "A trigger"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:52
+#, python-format
+msgid "A variable's name is a letter or _ and then letters, digits and _ - not %(name)r."
 msgstr ""
 
 #: isik/django/apps/documents/bases.py:166
@@ -2812,6 +2827,10 @@ msgstr ""
 msgid "Its target, as one key - what keeps a notice from reaching one target twice."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:62
+msgid "Its value - null where its source says where it comes from."
+msgstr ""
+
 #: isik/django/apps/notifications/drf.py:542
 msgid "Its variants, if any."
 msgstr ""
@@ -2832,9 +2851,9 @@ msgstr ""
 msgid "Many partitions"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:289
-#: isik/django/apps/common/db/richtext/markdown.py:322
-#: isik/django/apps/common/db/richtext/markdown.py:345
+#: isik/django/apps/common/db/richtext/markdown.py:303
+#: isik/django/apps/common/db/richtext/markdown.py:336
+#: isik/django/apps/common/db/richtext/markdown.py:361
 #, python-format
 msgid "Markdown's %(kind)s has no node to read into."
 msgstr ""
@@ -2952,7 +2971,7 @@ msgstr ""
 msgid "No unretired kind is called %(kind)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:135
+#: isik/django/apps/common/db/richtext/formats.py:141
 #, python-format
 msgid "Not a %(format)s document: %(error)s"
 msgstr ""
@@ -3808,7 +3827,7 @@ msgstr ""
 msgid "The library holding it."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:184
+#: isik/django/apps/common/db/richtext/markdown.py:195
 #, python-format
 msgid "The mark %(name)s has no Markdown form - give the format markdown={%(name)r: (before, after)}."
 msgstr ""
@@ -3832,6 +3851,10 @@ msgstr ""
 #: isik/_internal/checks.py:11
 #, python-format
 msgid "The module you are trying to use requires '%(extra)s'. Please install it with: pip install isik[%(extra)s]"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/drf.py:58
+msgid "The name a document shows it by."
 msgstr ""
 
 #: isik/django/apps/feedback/notes/_notes.py:40
@@ -3944,12 +3967,12 @@ msgstr ""
 msgid "The scheduled task's declared name."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:252
+#: isik/django/apps/common/db/richtext/markdown.py:264
 #, python-format
 msgid "The schema has no %(name)s mark for Markdown's %(role)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:244
+#: isik/django/apps/common/db/richtext/markdown.py:256
 #, python-format
 msgid "The schema has no %(name)s node for Markdown's %(role)s."
 msgstr ""
@@ -4086,6 +4109,20 @@ msgstr ""
 msgid "The user whose inbox it lands in."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/variables.py:136
+msgid "The values of {field}'s frozen variables, and when they froze."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:78
+#, python-format
+msgid "The variable %(name)s has no value without a row - %(error)s. Give it source= to say where."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:56
+#, python-format
+msgid "The variable %(name)s's value is a function of the row - returns(%(value)r) for a fixed one."
+msgstr ""
+
 #: isik/django/apps/notifications/drf.py:529
 msgid "The variants staff forced for you here, one by one."
 msgstr ""
@@ -4210,6 +4247,11 @@ msgstr ""
 #: isik/django/sms/backends/twilio.py:249
 #, python-format
 msgid "Twilio refused the message (%(status)s, code %(code)s): %(said)s"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/variables.py:87
+#, python-format
+msgid "Two variables are called %(name)s."
 msgstr ""
 
 #: http.HTTPStatus
@@ -4531,6 +4573,10 @@ msgstr ""
 msgid "When its last run ended - null while it runs."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:67
+msgid "When its value froze."
+msgstr ""
+
 #: isik/django/apps/scheduling/bases.py:76
 msgid "When staff last ran it by hand."
 msgstr ""
@@ -4599,6 +4645,10 @@ msgstr ""
 msgid "Where its storage serves it."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:65
+msgid "Where its value comes from, given for a document no row holds."
+msgstr ""
+
 #: isik/django/apps/features/bases.py:104
 msgid "Where the grant came from - a subscription, a trial, by hand."
 msgstr ""
@@ -4634,6 +4684,10 @@ msgstr ""
 
 #: isik/django/apps/features/drf.py:110
 msgid "Whether it's in force for you now."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/drf.py:60
+msgid "Whether its value freezes."
 msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:302

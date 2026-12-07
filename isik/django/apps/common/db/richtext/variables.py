@@ -74,13 +74,9 @@ class Variable:
         except Exception as error:
             if row is not None:
                 raise
-            raise ImproperlyConfigured(
-                _(
-                    "The variable %(name)s has no value without a row - %(error)s. Give it source= to say where its "
-                    "value comes from."
-                )
-                % {"name": self.name, "error": f"{type(error).__name__}: {error}"}
-            ) from error
+            cause = f"{type(error).__name__}: {error}"
+            message = _("The variable %(name)s has no value without a row - %(error)s. Give it source= to say where.")
+            raise ImproperlyConfigured(message % {"name": self.name, "error": cause}) from error
 
 
 def declared(variables, snapshot_when):
