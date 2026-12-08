@@ -1,6 +1,7 @@
-"""Documents: numbered versions, drafts that change freely, published versions frozen - texts and all."""
+"""Documents: labelled versions, drafts that change freely, published versions frozen - texts and all."""
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.test.utils import isolate_apps
 
@@ -13,6 +14,7 @@ from isik.django.apps.documents.swapping import (
     get_document_text_model,
     get_document_version_model,
 )
+from isik.django.apps.documents.versioning import INTEGER, SEMVER
 
 
 pytestmark = pytest.mark.django_db
@@ -41,13 +43,51 @@ def test_the_getters_are_isik_s_unswapped():
 
 
 class TestDrafts:
-    def test_a_document_s_drafts_are_numbered_on(self, document):
+    def test_a_document_s_drafts_are_labelled_on(self, document):
         first = document.new_draft(note="first")
-        second = document.new_draft()
+        second = document.new_draft(label="", requires_reacceptance=False)
 
-        assert (first.number, first.note, first.status) == (1, "first", Status.DRAFT)
-        assert (second.number, second.note) == (2, "")
+        assert (first.label, first.note, first.status, first.requires_reacceptance) == (
+            "1",
+            "first",
+            Status.DRAFT,
+            True,
+        )
+        assert (second.label, second.note, second.requires_reacceptance) == ("2", "", False)
         assert second.texts.count() == 0
+        assert DocumentVersion.objects.get(pk=second.pk).requires_reacceptance is False
+
+    def test_a_label_given_is_its_scheme_s_and_comes_after_every_version_drafts_too(self, document):
+        document.new_draft(label="3")
+
+        with pytest.raises(ValidationError) as refused:
+            document.new_draft(label="03")
+        assert refused.value.code == "label"
+        for label in ("3", "2"):
+            with pytest.raises(ValidationError) as refused:
+                document.new_draft(label=label)
+            assert refused.value.messages == [f"A new version comes after every other - {label} doesn't come after 3."]
+            assert refused.value.code == "label_not_higher"
+
+        assert document.new_draft(label="10").label == "10"
+        with pytest.raises(ValidationError, match="9 doesn't come after 10"):
+            document.new_draft(label="9")
+        assert document.new_draft().label == "11"
+
+    def test_a_scheme_labelling_by_hand_takes_the_draft_s_label(self, document, monkeypatch):
+        assert document.version_scheme() is INTEGER
+        monkeypatch.setattr(Document, "version_scheme", lambda self: SEMVER)
+
+        with pytest.raises(ValidationError) as refused:
+            document.new_draft()
+        first = document.new_draft(label="1.9.0")
+        second = first.new_draft(note="minor", label="1.10.0", requires_reacceptance=False)
+
+        assert refused.value.messages == ["terms's versions are labelled by hand - give the draft its label."]
+        assert refused.value.code == "label_required"
+        assert (second.label, second.note, second.requires_reacceptance) == ("1.10.0", "minor", False)
+        with pytest.raises(ValidationError, match="1.10.0-rc.1 doesn't come after 1.10.0"):
+            document.new_draft(label="1.10.0-rc.1")
 
     def test_a_draft_from_a_version_copies_its_texts(self, document):
         first = document.new_draft()
@@ -57,7 +97,7 @@ class TestDrafts:
 
         second = first.new_draft(note="fix typo")
 
-        assert (second.number, second.note, second.status) == (2, "fix typo", Status.DRAFT)
+        assert (second.label, second.note, second.status) == ("2", "fix typo", Status.DRAFT)
         assert second.new_draft().note == ""
         assert sorted((text.language, text.body) for text in second.texts.all()) == [
             ("en", body("Hello")),
@@ -78,11 +118,11 @@ class TestDrafts:
         assert not DocumentVersion.objects.exists()
         assert not DocumentText.objects.exists()
 
-    def test_one_number_per_document(self, document):
+    def test_one_label_per_document(self, document):
         document.new_draft()
 
-        with pytest.raises(Exception, match="one version of each number"):
-            DocumentVersion.objects.create(document=document, number=1)
+        with pytest.raises(Exception, match="one version of each label"):
+            DocumentVersion.objects.create(document=document, label="1")
 
     def test_one_text_per_language(self, document):
         draft = document.new_draft()
@@ -177,10 +217,10 @@ class TestCopying:
 
 
 class TestCurrent:
-    def test_the_published_one_numbered_highest(self, document):
+    def test_the_published_one_labelled_highest(self, document):
         assert document.current_version() is None
 
-        first = document.new_draft()
+        first = document.new_draft(label="9")
         assert document.current_version() is None
 
         first.publish()
@@ -188,8 +228,16 @@ class TestCurrent:
         second.publish()
         document.new_draft()
 
+        assert second.label == "10"
         assert document.current_version() == second
-        assert list(document.published_versions().order_by("number")) == [first, second]
+        assert set(document.published_versions()) == {first, second}
+
+    def test_by_its_scheme_s_order(self, document, monkeypatch):
+        monkeypatch.setattr(Document, "version_scheme", lambda self: SEMVER)
+        for label in ("1.0.0-rc.1", "1.0.0", "1.1.0-beta"):
+            document.new_draft(label=label).publish()
+
+        assert document.current_version().label == "1.1.0-beta"
 
 
 class TestItsText:

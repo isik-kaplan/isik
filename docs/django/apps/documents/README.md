@@ -1,6 +1,6 @@
 # documents
 
-`isik.django.apps.documents` (`isik[richtext]`) - documents edited in the database, each a key with numbered versions:
+`isik.django.apps.documents` (`isik[richtext]`) - documents edited in the database, each a key with labelled versions:
 a draft until it's published, frozen from then on, holding one rich text per language. Terms, a privacy policy.
 
 ```python
@@ -10,8 +10,9 @@ INSTALLED_APPS = [..., "isik.django.apps.attachments", "isik.django.apps.documen
 ## Models
 
 - `Document` - `key`, a slug unique per document: `terms`, `privacy`.
-- `DocumentVersion` - `document`, `number` (unique per document), `note`, `status` (`Status.DRAFT` /
-  `Status.PUBLISHED`).
+- `DocumentVersion` - `document`, `label` (unique per document, in its document's [scheme](#versioning)), `note`,
+  `status` (`Status.DRAFT` / `Status.PUBLISHED`), and `requires_reacceptance` - whether people who agreed to an
+  earlier version agree to it again, `True` unless given: the project's to act on.
 - `DocumentText` - `version`, `language` (unique per version), `body` - a `RichTextField(attachment_libraries=EVERY_LIBRARY)`
   in the project's format ([richtext](../common/db/richtext.md)). A project's own text narrows its libraries by
   redeclaring it: `body = redeclare(AbstractDocumentText.body, attachment_libraries=[LEGAL, SHARED])`.
@@ -56,14 +57,40 @@ Triggers hold it, whatever writes:
   texts with it.
 - A published version's texts can't be added, changed or deleted (`FrozenWithVersion`).
 
+## Versioning
+
+A document's versions are labelled as its scheme says - `document.version_scheme()`, its model's `versioning`
+unless a project's own model overrides it, for documents of some kind, say:
+
+```python
+from isik.django.apps.documents.versioning import INTEGER, SEMVER
+
+
+class Document(AbstractDocument):
+    versioning = INTEGER
+
+    def version_scheme(self):
+        return SEMVER if self.kind == "api" else self.versioning
+```
+
+- `INTEGER` - `1`, `2`, `3`: a whole number from 1, each draft the one after the highest. The default.
+- `SEMVER` - `MAJOR.MINOR.PATCH`, a `-prerelease` after it if any (`2.0.0-rc.1`), sorted by semantic versioning's
+  precedence; each draft's label given by hand.
+- A project's own - a `VersionScheme`, or any object with its three methods: `validate(label)`, raising
+  `ValidationError`; `sort_key(label)`, what it sorts by; and `next(labels)`, the label of the draft after the
+  versions labelled `labels`, or None where each is given by hand.
+
 ## Helpers
 
-- `document.new_draft(note="")` - a new draft numbered after its last, holding no text.
-- `version.new_draft(note="")` - the same, holding a copy of each of the version's texts - each copy's
+- `document.new_draft(note="", label=None, requires_reacceptance=True)` - a new draft holding no text, labelled
+  `label`, else its scheme's `next()`. A `ValidationError` refuses it where neither gives a label (code
+  `label_required`), where the scheme refuses the label (`label`), and where the label doesn't come after every
+  version's - drafts' too (`label_not_higher`).
+- `version.new_draft(note="", label=None, requires_reacceptance=True)` - the same, holding a copy of each of the version's texts - each copy's
   [variables](../common/db/richtext.md#variables) unfrozen, to freeze as it's published.
 - `version.publish()` - publishes the draft, first freezing each of its texts' snapshot variables - `field.freeze(text)`
   of each rich text field, the text's version seen published - in the same transaction.
-- `document.current_version()` - the version in force: the published one numbered highest. A project's own model
+- `document.current_version()` - the version in force: the published one its scheme sorts highest. A project's own model
   says otherwise by overriding it - from an effective date of its own.
 - `document.published_versions()`.
 - `version.text(language)` - its text in `language`, else in its base (`pt` for `pt-br`), else in

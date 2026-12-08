@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-08
+
+### Added
+
+- Document versioning schemes, `isik.django.apps.documents.versioning`: a scheme says which labels are versions
+  (`validate(label)`), how they sort (`sort_key(label)`) and a new draft's label (`next(labels)`, None where it's
+  given by hand). `INTEGER` - `1`, `2`, `3`, counting on - and `SEMVER` - `MAJOR.MINOR.PATCH[-prerelease]` by
+  semantic versioning's precedence, labelled by hand - and a project's own, a `VersionScheme`. A document's is its
+  model's `versioning`, `INTEGER` unless set, through `document.version_scheme()`, which a project's model overrides
+  to pick one per document.
+- `DocumentVersion.requires_reacceptance`, `True` unless given - whether people who agreed to an earlier version
+  agree to it again.
+
+### Changed
+
+- A document version's `number` is its `label`, a `CharField(max_length=64)` in its document's scheme, unique per
+  document - the constraint `<app>_<model>_label`. `new_draft(note="", label=None, requires_reacceptance=True)`
+  labels a draft `label`, else the scheme's next, and refuses with a `ValidationError` one with no label
+  (`label_required`), a label the scheme refuses (`label`) or one not after every version's, drafts' too
+  (`label_not_higher`). `current_version()` is the published version the scheme sorts highest. The documents
+  app's `0001_initial` migration is rewritten - a project owning the models regenerates its own.
+
 ## [0.67.0] - 2026-12-07
 
 ### Added

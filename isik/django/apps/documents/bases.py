@@ -4,14 +4,15 @@ for a project to own the tables: subclass each and name it in `ISIK['DJANGO']['D
 `VERSION_MODEL`, `TEXT_MODEL`). Who published a version, and when, is its history's to say - `@track_events()` on
 the project's own.
 
-A document is a key - `terms`, `privacy` - with numbered versions, each a draft until it's published and frozen from
-then on, and each holding one text per language.
+A document is a key - `terms`, `privacy` - with labelled versions, each a draft until it's published and frozen from
+then on, and each holding one text per language. Its `versioning` says how they're labelled - see `versioning`.
 """
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.db.models import Max
 
+from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy
 from isik.django.apps.attachments.libraries import EVERY_LIBRARY
 from isik.django.apps.common.db.models import BaseModel
@@ -21,6 +22,7 @@ from isik.django.apps.common.db.triggers import ProtectTruncate
 from isik.django.apps.documents.choices import Status
 from isik.django.apps.documents.swapping import DOCUMENT_MODEL, VERSION_MODEL, model_name
 from isik.django.apps.documents.triggers import FrozenOncePublished, FrozenWithVersion
+from isik.django.apps.documents.versioning import INTEGER
 
 
 def _copied_fields(model, *leaving_out):
@@ -54,25 +56,52 @@ class AbstractDocument(BaseModel):
     class Meta:
         abstract = True
 
+    versioning = INTEGER
+
+    def version_scheme(self):
+        """How its versions are labelled - its model's `versioning`. A project's own model says otherwise for some
+        of its documents by overriding it."""
+        return self.versioning
+
     def published_versions(self):
         return self.versions.filter(status=Status.PUBLISHED)
 
     def current_version(self):
-        """The version in force: the published one numbered highest. A project's own model says otherwise by
+        """The version in force: the published one labelled highest. A project's own model says otherwise by
         overriding it - from an effective date of its own, say."""
-        return self.published_versions().order_by("-number").first()
+        scheme = self.version_scheme()
+        return max(self.published_versions(), key=lambda version: scheme.sort_key(version.label), default=None)
 
-    def new_draft(self, note=""):
-        """A new draft version of it, numbered after its last, holding no text."""
+    def new_draft(self, note="", label=None, requires_reacceptance=True):
+        """
+        A new draft version of it, holding no text - labelled `label`, else its scheme's next label - refused where
+        neither gives one, the label isn't one of the scheme's, or it doesn't come after every version it has.
+        """
+        scheme = self.version_scheme()
         with transaction.atomic():
-            # Two drafts started at once take numbers one after the other.
+            # Two drafts started at once take labels one after the other.
             type(self)._default_manager.select_for_update().get(pk=self.pk)
-            last = self.versions.aggregate(last=Max("number"))["last"] or 0
-            return self.versions.create(number=last + 1, note=note)
+            labels = list(self.versions.values_list("label", flat=True))
+            label = label or scheme.next(labels)
+            if label is None:
+                raise ValidationError(
+                    _("%(document)s's versions are labelled by hand - give the draft its label.")
+                    % {"document": self.key},
+                    code="label_required",
+                )
+            scheme.validate(label)
+            highest = max(labels, key=scheme.sort_key, default=None)
+            if highest is not None and scheme.sort_key(highest) >= scheme.sort_key(label):
+                raise ValidationError(
+                    _("A new version comes after every other - %(label)s doesn't come after %(highest)s.")
+                    % {"label": label, "highest": highest},
+                    code="label_not_higher",
+                )
+            return self.versions.create(label=label, note=note, requires_reacceptance=requires_reacceptance)
 
 
 class AbstractDocumentVersion(BaseModel):
-    """One numbered version of a document - a draft until it's published, and frozen from then on."""
+    """One labelled version of a document - a draft until it's published, and frozen from then on."""
 
     document = models.ForeignKey(
         model_name(DOCUMENT_MODEL),
@@ -83,10 +112,19 @@ class AbstractDocumentVersion(BaseModel):
         db_comment="The document this is a version of.",
         verbose_name=gettext_lazy("document"),
     )
-    number = models.PositiveIntegerField(
-        help_text=gettext_lazy("Which version of its document it is."),
-        db_comment="Which version of its document this is - one of each number per document.",
-        verbose_name=gettext_lazy("number"),
+    label = models.CharField(
+        max_length=64,
+        help_text=gettext_lazy(
+            "Which version of its document it is - 3, 2.1.0 - labelled as its document's scheme says."
+        ),
+        db_comment="Which version of its document this is, in its document's scheme - one of each per document.",
+        verbose_name=gettext_lazy("label"),
+    )
+    requires_reacceptance = models.BooleanField(
+        default=True,
+        help_text=gettext_lazy("Whether people who agreed to an earlier version agree to it again."),
+        db_comment="Whether people who agreed to an earlier version of the document agree to this one again.",
+        verbose_name=gettext_lazy("requires reacceptance"),
     )
     note = models.TextField(
         blank=True,
@@ -107,9 +145,9 @@ class AbstractDocumentVersion(BaseModel):
         abstract = True
         constraints = [
             models.UniqueConstraint(
-                fields=["document", "number"],
-                name="%(app_label)s_%(class)s_number",
-                violation_error_message=gettext_lazy("A document has one version of each number."),
+                fields=["document", "label"],
+                name="%(app_label)s_%(class)s_label",
+                violation_error_message=gettext_lazy("A document has one version of each label."),
             )
         ]
         triggers = [FrozenOncePublished(name="frozen_once_published"), ProtectTruncate(name="protect_truncate")]
@@ -142,10 +180,10 @@ class AbstractDocumentVersion(BaseModel):
                     return texts[candidate]
         return None
 
-    def new_draft(self, note=""):
-        """A new draft version of its document, numbered after the last, holding a copy of each of its texts."""
+    def new_draft(self, note="", label=None, requires_reacceptance=True):
+        """A new draft version of its document - as `document.new_draft()` - holding a copy of each of its texts."""
         with transaction.atomic():
-            draft = self.document.new_draft(note=note)
+            draft = self.document.new_draft(note=note, label=label, requires_reacceptance=requires_reacceptance)
             for text in self.texts.all():
                 model = type(text)
                 model._default_manager.create(

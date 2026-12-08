@@ -247,7 +247,7 @@ class LegalText(AbstractDocumentText):
     body = RichTextField(
         attachment_libraries=EVERY_LIBRARY,
         variables=[
-            Variable("number", label="Version", value=lambda text: text.version.number, snapshot=True, source="number"),
+            Variable("label", label="Version", value=lambda text: text.version.label, snapshot=True, source="label"),
             Variable("status", label="Status", value=lambda text: text.version.status, snapshot=True, source="status"),
         ],
         snapshot_when=lambda text: text.version.status == Status.PUBLISHED,

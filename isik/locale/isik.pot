@@ -174,6 +174,11 @@ msgstr ""
 msgid "%(crontab)r isn't a crontab - it takes five fields: minute hour day-of-month month day-of-week."
 msgstr ""
 
+#: isik/django/apps/documents/bases.py:88
+#, python-format
+msgid "%(document)s's versions are labelled by hand - give the draft its label."
+msgstr ""
+
 #: isik/django/apps/features/checks.py:209
 #, python-format
 msgid "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, or check it with HasFeature or requires_feature()."
@@ -1950,8 +1955,8 @@ msgstr ""
 msgid "A declared library's key."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:112
-msgid "A document has one version of each number."
+#: isik/django/apps/documents/bases.py:150
+msgid "A document has one version of each label."
 msgstr ""
 
 #: isik/django/apps/features/declarations.py:51
@@ -2016,6 +2021,11 @@ msgstr ""
 
 #: isik/cli/main.py:91
 msgid "A module to import, making its exemptions - repeatable."
+msgstr ""
+
+#: isik/django/apps/documents/bases.py:96
+#, python-format
+msgid "A new version comes after every other - %(label)s doesn't come after %(highest)s."
 msgstr ""
 
 #: isik/django/apps/notifications/management/commands/notices.py:159
@@ -2099,8 +2109,18 @@ msgstr ""
 msgid "A variable's name is a letter or _ and then letters, digits and _ - not %(name)r."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:188
+#: isik/django/apps/documents/bases.py:226
 msgid "A version has one text in each language."
+msgstr ""
+
+#: isik/django/apps/documents/versioning.py:66
+#, python-format
+msgid "A version is MAJOR.MINOR.PATCH, a -prerelease after it if any - 1.4.0, 2.0.0-rc.1 - not %(label)r."
+msgstr ""
+
+#: isik/django/apps/documents/versioning.py:46
+#, python-format
+msgid "A version is a whole number from 1 - 1, 2, 3 - not %(label)r."
 msgstr ""
 
 #: isik/django/apps/sync/drf.py:234
@@ -3635,7 +3655,7 @@ msgstr ""
 msgid "The device's primary key."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:82
+#: isik/django/apps/documents/bases.py:111
 msgid "The document it's a version of."
 msgstr ""
 
@@ -3787,7 +3807,7 @@ msgstr ""
 msgid "The kind's one variant this is for, or none for every one."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:171
+#: isik/django/apps/documents/bases.py:209
 msgid "The language it's in - en, pt-br."
 msgstr ""
 
@@ -4131,7 +4151,7 @@ msgstr ""
 msgid "The variants the kind declares - the only ones a notice or subscription may name."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:165
+#: isik/django/apps/documents/bases.py:203
 msgid "The version it's the text of."
 msgstr ""
 
@@ -4332,7 +4352,7 @@ msgstr ""
 msgid "What came back, redacted and cut short."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:93
+#: isik/django/apps/documents/bases.py:131
 msgid "What changed in it."
 msgstr ""
 
@@ -4360,7 +4380,7 @@ msgstr ""
 msgid "What it may be - None among them, with its label, where it may be None."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:177
+#: isik/django/apps/documents/bases.py:215
 msgid "What it says."
 msgstr ""
 
@@ -4436,7 +4456,7 @@ msgstr ""
 msgid "What started it - the send task, the reaper, or someone by hand."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:49
+#: isik/django/apps/documents/bases.py:51
 msgid "What the document is called in code - terms, privacy."
 msgstr ""
 
@@ -4674,7 +4694,7 @@ msgstr ""
 msgid "Whether it went through."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:101
+#: isik/django/apps/documents/bases.py:139
 msgid "Whether it's a draft or published."
 msgstr ""
 
@@ -4688,6 +4708,10 @@ msgstr ""
 
 #: isik/django/apps/common/db/richtext/drf.py:60
 msgid "Whether its value freezes."
+msgstr ""
+
+#: isik/django/apps/documents/bases.py:125
+msgid "Whether people who agreed to an earlier version agree to it again."
 msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:302
@@ -4758,8 +4782,8 @@ msgstr ""
 msgid "Which try it was, from 1."
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:87
-msgid "Which version of its document it is."
+#: isik/django/apps/documents/bases.py:117
+msgid "Which version of its document it is - 3, 2.1.0 - labelled as its document's scheme says."
 msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:145
@@ -4994,7 +5018,7 @@ msgstr ""
 msgid "being handled"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:179
+#: isik/django/apps/documents/bases.py:217
 #: isik/django/apps/idempotency/claims.py:203
 msgid "body"
 msgstr ""
@@ -5118,7 +5142,7 @@ msgstr ""
 msgid "django_permission's message= takes a template, a message or a callable - not %(message)r"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:84
+#: isik/django/apps/documents/bases.py:113
 #: isik/django/apps/documents/models.py:13
 msgid "document"
 msgstr ""
@@ -5450,7 +5474,7 @@ msgstr ""
 msgid "its %(field)s must be %(what)s"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:51
+#: isik/django/apps/documents/bases.py:53
 #: isik/django/apps/idempotency/claims.py:70
 msgid "key"
 msgstr ""
@@ -5460,7 +5484,11 @@ msgstr ""
 msgid "kind"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:173
+#: isik/django/apps/documents/bases.py:121
+msgid "label"
+msgstr ""
+
+#: isik/django/apps/documents/bases.py:211
 msgid "language"
 msgstr ""
 
@@ -5565,7 +5593,7 @@ msgstr ""
 msgid "none"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:95
+#: isik/django/apps/documents/bases.py:133
 msgid "note"
 msgstr ""
 
@@ -5590,10 +5618,6 @@ msgstr ""
 
 #: isik/django/apps/notifications/models.py:43
 msgid "notices"
-msgstr ""
-
-#: isik/django/apps/documents/bases.py:89
-msgid "number"
 msgstr ""
 
 #: isik/django/apps/idempotency/claims.py:151
@@ -5819,6 +5843,10 @@ msgstr ""
 msgid "required"
 msgstr ""
 
+#: isik/django/apps/documents/bases.py:127
+msgid "requires reacceptance"
+msgstr ""
+
 #: isik/django/apps/scheduling/state.py:198
 msgid "reschedule"
 msgstr ""
@@ -5954,7 +5982,7 @@ msgstr ""
 msgid "state"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:103
+#: isik/django/apps/documents/bases.py:141
 #: isik/django/apps/features/bases.py:136
 #: isik/django/apps/idempotency/claims.py:82
 #: isik/django/apps/notifications/bases.py:99
@@ -6155,7 +6183,7 @@ msgstr ""
 msgid "variants"
 msgstr ""
 
-#: isik/django/apps/documents/bases.py:167
+#: isik/django/apps/documents/bases.py:205
 msgid "version"
 msgstr ""
 
