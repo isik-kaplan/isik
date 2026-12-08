@@ -97,7 +97,12 @@ class TestDrafts:
 
         second = first.new_draft(note="fix typo")
 
-        assert (second.label, second.note, second.status) == ("2", "fix typo", Status.DRAFT)
+        assert (second.label, second.note, second.status, second.requires_reacceptance) == (
+            "2",
+            "fix typo",
+            Status.DRAFT,
+            True,
+        )
         assert second.new_draft().note == ""
         assert sorted((text.language, text.body) for text in second.texts.all()) == [
             ("en", body("Hello")),

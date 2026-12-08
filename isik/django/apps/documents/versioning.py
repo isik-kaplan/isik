@@ -71,12 +71,15 @@ class SemanticVersions(VersionScheme):
     def sort_key(self, label):
         major, minor, patch, prerelease = self.LABEL.fullmatch(label).groups()
         release = tuple(map(int, (major, minor, patch)))
+        # A release comes after each of its prereleases.
         if prerelease is None:
-            # A release comes after each of its prereleases.
-            return (*release, 1, ())
-        # Identifiers in turn: numbers by value, before words, by ASCII; the longer of two runs alike after.
-        identifiers = tuple((0, int(each), "") if each.isdigit() else (1, 0, each) for each in prerelease.split("."))
-        return (*release, 0, identifiers)
+            return (*release, True, ())
+        # Identifiers in turn: numbers by value before words by ASCII; the longer of two running alike after.
+        return (
+            *release,
+            False,
+            tuple((False, int(each)) if each.isdigit() else (True, each) for each in prerelease.split(".")),
+        )
 
     def next(self, labels):
         return None
