@@ -1038,3 +1038,50 @@ class TestTheTriggers:
 
 def test_an_attachment_field_left_empty_asks_nothing():
     Brochure._meta.get_field("cover").validate(None, Brochure())
+
+
+class TestAUsesIndex:
+    def test_isik_s_own_is_named_after_its_table(self):
+        from isik.django.apps.attachments.models import AttachmentUse
+
+        assert [(index.fields, index.name) for index in AttachmentUse._meta.indexes] == [
+            (["attachment"], "isik_attachment_use_shown")
+        ]
+
+    @isolate_apps("tests.testapp")
+    def test_one_on_a_long_table_is_fitted_inside_django_s_limit(self):
+        from isik.django.apps.attachments.bases import AbstractAttachmentUse
+
+        class Use(AbstractAttachmentUse):
+            attachment = models.ForeignKey("isik_attachments.Attachment", on_delete=models.PROTECT)
+
+            class Meta(AbstractAttachmentUse.Meta):
+                app_label = "testapp"
+                db_table = "attachments_attachmentuse"
+
+        (index,) = Use._meta.indexes
+        assert index.fields == ["attachment"]
+        assert index.name.endswith("_shown")
+        assert len(index.name) == 30
+        assert Use._meta.original_attrs["indexes"] is Use._meta.indexes
+
+    @isolate_apps("tests.testapp")
+    def test_an_abstract_or_proxy_one_and_other_models_get_none(self):
+        from isik.django.apps.attachments.bases import AbstractAttachmentUse
+        from isik.django.apps.attachments.models import AttachmentUse
+
+        class Base(AbstractAttachmentUse):
+            class Meta(AbstractAttachmentUse.Meta):
+                app_label = "testapp"
+                abstract = True
+
+        class Proxy(AttachmentUse):
+            class Meta:
+                app_label = "testapp"
+                proxy = True
+
+        class Other(models.Model):
+            class Meta:
+                app_label = "testapp"
+
+        assert (Base._meta.indexes, Proxy._meta.indexes, Other._meta.indexes) == ([], [], [])

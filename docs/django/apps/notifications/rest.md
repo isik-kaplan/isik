@@ -108,6 +108,11 @@ owners' notices (see [owned endpoints](channels.md#webhook)).
 (`request.user.organization`). Or override `get_queryset()` (and `perform_create()`) outright. isik's own
 `Endpoint` has no owner, deliberately - that's what swapping it is for.
 
+Each endpoint is shown with its kinds, read from a prefetch where its queryset carries one -
+`.prefetch_related(*endpoint_kinds_prefetches())`, as isik's `get_queryset()` does - so a list costs the same
+queries for one endpoint as for a hundred. A `get_queryset()` of your own, or a view of your own over
+`endpoint_serializer(model)`, adds it the same way; without it, each endpoint's kinds are a query of their own.
+
 Each viewset's `model` is the configured one - the project's, when it's swapped - read with no request,
 so isik's checks (`isik.E002`) and drf-spectacular find it, and the schema types each `{id}`. A
 `get_queryset()` of your own that reads the request keeps that with `@none_during_schema_generation`

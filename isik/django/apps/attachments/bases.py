@@ -9,10 +9,12 @@ project's own.
 from django.core.files.storage import storages
 from django.db import models
 from django.db.models.functions import Lower, Now
+from django.db.models.signals import class_prepared
 
 from isik._internal.translation import gettext_lazy
 from isik.django.apps.attachments.swapping import ATTACHMENT_MODEL, model_name
 from isik.django.apps.attachments.triggers import NamedAsItsAttachment, NameKeptByMemberships, UnusedSince
+from isik.django.apps.common.db.constraints import fitted_name
 from isik.django.apps.common.db.models import BaseModel
 
 
@@ -195,5 +197,18 @@ class AbstractAttachmentUse(BaseModel):
                 violation_error_message=gettext_lazy("A field shows each attachment once."),
             )
         ]
-        indexes = [models.Index(fields=["attachment"], name="%(app_label)s_%(class)s_shown")]
         triggers = [UnusedSince(name="unused_since")]
+
+
+def _index_its_attachments(sender, **kwargs):
+    # On every concrete use, named after its table - `<table>_shown`, fitted inside the 30 characters an index name
+    # may have: what shows an attachment, asked as one is deleted or its library checked.
+    if sender._meta.abstract or sender._meta.proxy or not issubclass(sender, AbstractAttachmentUse):
+        return
+    name = fitted_name(sender._meta.db_table, "shown", limit=models.Index.max_name_length)
+    # A new list, recorded where a migration's state is read from - see the notifications ledger's.
+    sender._meta.indexes = [*sender._meta.indexes, models.Index(fields=["attachment"], name=name)]
+    sender._meta.original_attrs["indexes"] = sender._meta.indexes
+
+
+class_prepared.connect(_index_its_attachments, dispatch_uid="isik_attachment_use_index")

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-11
+
+### Fixed
+
+- `EndpointViewSet` lists endpoints in a fixed number of queries: it prefetches each endpoint's kinds, and
+  `endpoint_serializer` reads them from the prefetch where the queryset carries one, querying an endpoint's own
+  only where it doesn't. `endpoint_kinds_prefetches()` gives the prefetch, for a `get_queryset()` or a view of a
+  project's own.
+- `AttachmentUse`'s index on `attachment` is named after its table, `<table>_shown`, fitted inside the 30
+  characters an index name may have: `%(app_label)s_%(class)s_shown` outgrew it - isik's own
+  `isik_attachments_attachmentuse_shown`, and a project's in an app labelled `attachments` - refused by
+  `models.E034` as `migrate` checks the models. Each concrete `AttachmentUse` is given it, as the notification
+  ledger's models are theirs; a project's gets the rename from `makemigrations`, isik's own's is
+  `isik_attachments` 0002 (`isik_attachment_use_shown`).
+
 ## [0.68.0] - 2026-12-08
 
 ### Added

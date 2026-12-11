@@ -19,7 +19,7 @@ import secrets
 from functools import cache
 
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import CharField
+from django.db.models import CharField, Prefetch
 from django.db.models.functions import Cast
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -99,6 +99,24 @@ _EXEMPT = _own_exemptions()
 
 # How a caller's subscriptions, and an endpoint's kinds, are listed.
 BY_KIND = ("kind__name", "variant")
+
+
+def _kinds_accessor():
+    """The name an endpoint's kinds go by on it - its kind model's `endpoint`'s related name - or None, hidden."""
+    return get_endpoint_kind_model()._meta.get_field("endpoint").remote_field.get_accessor_name()
+
+
+def endpoint_kinds_prefetches():
+    """
+    Each endpoint's kinds, with their kinds, in order - `.prefetch_related(*endpoint_kinds_prefetches())` on the
+    endpoints an `endpoint_serializer` lists, so it reads them from there rather than querying each endpoint's.
+    No prefetch where the kind model's `endpoint` has no related name to prefetch by (`related_name="+"`).
+    """
+    accessor = _kinds_accessor()
+    if accessor is None:
+        return ()
+    rows = get_endpoint_kind_model()._default_manager.select_related("kind").order_by(*BY_KIND)
+    return (Prefetch(accessor, queryset=rows),)
 
 
 # A kind's name - typed here, for a serializer with no model to type it by.
@@ -288,8 +306,13 @@ def endpoint_serializer(model):
 
         def to_representation(self, endpoint):
             data = super().to_representation(endpoint)
-            wanted = get_endpoint_kind_model()._default_manager.filter(endpoint=endpoint).order_by(*BY_KIND)
-            rows = list(wanted.values_list("kind__name", "variant", "kind__channels"))
+            accessor = _kinds_accessor()
+            if accessor in getattr(endpoint, "_prefetched_objects_cache", {}):
+                prefetched = getattr(endpoint, accessor).all()
+                rows = [(each.kind.name, each.variant, each.kind.channels) for each in prefetched]
+            else:
+                wanted = get_endpoint_kind_model()._default_manager.filter(endpoint=endpoint).order_by(*BY_KIND)
+                rows = list(wanted.values_list("kind__name", "variant", "kind__channels"))
             data["kinds"] = [{"kind": kind, "variant": variant} for kind, variant, _channels in rows]
             data["inert_kinds"] = [
                 {"kind": kind, "label": _text(text_of(kind).label), "variant": variant}
@@ -712,7 +735,7 @@ class EndpointViewSet(
 
     @none_during_schema_generation
     def get_queryset(self):
-        return self.owned_endpoints().order_by("pk")
+        return self.owned_endpoints().prefetch_related(*endpoint_kinds_prefetches()).order_by("pk")
 
     def get_serializer_class(self):
         return self.serializer_class or endpoint_serializer(get_endpoint_model())

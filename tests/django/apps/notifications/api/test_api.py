@@ -743,3 +743,57 @@ class TestAListReadsEachRowsKindWithIt:
         subscribe(alice, "parcel_shipped", enabled=False)
 
         assert self.listed_with_the_kind(client_for(alice), "/subscriptions/", "isik_subscription") != []
+
+
+class TestAnEndpointsKindsAreReadWithTheEndpoints:
+    def owned_with_kinds(self, user, count):
+        for _ in range(count):
+            endpoint = get_endpoint_model().objects.create(url=f"https://{user.username}.example/hook", secret="s")
+            for kind, variant in [("parcel_reminder", "daily"), ("parcel_flagged", "lost"), ("parcel_flagged", None)]:
+                with pgtrigger.ignore("isik_notifications_audience.EndpointKind:guard_variant"):
+                    get_endpoint_kind_model().objects.create(endpoint=endpoint, kind=kind_named(kind), variant=variant)
+
+    def listed(self, user):
+        with CaptureQueriesContext(connection) as queries:
+            answered = client_for(user).get("/owned-endpoints/")
+        assert answered.status_code == 200
+        return answered.json(), len(queries)
+
+    def test_a_list_costs_the_same_for_one_endpoint_as_for_three(self, alice, bob):
+        self.owned_with_kinds(alice, 1)
+        self.owned_with_kinds(bob, 3)
+
+        (one, for_one), (three, for_three) = self.listed(alice), self.listed(bob)
+
+        assert (len(one), len(three)) == (1, 3)
+        assert for_one == for_three
+
+    def test_each_ones_kinds_are_its_own_in_order(self, alice):
+        self.owned_with_kinds(alice, 2)
+
+        listed, _ = self.listed(alice)
+
+        for shown in listed:
+            assert shown["kinds"] == [
+                {"kind": "parcel_flagged", "variant": "lost"},
+                {"kind": "parcel_flagged", "variant": None},
+                {"kind": "parcel_reminder", "variant": "daily"},
+            ]
+            assert shown["inert_kinds"] == [
+                {"kind": "parcel_reminder", "label": "Parcel reminders", "variant": "daily"}
+            ]
+
+    def test_the_prefetch_is_the_kinds_by_their_related_name(self):
+        from isik.django.apps.notifications.drf import endpoint_kinds_prefetches
+
+        assert [each.prefetch_through for each in endpoint_kinds_prefetches()] == ["kinds"]
+
+    def test_kinds_with_no_related_name_are_queried_for_each(self, alice, monkeypatch):
+        from isik.django.apps.notifications import drf
+
+        monkeypatch.setattr(drf, "_kinds_accessor", lambda: None)
+        self.owned_with_kinds(alice, 1)
+
+        assert drf.endpoint_kinds_prefetches() == ()
+        listed, _ = self.listed(alice)
+        assert [each["kind"] for each in listed[0]["kinds"]] == ["parcel_flagged", "parcel_flagged", "parcel_reminder"]
