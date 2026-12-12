@@ -53,6 +53,7 @@ else in `ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - i
 | Check.SCHEDULING           | isik.E031              | a scheduled task that can't run or can't be what it says     |
 | Check.RICH_TEXT            | isik.E032              | a rich text field whose format or attachments can't work     |
 | Check.SCHEDULED_TASK_DESCRIPTIONS | isik.E033 (off) | a scheduled task without a title or a description            |
+| Check.PERMISSIONS          | isik.E034              | declared permissions that can't be a vocabulary              |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -110,6 +111,7 @@ class Check(Enum):
     SCHEDULING = "scheduling"
     RICH_TEXT = "rich_text"
     SCHEDULED_TASK_DESCRIPTIONS = "scheduled_task_descriptions"
+    PERMISSIONS = "permissions"
 
 
 class CheckOption(Enum):
@@ -176,6 +178,7 @@ CHECKS = {
     Check.SCHEDULING: (),
     Check.RICH_TEXT: (),
     Check.SCHEDULED_TASK_DESCRIPTIONS: (),
+    Check.PERMISSIONS: (),
 }
 
 # Checks a project turns on, rather than off: each refuses what's a choice, not a mistake.

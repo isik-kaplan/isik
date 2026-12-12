@@ -151,6 +151,7 @@ def memoized():
     from isik.django.apps.common.db.richtext import formats
     from isik.django.apps.notifications import drf as notifications
     from isik.django.apps.notifications.channels import push
+    from isik.django.apps.permissions import conf as permissions
     from isik.django.apps.templated_fields import engine
     from isik.django.apps.templated_fields.policy import TemplatePolicy
 
@@ -164,6 +165,7 @@ def memoized():
         notifications.delivery_serializer,
         notifications.device_serializer,
         push.client,
+        permissions._vocabulary_of,
         engine._build_environment,
         engine._compile,
         TemplatePolicy.VARIABLES_ONLY.__func__,

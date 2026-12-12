@@ -214,7 +214,7 @@ msgstr ""
 msgid "%(field)s must be one of: %(allowed)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:727
+#: isik/django/apps/common/checks.py:730
 #, python-format
 msgid "%(field)s shows attachments, and isik.django.apps.attachments isn't installed."
 msgstr ""
@@ -244,22 +244,22 @@ msgstr ""
 msgid "%(field)s's db_default %(default)r has no value in Python - give the field one before encoding."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:721
+#: isik/django/apps/common/checks.py:724
 #, python-format
 msgid "%(field)s's format doesn't import: %(error)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:724
+#: isik/django/apps/common/checks.py:727
 #, python-format
 msgid "%(field)s's format is %(format)r, not a Format."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:791
+#: isik/django/apps/common/checks.py:794
 #, python-format
 msgid "%(file)s:%(line)s declares %(name)s, which loading the project didn't import."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:786
+#: isik/django/apps/common/checks.py:789
 #, python-format
 msgid "%(file)s:%(line)s makes an exemption through %(name)s that loading the project didn't."
 msgstr ""
@@ -1053,6 +1053,11 @@ msgstr ""
 msgid "%(name)r isn't a file name - give one without slashes."
 msgstr ""
 
+#: isik/django/apps/permissions/declarations.py:102
+#, python-format
+msgid "%(name)r isn't where:action:what."
+msgstr ""
+
 #: isik/django/drf/schema.py:50
 #, python-format
 msgid "%(name)r was already used to build a %(builder)s - pass reuse=True if this is intentional, or build it once and reuse the resulting class instead of calling this again under the same name."
@@ -1133,6 +1138,11 @@ msgstr ""
 msgid "%(name)s is isik's own scheduled task - change it with override_scheduled_task()."
 msgstr ""
 
+#: isik/django/apps/permissions/declarations.py:105
+#, python-format
+msgid "%(name)s is longer than the %(limit)s characters a permission's name may have."
+msgstr ""
+
 #: isik/common/settings/messages.py:37
 #, python-format
 msgid "%(name)s is not valid"
@@ -1188,6 +1198,16 @@ msgstr ""
 msgid "%(name)s needs a schedule - every= or crontab=."
 msgstr ""
 
+#: isik/django/apps/permissions/declarations.py:94
+#, python-format
+msgid "%(name)s requires %(required)s, which isn't declared in every realm %(name)s is."
+msgstr ""
+
+#: isik/django/apps/permissions/declarations.py:90
+#, python-format
+msgid "%(name)s requires %(required)s, which isn't declared."
+msgstr ""
+
 #: isik/django/apps/scheduling/state.py:142
 #, python-format
 msgid "%(name)s's declaration doesn't let staff %(wanted)s it - it allows: %(allowed)s."
@@ -1238,7 +1258,7 @@ msgstr ""
 msgid "%(option)s is a plain click option - declare it as a Setting, or pass plain_options="
 msgstr ""
 
-#: isik/django/apps/common/checks.py:532
+#: isik/django/apps/common/checks.py:535
 #, python-format
 msgid "%(owner)s's version covers %(relation)r, but the trigger locking it on %(table)s is %(status)s on database %(database)r - a change to it can slip past a write's If-Match."
 msgstr ""
@@ -1413,7 +1433,7 @@ msgstr ""
 msgid "%(setting)s has a null_label, so its default is None - a holder's own None and no choice at all would read alike otherwise."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:397
+#: isik/django/apps/common/checks.py:400
 #, python-format
 msgid "%(setting)s is %(set)r, and ISIK['DJANGO']['%(area)s']['%(key)s'] is %(named)r - name the model in ISIK alone."
 msgstr ""
@@ -1638,12 +1658,12 @@ msgstr ""
 msgid "%(view)s answered %(method)s %(action)s without get_object(), so it sent no ETag - and a write needs one to name in If-Match. Fetch the row with self.get_object(), or take the action out of precondition_read_actions."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:613
+#: isik/django/apps/common/checks.py:616
 #, python-format
 msgid "%(view)s answers %(method)s without asking If-Match."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:582
+#: isik/django/apps/common/checks.py:585
 #, python-format
 msgid "%(view)s answers %(method)s without honoring an Idempotency-Key."
 msgstr ""
@@ -1793,7 +1813,7 @@ msgstr ""
 msgid "%(where)s gives two things one name - rename one:\n%(lines)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:275
+#: isik/django/apps/common/checks.py:278
 #, python-format
 msgid "%(where)s has CheckOption.%(option)s - it takes %(takes)s."
 msgstr ""
@@ -1803,7 +1823,7 @@ msgstr ""
 msgid "%(where)s has keys it doesn't know: %(keys)s - it holds BACKEND and OPTIONS."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:387
+#: isik/django/apps/common/checks.py:390
 #: isik/django/sms/checks.py:17
 #, python-format
 msgid "%(where)s is %(value)r, not a dict."
@@ -1814,22 +1834,22 @@ msgstr ""
 msgid "%(where)s makes an exemption through %(name)s that loading the project didn't - it isn't listed above."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:362
+#: isik/django/apps/common/checks.py:365
 #, python-format
 msgid "%(where)s names %(key)r - did you mean %(match)r?"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:253
+#: isik/django/apps/common/checks.py:256
 #, python-format
 msgid "%(where)s names %(key)r as a string - write %(member)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:258
+#: isik/django/apps/common/checks.py:261
 #, python-format
 msgid "%(where)s names %(key)r, which isn't a %(enum)s: %(members)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:364
+#: isik/django/apps/common/checks.py:367
 #, python-format
 msgid "%(where)s names %(key)r, which isn't one of %(known)s."
 msgstr ""
@@ -1839,7 +1859,7 @@ msgstr ""
 msgid "%(where)s names no BACKEND - the dotted path of its sender."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:304
+#: isik/django/apps/common/checks.py:307
 #, python-format
 msgid "%(where)s's CheckOption.NAMES is %(value)r - a set of Name members."
 msgstr ""
@@ -1854,7 +1874,7 @@ msgstr ""
 msgid "%(where)s's OPTIONS is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:287
+#: isik/django/apps/common/checks.py:290
 #, python-format
 msgid "%(where)s's severity is %(value)r - write %(choices)s."
 msgstr ""
@@ -1964,7 +1984,7 @@ msgstr ""
 msgid "A feature called %(name)s is declared already."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:803
+#: isik/django/apps/common/checks.py:806
 msgid "A field a library's abstract base declares is described with redeclare() (isik.django.apps.common.db); ISIK['DJANGO']['CHECKS'][Check.DOCUMENTATION] says which fields are checked at all."
 msgstr ""
 
@@ -2164,11 +2184,11 @@ msgstr ""
 msgid "Active"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:583
+#: isik/django/apps/common/checks.py:586
 msgid "Add IdempotencyMixin (BaseModelViewSet has it) with the method in idempotent_methods, or exempt the action in idempotency_exempt_actions."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:614
+#: isik/django/apps/common/checks.py:617
 msgid "Add PreconditionMixin (BaseModelViewSet has it) with the method in precondition_methods, or exempt the action in precondition_exempt_actions."
 msgstr ""
 
@@ -2241,7 +2261,7 @@ msgstr ""
 msgid "Bad request syntax or unsupported method"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:694
+#: isik/django/apps/common/checks.py:697
 msgid "Base the model on FullCleanOnSaveModel, or see isik.django.apps.common.db.choices."
 msgstr ""
 
@@ -2333,11 +2353,11 @@ msgstr ""
 msgid "DatabaseTimestampsModel (and so BaseModel) requires 'pgtrigger' in INSTALLED_APPS - it maintains created_at/updated_at via database triggers, not Django's auto_now/auto_now_add. django-pgtrigger installs automatically as django-pghistory's dependency; add both to INSTALLED_APPS."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:774
+#: isik/django/apps/common/checks.py:777
 msgid "Declare a label (and a message, for a kind sent to the inbox) - see KindText."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:671
+#: isik/django/apps/common/checks.py:674
 msgid "Declare each name - CheckOption.NAMES says which are held. See isik.django.apps.common.db.names."
 msgstr ""
 
@@ -2527,7 +2547,7 @@ msgstr ""
 msgid "Give every= or crontab=, one of them."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:456
+#: isik/django/apps/common/checks.py:459
 msgid "Give the class an `as_condition`, decorate it with `no_database_form(reason)`, or wrap the instance in `python_only_validator(validator, reason=...)`."
 msgstr ""
 
@@ -2610,27 +2630,27 @@ msgstr ""
 msgid "ID"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:375
+#: isik/django/apps/common/checks.py:378
 #, python-format
 msgid "ISIK is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:379
+#: isik/django/apps/common/checks.py:382
 #, python-format
 msgid "ISIK['DJANGO'] is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:337
+#: isik/django/apps/common/checks.py:340
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'] is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:346
+#: isik/django/apps/common/checks.py:349
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'][Check.%(name)s] is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:321
+#: isik/django/apps/common/checks.py:324
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'][Check.%(name)s] leaves served urlconfs unchecked: %(urlconfs)s."
 msgstr ""
@@ -2739,6 +2759,30 @@ msgstr ""
 
 #: isik/django/apps/notifications/checks.py:83
 msgid "ISIK['DJANGO']['NOTIFICATIONS']['RECORD_ATTEMPTS'] is one of all, failures or none."
+msgstr ""
+
+#: isik/django/apps/permissions/checks.py:20
+#, python-format
+msgid "ISIK['DJANGO']['PERMISSIONS'] has keys it doesn't know: %(keys)s."
+msgstr ""
+
+#: isik/django/apps/permissions/conf.py:60
+#, python-format
+msgid "ISIK['DJANGO']['PERMISSIONS']['DECLARATIONS'] can't be imported - %(error)s."
+msgstr ""
+
+#: isik/django/apps/permissions/conf.py:64
+#, python-format
+msgid "ISIK['DJANGO']['PERMISSIONS']['DECLARATIONS'] is %(found)r, not a PermissionDeclarations class."
+msgstr ""
+
+#: isik/django/apps/permissions/conf.py:51
+msgid "ISIK['DJANGO']['PERMISSIONS']['DECLARATIONS'] names no PermissionDeclarations class - name the project's."
+msgstr ""
+
+#: isik/django/apps/permissions/checks.py:26
+#, python-format
+msgid "ISIK['DJANGO']['PERMISSIONS']['DELETING_STALE'] can't be imported - %(error)s."
 msgstr ""
 
 #: isik/django/sms/senders.py:41
@@ -2855,11 +2899,11 @@ msgstr ""
 msgid "Its variants, if any."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:323
+#: isik/django/apps/common/checks.py:326
 msgid "Leave out CheckOption.URLCONFS to check every urlconf the project serves."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:783
+#: isik/django/apps/common/checks.py:786
 msgid "Make it where loading the project runs it - see manage.py exemptions."
 msgstr ""
 
@@ -2901,7 +2945,7 @@ msgstr ""
 msgid "Must be one of: %(modes)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:431
+#: isik/django/apps/common/checks.py:434
 msgid "Name a sender that sends, or silence isik.W010 where that's meant."
 msgstr ""
 
@@ -3003,6 +3047,11 @@ msgstr ""
 #: isik/cli/testing.py:143
 #, python-format
 msgid "Not every setting can be reached:\n%(problems)s"
+msgstr ""
+
+#: isik/django/apps/permissions/rows.py:83
+#, python-format
+msgid "Nothing is connected to post_migrate as %(uid)s, so Django's own permissions would be written - install django.contrib.auth before the app disconnecting it."
 msgstr ""
 
 #: http.HTTPStatus
@@ -3113,6 +3162,10 @@ msgstr ""
 #: isik/django/apps/notifications/choices.py:50
 #: isik/django/apps/notifications/choices.py:57
 msgid "Pending"
+msgstr ""
+
+#: isik/django/apps/permissions/apps.py:27
+msgid "Permissions"
 msgstr ""
 
 #: http.HTTPStatus
@@ -3232,7 +3285,7 @@ msgstr ""
 msgid "Retries due inbound events, takes back ones a stopped worker held, and prunes old done ones."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:543
+#: isik/django/apps/common/checks.py:546
 #, python-format
 msgid "Run makemigrations and migrate - the trigger is in the migrations of %(app)s."
 msgstr ""
@@ -3258,39 +3311,39 @@ msgstr ""
 msgid "Seconds between runs."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:832
+#: isik/django/apps/common/checks.py:835
 msgid "See AnyChange and its siblings (isik.django.apps.common.db.conditions), which leave them out."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:600
+#: isik/django/apps/common/checks.py:603
 msgid "See FlattenedSingletonRelatedMixin (isik.django.drf.serializers)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:755
+#: isik/django/apps/common/checks.py:758
 msgid "See NoViolationMessage (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:475
+#: isik/django/apps/common/checks.py:478
 msgid "See PreconditionMixin (isik.django.drf.viewsets.preconditions) and concurrency tokens (isik.django.apps.common.db.concurrency)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:492
+#: isik/django/apps/common/checks.py:495
 msgid "See PreconditionMixin's options (isik.django.drf.viewsets.preconditions)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:558
+#: isik/django/apps/common/checks.py:561
 msgid "See PreconditionMixin's version reads (isik.django.drf.viewsets.preconditions)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:651
+#: isik/django/apps/common/checks.py:654
 msgid "See ProtectTruncate (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:735
+#: isik/django/apps/common/checks.py:738
 msgid "See RichTextField (isik.django.apps.common.db.richtext)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:662
+#: isik/django/apps/common/checks.py:665
 msgid "See fitted_name() (isik.django.apps.common.db)."
 msgstr ""
 
@@ -3298,11 +3351,11 @@ msgstr ""
 msgid "See isik.django.apps.accounts."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:338
+#: isik/django/apps/common/checks.py:341
 msgid "See isik.django.apps.common.checks."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:685
+#: isik/django/apps/common/checks.py:688
 msgid "See isik.django.apps.common.db.scopes."
 msgstr ""
 
@@ -3318,6 +3371,10 @@ msgstr ""
 msgid "See isik.django.apps.notifications."
 msgstr ""
 
+#: isik/django/apps/permissions/checks.py:38
+msgid "See isik.django.apps.permissions."
+msgstr ""
+
 #: isik/django/apps/scheduling/checks.py:83
 #: isik/django/apps/scheduling/checks.py:112
 msgid "See isik.django.apps.scheduling."
@@ -3327,27 +3384,27 @@ msgstr ""
 msgid "See isik.django.apps.sync."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:412
+#: isik/django/apps/common/checks.py:415
 msgid "See isik.django.conf."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:429
+#: isik/django/apps/common/checks.py:432
 msgid "See isik.django.sms."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:744
+#: isik/django/apps/common/checks.py:747
 msgid "See meta_inheritance_problems() (isik.django.apps.common.db.models)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:823
+#: isik/django/apps/common/checks.py:826
 msgid "See not_atomic() (isik.django.apps.common.atomic)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:631
+#: isik/django/apps/common/checks.py:634
 msgid "See object_stream_index(table) (isik.django.apps.common.db.history)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:640
+#: isik/django/apps/common/checks.py:643
 msgid "See track_history() and EditableHistory (isik.django.apps.common.db)."
 msgstr ""
 
@@ -4269,6 +4326,11 @@ msgstr ""
 msgid "Twilio refused the message (%(status)s, code %(code)s): %(said)s"
 msgstr ""
 
+#: isik/django/apps/permissions/declarations.py:79
+#, python-format
+msgid "Two permissions are called %(name)s."
+msgstr ""
+
 #: isik/django/apps/common/db/richtext/variables.py:86
 #, python-format
 msgid "Two variables are called %(name)s."
@@ -4303,7 +4365,7 @@ msgstr ""
 msgid "User property %(property)s is False"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:454
+#: isik/django/apps/common/checks.py:457
 #, python-format
 msgid "Validators do not say whether they can hold at the column: %(names)s"
 msgstr ""

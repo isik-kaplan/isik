@@ -63,6 +63,7 @@ DJANGO_AREAS = (
     "INBOUND",
     "ACCOUNTS",
     "SCHEDULING",
+    "PERMISSIONS",
     *AREA_KEYS,
 )
 

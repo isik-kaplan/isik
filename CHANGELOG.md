@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-12
+
+### Added
+
+- `isik.django.apps.permissions` (label `isik_permissions`): permissions declared in code. A `PermissionDeclaration` is its
+  name, `where:action:what` - a `str`, equal to the same token scope - with a `label`, `delegatable`, `unattended`
+  (published, read by nothing), `requires` and `realms`; a `PermissionDeclarations` class collects them, and a `PermissionVocabulary`
+  reads them by name, refusing a malformed or repeated name and a `requires` declared nowhere or in fewer realms -
+  `closure()`, `delegatable()`, `not_delegatable()`, `for_realm()`, `module_of()`. Installed, the app stops Django
+  writing its own permissions and writes the declared ones into `auth_permission` after each `migrate`, under
+  `auth.Permission`'s own content type: missing rows made, labels updated, stale rows deleted inside
+  `DELETING_STALE` - or a project calls `disconnect_default_permissions()` and `sync_permissions()` itself.
+  `rows_named()` and `names_of()` grant and read them. `PermissionsBackend` answers them by name, authenticating
+  nobody: what a person and their groups are granted, closed over `requires`, meeting the closure of a token's
+  `scopes(user)` where set; a superuser every row written; nothing of an object; cached per realm (`cache_realm()`)
+  and narrowing. `ISIK['DJANGO']['PERMISSIONS']` - `DECLARATIONS`, `DELETING_STALE` - checked by `isik.E034`
+  (`Check.PERMISSIONS`).
+
 ## [0.69.0] - 2026-12-11
 
 ### Fixed

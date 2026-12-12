@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "isik.django.apps.scheduling",
     "isik.django.apps.attachments",
     "isik.django.apps.documents",
+    "isik.django.apps.permissions",
     "tests_swapped.owned",
 ]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -88,6 +89,7 @@ ISIK = {
             "VERSION_MODEL": "owned.LegalVersion",
             "TEXT_MODEL": "owned.LegalText",
         },
+        "PERMISSIONS": {"DECLARATIONS": "tests_swapped.owned.permissions.Permission"},
         "RICHTEXT": {
             "SCHEMA_PATH": os.path.join(
                 os.path.dirname(__file__), "..", "tests", "fixtures", "richtext_tiptap_schema.json"

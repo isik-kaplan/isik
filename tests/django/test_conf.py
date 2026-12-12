@@ -284,8 +284,8 @@ class TestIsikIsConfigured:
         assert self.messages() == [
             "ISIK names 'ZZZ', which isn't one of EXEMPTIONS, DJANGO.",
             "ISIK['DJANGO'] names 'QQQ', which isn't one of CHECKS, PRIMARY_KEY, SCHEMA_LANGUAGE, FEATURES, "
-            "NOTIFICATIONS, SMS, SYNC, INBOUND, ACCOUNTS, SCHEDULING, HISTORY, SESSIONS, IDEMPOTENCY, DRF, FEEDBACK, "
-            "TEMPLATED_FIELDS, RICHTEXT, ATTACHMENTS, DOCUMENTS.",
+            "NOTIFICATIONS, SMS, SYNC, INBOUND, ACCOUNTS, SCHEDULING, PERMISSIONS, HISTORY, SESSIONS, IDEMPOTENCY, "
+            "DRF, FEEDBACK, TEMPLATED_FIELDS, RICHTEXT, ATTACHMENTS, DOCUMENTS.",
         ]
 
     def test_every_key_is_looked_at(self, settings):
@@ -294,8 +294,8 @@ class TestIsikIsConfigured:
         assert self.messages() == [
             "ISIK names 'ZZZ', which isn't one of EXEMPTIONS, DJANGO.",
             "ISIK['DJANGO'] names 'QQQ', which isn't one of CHECKS, PRIMARY_KEY, SCHEMA_LANGUAGE, FEATURES, "
-            "NOTIFICATIONS, SMS, SYNC, INBOUND, ACCOUNTS, SCHEDULING, HISTORY, SESSIONS, IDEMPOTENCY, DRF, FEEDBACK, "
-            "TEMPLATED_FIELDS, RICHTEXT, ATTACHMENTS, DOCUMENTS.",
+            "NOTIFICATIONS, SMS, SYNC, INBOUND, ACCOUNTS, SCHEDULING, PERMISSIONS, HISTORY, SESSIONS, IDEMPOTENCY, "
+            "DRF, FEEDBACK, TEMPLATED_FIELDS, RICHTEXT, ATTACHMENTS, DOCUMENTS.",
         ]
 
     def test_a_key_that_isnt_a_string(self, settings):
