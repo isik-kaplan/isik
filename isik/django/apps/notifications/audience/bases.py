@@ -263,23 +263,44 @@ class AbstractEndpointKind(UUIDPrimaryKeyModel):
 
 class AbstractDevice(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
     """
-    One of a user's phones (or other app installs), as its push service knows it. A token belongs to one
-    install, so registering one already known moves it to whoever registers it - the person signed in on
+    One of a user's phones (or other app installs, or browsers), as its push service knows it. A token belongs
+    to one install, so registering one already known moves it to whoever registers it - the person signed in on
     that phone now. The concrete model declares `user`.
     """
 
     platform = models.CharField(
         max_length=16,
         choices=Platform.choices,
-        help_text=gettext_lazy("The service its pushes go through - apns or fcm."),
-        db_comment="The push service its token is for: apns or fcm.",
+        help_text=gettext_lazy("The service its pushes go through - apns, fcm or web."),
+        db_comment="The push service its token is for: apns, fcm or web.",
         verbose_name=gettext_lazy("platform"),
     )
     token = models.CharField(
         max_length=4096,
-        help_text=gettext_lazy("The token its push service gave the app on it."),
-        db_comment="The push service's token for the install - unique with platform.",
+        help_text=gettext_lazy(
+            "The token its push service gave the app on it - a browser's, its subscription's endpoint."
+        ),
+        db_comment="The push service's token for the install, or a web push subscription's endpoint URL - unique "
+        "with platform.",
         verbose_name=gettext_lazy("token"),
+    )
+    p256dh = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=gettext_lazy("A web push subscription's public key - its keys.p256dh."),
+        db_comment="A web push subscription's P-256 public key, base64url - what its pushes are encrypted to. "
+        "Empty off the web.",
+        verbose_name=gettext_lazy("p256dh"),
+    )
+    auth = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=gettext_lazy("A web push subscription's authentication secret - its keys.auth."),
+        db_comment="A web push subscription's authentication secret, base64url - mixed into its pushes' "
+        "encryption. Empty off the web.",
+        verbose_name=gettext_lazy("auth"),
     )
     environment = models.CharField(
         max_length=16,
@@ -338,6 +359,16 @@ def _guard(sender, **kwargs):
         # name reaches nothing but an error, and a schema copied whole renames a unique over two columns anyway.
         sender._meta.unique_together = (*sender._meta.unique_together, ("platform", "token"))
         sender._meta.original_attrs["unique_together"] = sender._meta.unique_together
+        # A browser's subscription is nothing without the keys its pushes are encrypted to.
+        sender._meta.constraints = [
+            *sender._meta.constraints,
+            models.CheckConstraint(
+                condition=~models.Q(platform=Platform.WEB) | (~models.Q(p256dh="") & ~models.Q(auth="")),
+                name=fitted_name(sender._meta.db_table, "web_keys"),
+                violation_error_message=gettext_lazy("A web push subscription has its p256dh and auth keys."),
+            ),
+        ]
+        sender._meta.original_attrs["constraints"] = sender._meta.constraints
     for base, (owner, channel, sent_on) in GUARDED.items():
         if not issubclass(sender, base):
             continue

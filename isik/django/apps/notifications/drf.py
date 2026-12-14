@@ -43,7 +43,9 @@ from isik.django.apps.common.forcing import force_sources
 from isik.django.apps.idempotency.drf import IdempotencyMixin, NoIdempotencyKey, NoReplay
 from isik.django.apps.notifications import conf
 from isik.django.apps.notifications.audience.helpers import (
+    DeviceRefused,
     SubscriptionRefused,
+    check_web_subscription,
     mark_read,
     register_device,
     subscribe,
@@ -56,7 +58,7 @@ from isik.django.apps.notifications.audience.swapping import (
     get_subscription_model,
 )
 from isik.django.apps.notifications.audiences import could_reach
-from isik.django.apps.notifications.choices import CHOSEN, KindStatus, Policy
+from isik.django.apps.notifications.choices import CHOSEN, KindStatus, Platform, Policy
 from isik.django.apps.notifications.kinds import kinds, rendered, text_of
 from isik.django.apps.notifications.pipeline import RetryRefused, gets, is_forced, retry_delivery
 from isik.django.apps.notifications.swapping import (
@@ -641,10 +643,19 @@ def device_serializer(model):
 
     class DeviceSerializer(serializers.ModelSerializer):
         class Meta:
-            fields = ["id", "platform", "token", "environment", "app_id", "is_active", "last_seen_at"]
+            fields = ["id", "platform", "token", "environment", "app_id", "p256dh", "auth", "is_active", "last_seen_at"]
             read_only_fields = ["is_active", "last_seen_at"]
+            extra_kwargs = {"auth": {"write_only": True}}
             # A token registered before is registered again - moved to the caller - not refused as taken.
             validators = []
+
+        def validate(self, attrs):
+            if attrs.get("platform") == Platform.WEB:
+                try:
+                    check_web_subscription(attrs["token"], attrs.get("p256dh"), attrs.get("auth"))
+                except DeviceRefused as refused:
+                    raise serializers.ValidationError(str(refused), code=refused.code) from refused
+            return attrs
 
     DeviceSerializer.Meta.model = model
     return DeviceSerializer
@@ -655,7 +666,8 @@ def device_serializer(model):
 @extend_schema_view(
     create=extend_schema(
         description="Registers this app install's push token as yours - made, or, registered before by anyone, "
-        "made yours and active again. Send it whenever the app starts or its token changes."
+        "made yours and active again. Send it whenever the app starts or its token changes. A browser sends its "
+        "push subscription: platform web, its endpoint as the token, and its keys' p256dh and auth."
     )
 )
 class DeviceViewSet(

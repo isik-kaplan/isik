@@ -172,8 +172,9 @@ encrypted field of your own.
 ## push
 
 `pip install isik[push]`, then add `Channel.PUSH` to `CHANNELS`. Each active device of each user a notice
-reaches gets a delivery of its own, sent straight to its platform's service over HTTP/2 - APNs for an iOS
-token, FCM for a Firebase one. No middleman, no SDK: the extra is `httpx[http2]` and `pyjwt[crypto]`.
+reaches gets a delivery of its own, sent straight to its platform's service - APNs for an iOS token, FCM for a
+Firebase one, both over HTTP/2, and the browser's own push service for a web push subscription. No middleman,
+no SDK: the extra is `httpx[http2]` and `pyjwt[crypto]`.
 
 ```python
 ISIK = {
@@ -183,25 +184,44 @@ ISIK = {
             "PUSH": {
                 "APNS": {"TEAM_ID": "...", "KEY_ID": "...", "KEY": os.environ["APNS_KEY"], "TOPIC": "com.acme.app"},
                 "FCM": {"CREDENTIALS": json.loads(os.environ["FCM_SERVICE_ACCOUNT"])},
+                "WEB": {"VAPID_KEY": os.environ["VAPID_KEY"], "SUBJECT": "mailto:push@acme.example"},
             },
         },
     },
 }
 ```
 
-Either service, or both. `KEY` is the `.p8` key's PEM; `TOPIC` the app's bundle id, which a device's own
+Any of the three. `KEY` is the `.p8` key's PEM; `TOPIC` the app's bundle id, which a device's own
 `app_id` overrides. `CREDENTIALS` is the Firebase service account's JSON (parsed, or as a string), its
-project named by `project_id` unless `PROJECT_ID` says otherwise. A kind sent on push with neither set is
-refused at startup.
+project named by `project_id` unless `PROJECT_ID` says otherwise. `VAPID_KEY` is a P-256 private key's PEM
+(`openssl ecparam -name prime256v1 -genkey | openssl pkcs8 -topk8 -nocrypt`), and `SUBJECT` a `mailto:` or
+`https:` URL a push service can reach you at. A kind sent on push with none set, or a `VAPID_KEY` that isn't a
+P-256 key, is refused at startup.
 
 **Devices.** `Device` (in the audience app, swappable as `"DEVICE_MODEL"`) is one app
-install: `platform` (`apns` or `fcm`), `token`, `environment` (`production`, or `sandbox` for a development
-build's APNs token - the two hosts refuse each other's), `app_id`, `is_active` and `last_seen_at`. A token
+install: `platform` (`apns`, `fcm` or `web`), `token`, `environment` (`production`, or `sandbox` for a development
+build's APNs token - the two hosts refuse each other's), `app_id`, `p256dh` and `auth` (a browser's), `is_active`
+and `last_seen_at`. A token
 is unique on its platform: `register_device(user, platform, token, environment=..., app_id=...)` makes the
 device, or - registered before, by anyone - moves it to `user` and wakes it, since whoever registers a token
 is signed in on that phone now. Call it whenever the app starts or its token changes, or route
 [`DeviceViewSet`](rest.md#deviceviewset). `forget_devices(user)` forgets them all - at a sign-out
 everywhere, say. A user with no device gets no push; the inbox is the record.
+
+**A browser.** Its push subscription is a device: `platform="web"`, its `endpoint` as the `token`, and its
+`keys.p256dh` and `keys.auth` - what `subscription.toJSON()` gives - registered with
+`register_device(user, Platform.WEB, endpoint, p256dh=..., auth=...)` or the viewset. A subscription that isn't
+one - an endpoint that isn't https, keys that aren't a P-256 point and a 16-byte secret - is refused
+(`DeviceRefused`), and the database holds a web device to its keys. The browser subscribes with
+`applicationServerKey` set to `vapid_public_key()` (in `channels.push`), the VAPID key's public half.
+
+A web push is the JSON `{title, body, data, tag, badge}` - `tag` the collapse id, `badge` the unread count -
+encrypted to the subscription's keys (RFC 8291, `aes128gcm`), afresh each time, and signed with the VAPID key
+(RFC 8292) for the push service's origin, kept until the last hour of its twelve. Its `TTL` is the kind's, else
+four weeks, the most push services keep one; `Topic` collapses it as the kind says; `Urgency` is `high`. The
+project's service worker shows it - isik sends, the page decides how it looks. The endpoint is a URL a user
+gave, so a web push goes out as a webhook does: only to a public address, unless `ALLOW_PRIVATE_TARGETS` says
+otherwise, never redirected, through `WEBHOOK_PROXY` when it's set.
 
 **What a push says.** The kind's `title`, else its `label`, over its `message` - in the recipient's language
 (`RECIPIENT_LANGUAGE`). Its data, for the app to open the right screen: `notice`, `kind`, `variant`,
@@ -210,9 +230,11 @@ everywhere, say. A user with no device gets no push; the inbox is the record.
 those - each with its reason - `collapse=`, `ttl=` and `badge=True`, the user's unread inbox count.
 
 **A dead token.** APNs answering 410, `BadDeviceToken`, `DeviceTokenNotForTopic` or `Unregistered`, or FCM
-`UNREGISTERED` or an `INVALID_ARGUMENT` on the token, deactivates the device: its delivery is abandoned,
+`UNREGISTERED` or an `INVALID_ARGUMENT` on the token, or a browser's push service answering 404 or 410,
+deactivates the device: its delivery is abandoned,
 and it gets no more until the app registers it again. Nothing else deactivates one - a refusal of isik's
-credentials (`InvalidProviderToken`, `SENDER_ID_MISMATCH`, Google refusing the service account) is
+credentials (`InvalidProviderToken`, `SENDER_ID_MISMATCH`, Google refusing the service account, a push
+service answering 401 or 403 to the VAPID token) is
 permanent for the delivery and leaves every device be, since it's yours to fix, not the phone's. An expired
 token, isik's own, is made again on the next try. A busy service (`RETRYABLE_STATUSES`) is tried again.
 

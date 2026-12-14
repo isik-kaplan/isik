@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-14
+
+### Added
+
+- Web push: browsers as a third push platform beside APNs and FCM. `Platform.WEB`; a browser registers its push
+  subscription as a device - its endpoint as the `token`, with its `p256dh` and `auth` keys - through
+  `register_device()` or `DeviceViewSet`, refused with `DeviceRefused` unless it is one. A web push is encrypted to
+  the subscription's keys (RFC 8291) and signed with `PUSH['WEB']`'s VAPID key (RFC 8292), whose public half is
+  `vapid_public_key()`. It goes out through the webhook guard - public addresses only, no redirects. A push service
+  answering 404 or 410 deactivates the device; 401 or 403 fails the delivery and leaves the device be.
+- `AbstractDevice.p256dh` and `.auth`, and a check constraint holding a web device to both
+  (`isik_notifications_audience.0005_web_push`). A project owning its device model makes a migration.
+- `isik.E014` refuses `PUSH['WEB']` missing `VAPID_KEY` or `SUBJECT`, or a `VAPID_KEY` that isn't a P-256 key.
+
 ## [0.70.0] - 2026-12-12
 
 ### Added

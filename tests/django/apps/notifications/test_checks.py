@@ -4,6 +4,8 @@ import dataclasses
 
 import pgtrigger
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from django.apps import apps
 from django.db import DatabaseError
 from django.db.models import Value
@@ -25,6 +27,18 @@ from isik.django.apps.notifications.models import Notice, NoticeKindPolicy, Poli
 from isik.django.apps.notifications.partitions import Connection
 from isik.django.conf import isik_areas
 from tests.testapp.models import WidgetEvent
+
+
+def _key_pem(curve):
+    """A private key's PEM - on `curve`, or RSA's for None."""
+    key = (
+        rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        if curve is None
+        else ec.generate_private_key(curve)
+    )
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
 
 
 def test_the_test_project_has_none():
@@ -137,7 +151,7 @@ class TestTheSettings:
             (
                 {},
                 [
-                    "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM "
+                    "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS, FCM or WEB "
                     "credentials."
                 ],
             ),
@@ -154,7 +168,20 @@ class TestTheSettings:
             ),
             ({"APNS": {"TEAM_ID": "T", "KEY_ID": "K", "KEY": "pem", "TOPIC": "com.acme"}}, []),
             ({"FCM": {"CREDENTIALS": {"client_email": "x"}}}, []),
+            (
+                {"WEB": {"SUBJECT": ""}},
+                ["ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['WEB'] is missing VAPID_KEY, SUBJECT."],
+            ),
+            ({"WEB": {"VAPID_KEY": _key_pem(ec.SECP256R1()), "SUBJECT": "mailto:push@acme.example"}}, []),
+            *(
+                (
+                    {"WEB": {"VAPID_KEY": key, "SUBJECT": "mailto:push@acme.example"}},
+                    ["ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['WEB']['VAPID_KEY'] isn't a P-256 private key's PEM."],
+                )
+                for key in ("not a key", _key_pem(ec.SECP384R1()), _key_pem(None))
+            ),
         ],
+        ids=["none", "unknown", "missing", "apns", "fcm", "web-missing", "web", "web-not-pem", "web-p384", "web-rsa"],
     )
     def test_push_needs_a_services_credentials(self, settings, declaring, push, problems):
         isik_areas(settings).NOTIFICATIONS = {"CHANNELS": (Channel.INBOX, Channel.PUSH), "PUSH": push}
@@ -168,7 +195,8 @@ class TestTheSettings:
 
         assert setting_problems() == [
             "ISIK['DJANGO']['NOTIFICATIONS']['RECORD_ATTEMPTS'] is one of all, failures or none.",
-            "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM credentials.",
+            "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS, FCM or WEB "
+            "credentials.",
         ]
 
     def test_no_kind_sent_by_push_needs_no_credentials(self, settings, declaring):

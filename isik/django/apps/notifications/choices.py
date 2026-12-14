@@ -61,10 +61,14 @@ class ShardState(models.TextChoices):
 
 
 class Platform(models.TextChoices):
-    """The service a device's pushes go through - Apple's for an iOS token, Firebase's for an FCM one."""
+    """
+    The service a device's pushes go through - Apple's for an iOS token, Firebase's for an FCM one, and the
+    browser's own push service for a web push subscription.
+    """
 
     APNS = "apns", gettext_lazy("Apple Push Notification service")
     FCM = "fcm", gettext_lazy("Firebase Cloud Messaging")
+    WEB = "web", gettext_lazy("Web Push")
 
 
 class PushEnvironment(models.TextChoices):

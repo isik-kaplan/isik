@@ -4,6 +4,7 @@ answer is read, which answers deactivate a device and which leave it be, and the
 pushes.
 """
 
+import base64
 import hashlib
 import json
 import uuid
@@ -15,15 +16,18 @@ from urllib.parse import parse_qs
 import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from django.db import IntegrityError
 from django.utils import timezone, translation
 
 from isik.django.apps.notifications import kinds as kinds_module
 from isik.django.apps.notifications import pipeline
-from isik.django.apps.notifications.audience.helpers import forget_devices, register_device, subscribe
+from isik.django.apps.notifications.audience.helpers import DeviceRefused, forget_devices, register_device, subscribe
 from isik.django.apps.notifications.audience.models import Device, InboxItem
-from isik.django.apps.notifications.channels import Channel, push
+from isik.django.apps.notifications.channels import Channel, guard, push
 from isik.django.apps.notifications.choices import Platform, PushEnvironment, Source
 from isik.django.apps.notifications.kinds import PushContent, PushDataField, raise_notice
 from isik.django.apps.notifications.models import (
@@ -62,6 +66,38 @@ ACCOUNT = {
 TOKEN = "a" * 64
 NOW = 1_800_000_000
 
+_VAPID = ec.generate_private_key(ec.SECP256R1())
+WEB = {"VAPID_KEY": _pem(_VAPID), "SUBJECT": "mailto:push@acme.example"}
+# A browser's subscription: the key pair and secret it made, and the endpoint its push service gave it.
+_BROWSER = ec.generate_private_key(ec.SECP256R1())
+_SECRET = bytes(range(16))
+ENDPOINT = "https://push.example/send/abc"
+
+
+def _b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _point(key):
+    return key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+
+
+P256DH, AUTH = _b64(_point(_BROWSER)), _b64(_SECRET)
+
+
+def decrypted(body):
+    """A web push's body read as the browser reads it - RFC 8291, with its private key and secret."""
+    salt, size, length = body[:16], int.from_bytes(body[16:20], "big"), body[20]
+    sender, sealed = body[21 : 21 + length], body[21 + length :]
+    shared = _BROWSER.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), sender))
+    info = b"WebPush: info\x00" + _point(_BROWSER) + sender
+    keying = HKDF(hashes.SHA256(), 32, salt=_SECRET, info=info).derive(shared)
+    key = HKDF(hashes.SHA256(), 16, salt=salt, info=b"Content-Encoding: aes128gcm\x00").derive(keying)
+    nonce = HKDF(hashes.SHA256(), 12, salt=salt, info=b"Content-Encoding: nonce\x00").derive(keying)
+    plain = AESGCM(key).decrypt(nonce, sealed, None)
+    assert (size, length, plain[-1:]) == (4096, 65, b"\x02")
+    return json.loads(plain[:-1])
+
 
 class Services:
     """APNs, FCM and Google's token endpoint, faked: every request kept, each answered from `answers` or by default."""
@@ -90,12 +126,13 @@ def services(monkeypatch, settings):
     """The push channel on, with both services' credentials, talking to fakes - at a clock of NOW."""
     faked = Services()
     monkeypatch.setattr(push, "client", lambda: httpx.Client(transport=httpx.MockTransport(faked)))
+    monkeypatch.setattr(push, "web_client", lambda: httpx.Client(transport=httpx.MockTransport(faked)))
     monkeypatch.setattr(push, "_tokens", {})
     monkeypatch.setattr(push.time, "time", lambda: NOW)
     isik_areas(settings).NOTIFICATIONS = {
         **isik_areas(settings).NOTIFICATIONS,
         "CHANNELS": (Channel.INBOX, Channel.EMAIL, Channel.WEBHOOK, Channel.PUSH),
-        "PUSH": {"APNS": APNS, "FCM": {"CREDENTIALS": ACCOUNT}},
+        "PUSH": {"APNS": APNS, "FCM": {"CREDENTIALS": ACCOUNT}, "WEB": WEB},
         "RECORD_ATTEMPTS": "all",
     }
     # Each kind sent by push as it's sent to the inbox - the channel they name it for, push being on now.
@@ -124,6 +161,11 @@ def phone(alice):
 @pytest.fixture
 def android(alice):
     return register_device(alice, Platform.FCM, "fcm-token")
+
+
+@pytest.fixture
+def browser(alice):
+    return register_device(alice, Platform.WEB, ENDPOINT, p256dh=P256DH, auth=AUTH)
 
 
 @pytest.fixture
@@ -484,6 +526,230 @@ class TestFcm:
         assert list(push._tokens) == [("apns", "TEAM123", "KEY456")]
         attempt = DeliveryAttempt.objects.get(delivery=delivery)
         assert (attempt.error, attempt.status_code) == ("FCM found the access token expired.", 401)
+
+
+class TestWeb:
+    def test_what_it_sends(self, remind, browser, services):
+        delivery = remind(browser)
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.SENT
+
+        (request,) = services.sent()
+        assert (request.method, str(request.url)) == ("POST", ENDPOINT)
+        assert {name: request.headers[name] for name in ("ttl", "urgency", "content-encoding", "content-type")} == {
+            "ttl": str(28 * 24 * 60 * 60),
+            "urgency": "high",
+            "content-encoding": "aes128gcm",
+            "content-type": "application/octet-stream",
+        }
+        assert "topic" not in request.headers
+        # As HTTP/2 has them: lowercase.
+        ours = {b"ttl", b"urgency", b"content-encoding", b"content-type", b"authorization"}
+        assert ours <= {name for name, _ in request.headers.raw}
+        assert decrypted(request.content) == {
+            "title": "Daily reminder",
+            "body": "Your daily reminder: Bob's parcel.",
+            "data": {
+                "notice": str(delivery.notice_id),
+                "kind": "parcel_reminder",
+                "variant": "daily",
+            },
+        }
+
+    def test_signed_with_the_vapid_key_for_its_push_services_origin(self, remind, browser, services):
+        pipeline.send(remind(browser).pk)
+
+        scheme, token, key = services.sent()[0].headers["authorization"].replace(",", "").split(" ")
+        assert (scheme, key) == ("vapid", f"k={push.vapid_public_key()}")
+        assert jwt.decode(
+            token[2:],
+            _VAPID.public_key(),
+            algorithms=["ES256"],
+            audience="https://push.example",
+            options={"verify_exp": False},
+        ) == {
+            "aud": "https://push.example",
+            "exp": NOW + 12 * 60 * 60,
+            "sub": "mailto:push@acme.example",
+        }
+        assert push.vapid_public_key() == _b64(_point(_VAPID))
+
+    def test_each_push_encrypted_afresh(self, remind, browser, services):
+        pipeline.send(remind(browser).pk)
+        pipeline.send(remind(browser).pk)
+
+        first, second = (request.content for request in services.sent())
+        assert first[:16] != second[:16]
+        assert first[21:86] != second[21:86]
+
+    def test_one_vapid_token_an_origin_until_its_last_hour(self, alice, remind, browser, services, monkeypatch):
+        elsewhere = register_device(alice, Platform.WEB, "https://other.example/x", p256dh=P256DH, auth=AUTH)
+        pipeline.send(remind(browser).pk)
+        pipeline.send(remind(elsewhere).pk)
+        monkeypatch.setattr(push.time, "time", lambda: NOW + 11 * 60 * 60 - 1)
+        pipeline.send(remind(browser).pk)
+        monkeypatch.setattr(push.time, "time", lambda: NOW + 11 * 60 * 60)
+        pipeline.send(remind(browser).pk)
+
+        tokens = [request.headers["authorization"].split(",")[0] for request in services.sent()]
+        assert (tokens[0] == tokens[2], tokens[0] != tokens[1], tokens[0] != tokens[3]) == (True, True, True)
+
+    def test_the_attempt_keeps_no_credentials(self, remind, browser, services):
+        delivery = remind(browser)
+        # What push services answer a push they took.
+        services.answers.append(httpx.Response(201))
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.SENT
+
+        attempt = DeliveryAttempt.objects.get(delivery=delivery)
+        assert attempt.request == {
+            "method": "POST",
+            "url": ENDPOINT,
+            "headers": {
+                "ttl": str(28 * 24 * 60 * 60),
+                "urgency": "high",
+                "content-encoding": "aes128gcm",
+                "content-type": "application/octet-stream",
+            },
+            "body": {
+                "title": "Daily reminder",
+                "body": "Your daily reminder: Bob's parcel.",
+                "data": {"notice": str(delivery.notice_id), "kind": "parcel_reminder", "variant": "daily"},
+            },
+        }
+        assert attempt.status_code == 201
+
+    def test_collapsed_kept_and_badged_as_its_kind_says(self, alice, remind, browser, services, monkeypatch):
+        InboxItem.objects.create(user=alice, kind=kind_named("parcel_reminder"), delivery_id=uuid.uuid4())
+        with pushing(monkeypatch, collapse="kind", ttl=timedelta(hours=2), badge=True):
+            pipeline.send(remind(browser).pk)
+
+        (request,) = services.sent()
+        digest = hashlib.sha1(b"parcel_reminder").digest()
+        assert (request.headers["ttl"], request.headers["topic"]) == ("7200", _b64(digest))
+        assert len(request.headers["topic"]) <= 32
+        payload = decrypted(request.content)
+        assert (payload["tag"], payload["badge"]) == (digest.hex(), 1)
+        assert DeliveryAttempt.objects.get().request["headers"]["topic"] == _b64(digest)
+
+    def test_a_private_kind_says_no_more_than_its_label(self, remind, browser, services, monkeypatch):
+        with pushing(monkeypatch, private=True):
+            pipeline.send(remind(browser).pk)
+
+        (request,) = services.sent()
+        assert set(decrypted(request.content)) == {"title", "data"}
+
+    def test_a_forgotten_vapid_token_is_made_anew(self, remind, browser, services):
+        pipeline.send(remind(browser).pk)
+        push.forget_token("web")
+        pipeline.send(remind(browser).pk)
+
+        first, second = (request.headers["authorization"] for request in services.sent())
+        assert first != second
+
+    def test_keys_are_base64url_unpadded(self):
+        assert (push._b64(b"\x00\x00\x17"), push._b64(b"\xfb\xff")) == ("AAAX", "-_8")
+        assert (push._unb64("AAAX"), push._unb64("-_8")) == (b"\x00\x00\x17", b"\xfb\xff")
+
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_a_subscription_gone_deactivates_the_device(self, remind, browser, services, status):
+        delivery = remind(browser)
+        services.answers.append(httpx.Response(status))
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.ABANDONED
+        assert DeliveryAttempt.objects.get(delivery=delivery).error == (
+            f"The push service says the subscription is gone ({status}) - the device is deactivated."
+        )
+        assert Device.objects.get(pk=browser.pk).is_active is False
+        assert DeliveryAttempt.objects.get(delivery=delivery).status_code == status
+
+    @pytest.mark.parametrize("status", [401, 403])
+    def test_a_refused_vapid_token_leaves_the_device_be(self, remind, browser, services, status):
+        delivery = remind(browser)
+        services.answers.append(httpx.Response(status))
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.ABANDONED
+        assert DeliveryAttempt.objects.get(delivery=delivery).error == (
+            f"The push service refused the VAPID token ({status})."
+        )
+        assert DeliveryAttempt.objects.get(delivery=delivery).status_code == status
+        assert Device.objects.get(pk=browser.pk).is_active is True
+
+    @pytest.mark.parametrize(("status", "state"), [(413, DeliveryState.ABANDONED), (503, DeliveryState.PENDING)])
+    def test_any_other_answer_is_tried_again_while_its_retryable(self, remind, browser, services, status, state):
+        delivery = remind(browser)
+        services.answers.append(httpx.Response(status))
+
+        assert pipeline.send(delivery.pk).state == state
+        attempt = DeliveryAttempt.objects.get(delivery=delivery)
+        assert (attempt.error, attempt.status_code) == (f"The push service answered {status}.", status)
+        assert Device.objects.get(pk=browser.pk).is_active is True
+
+    def test_an_endpoint_at_an_address_it_may_not_reach_is_given_up(self, remind, browser, services):
+        delivery = remind(browser)
+        services.answers.append(guard.RefusedTarget("private"))
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.ABANDONED
+        assert DeliveryAttempt.objects.get(delivery=delivery).error == (
+            "The endpoint is refused: it resolves to a private address."
+        )
+
+    def test_its_client_goes_out_through_the_guard(self, settings, monkeypatch):
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "ENDPOINT_TIMEOUT": 7}
+        monkeypatch.setattr(guard, "transport", lambda: "guarded")
+        monkeypatch.setattr(push.httpx, "Client", lambda **made: made)
+        push.web_client.cache_clear()
+        try:
+            assert push.web_client() == {"transport": "guarded", "timeout": 7, "trust_env": False}
+            assert push.web_client() is push.web_client()
+        finally:
+            push.web_client.cache_clear()
+
+
+class TestAWebSubscription:
+    def test_is_registered_with_its_keys(self, alice):
+        device = register_device(alice, Platform.WEB, ENDPOINT, p256dh=P256DH, auth=AUTH)
+
+        assert Device.objects.values_list("token", "p256dh", "auth").get(pk=device.pk) == (ENDPOINT, P256DH, AUTH)
+
+    @pytest.mark.parametrize(
+        ("endpoint", "p256dh", "auth", "refusal"),
+        [
+            ("http://push.example/x", P256DH, AUTH, "A web push subscription's endpoint is an https URL."),
+            (ENDPOINT, "", AUTH, "A web push subscription's p256dh is an uncompressed P-256 public key, base64url."),
+            (ENDPOINT, "!!", AUTH, "A web push subscription's p256dh is an uncompressed P-256 public key, base64url."),
+            (
+                ENDPOINT,
+                "A" * 87,
+                AUTH,
+                "A web push subscription's p256dh is an uncompressed P-256 public key, base64url.",
+            ),
+            (
+                ENDPOINT,
+                P256DH[:-2],
+                AUTH,
+                "A web push subscription's p256dh is an uncompressed P-256 public key, base64url.",
+            ),
+            (ENDPOINT, P256DH, "", "A web push subscription's auth is a 16-byte secret, base64url."),
+            (ENDPOINT, P256DH, AUTH + "AA", "A web push subscription's auth is a 16-byte secret, base64url."),
+        ],
+        ids=["http", "no-key", "not-base64", "compressed", "short-key", "no-secret", "long-secret"],
+    )
+    def test_refused_unless_its_one(self, alice, endpoint, p256dh, auth, refusal):
+        with pytest.raises(DeviceRefused, match=f"^{refusal}$") as refused:
+            register_device(alice, Platform.WEB, endpoint, p256dh=p256dh, auth=auth)
+
+        assert refused.value.code == "device_refused"
+        assert not Device.objects.exists()
+
+    def test_held_to_its_keys_by_the_database(self, alice):
+        with pytest.raises(IntegrityError, match="isik_device_web_keys"):
+            Device.objects.create(user=alice, platform=Platform.WEB, token=ENDPOINT, p256dh=P256DH)
+
+    def test_off_the_web_needs_no_keys(self, alice):
+        device = register_device(alice, Platform.FCM, "plain")
+
+        assert (device.p256dh, device.auth) == ("", "")
 
 
 class TestWhatItSays:

@@ -81,7 +81,7 @@ The caller's own devices - where pushes go.
 | route | |
 |---|---|
 | `GET /` | them, with `is_active` false for one whose token its service said is dead |
-| `POST /` | `{platform, token, environment, app_id}` - registers it, with `register_device()`: made, or, registered before by anyone, made the caller's and active again - `201` either way; no key needed |
+| `POST /` | `{platform, token, environment, app_id}` - registers it, with `register_device()`: made, or, registered before by anyone, made the caller's and active again - `201` either way; no key needed. A browser posts `{platform: "web", token: <its subscription's endpoint>, p256dh, auth}` - `400` unless they're a push subscription; `auth` is never shown back |
 | `DELETE /{id}/` | forgets one - at sign-out on that phone; no `If-Match` needed |
 
 An app posts its token whenever it starts or the token changes: registering is idempotent, so neither a key

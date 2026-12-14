@@ -3,6 +3,9 @@ Changing a user's subscriptions - their own choices, and, on a forceable subscri
 reading and marking their inbox, and registering and forgetting the devices pushes go to.
 """
 
+import base64
+import binascii
+
 from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -16,7 +19,7 @@ from isik.django.apps.notifications.audience.swapping import (
     get_inbox_item_model,
     get_subscription_model,
 )
-from isik.django.apps.notifications.choices import CHOSEN, PushEnvironment
+from isik.django.apps.notifications.choices import CHOSEN, Platform, PushEnvironment
 from isik.django.apps.notifications.swapping import get_kind_policy_model
 
 
@@ -259,12 +262,46 @@ def mark_read(items):
     return items.filter(read_at__isnull=True).update(read_at=timezone.now())
 
 
-def register_device(user, platform, token, *, environment=PushEnvironment.PRODUCTION, app_id=""):
+class DeviceRefused(ValueError):
+    """Why a device can't be registered. `code` says which refusal it is, for a client."""
+
+    code = "device_refused"
+
+
+def _key_bytes(value, refusal):
+    try:
+        # Padding past what's missing is ignored - two is the most a base64 text lacks.
+        return base64.urlsafe_b64decode(value + "==")
+    except (binascii.Error, ValueError, TypeError):
+        raise DeviceRefused(refusal) from None
+
+
+def check_web_subscription(endpoint, p256dh, auth):
+    """
+    Raises `DeviceRefused` unless `endpoint`, `p256dh` and `auth` are a browser's push subscription - an https
+    endpoint, an uncompressed P-256 public key and a 16-byte secret, the keys base64url as `toJSON()` gives them.
+    A key that's None is missing, and refused.
+    """
+    if not endpoint.startswith("https://"):
+        raise DeviceRefused(_("A web push subscription's endpoint is an https URL."))
+    refusal = _("A web push subscription's p256dh is an uncompressed P-256 public key, base64url.")
+    public = _key_bytes(p256dh, refusal)
+    if len(public) != 65 or public[0] != 4:
+        raise DeviceRefused(refusal)
+    refusal = _("A web push subscription's auth is a 16-byte secret, base64url.")
+    if len(_key_bytes(auth, refusal)) != 16:
+        raise DeviceRefused(refusal)
+
+
+def register_device(user, platform, token, *, environment=PushEnvironment.PRODUCTION, app_id="", p256dh="", auth=""):
     """
     Registers `token` - an app install's, on `platform` - as `user`'s device: made, or, already known, moved
     to `user` and active again, since a token is one install and whoever registers it is signed in on it now.
-    Returns the device.
+    A browser registers its push subscription: its endpoint as `token`, with its `p256dh` and `auth` keys -
+    refused (`DeviceRefused`) unless they're one. Returns the device.
     """
+    if platform == Platform.WEB:
+        check_web_subscription(token, p256dh, auth)
     device, _made = get_device_model()._default_manager.update_or_create(
         platform=platform,
         token=token,
@@ -272,6 +309,8 @@ def register_device(user, platform, token, *, environment=PushEnvironment.PRODUC
             "user": user,
             "environment": environment,
             "app_id": app_id,
+            "p256dh": p256dh,
+            "auth": auth,
             "is_active": True,
             "last_seen_at": timezone.now(),
         },

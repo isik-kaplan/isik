@@ -1,12 +1,18 @@
 """
-Push, to people's phones: each active device of each user a notice reaches gets a delivery of its own, sent
-straight to its platform's service over HTTP/2 - APNs for an iOS token, FCM for a Firebase one - with no
-middleman. `PUSH` holds each service's credentials:
+Push, to people's phones and browsers: each active device of each user a notice reaches gets a delivery of its
+own, sent straight to its platform's service - APNs for an iOS token, FCM for a Firebase one, over HTTP/2, and
+a browser's own push service for a web push subscription - with no middleman. `PUSH` holds each service's
+credentials:
 
     "PUSH": {
         "APNS": {"TEAM_ID": "...", "KEY_ID": "...", "KEY": "<the .p8 key's PEM>", "TOPIC": "com.acme.app"},
         "FCM": {"CREDENTIALS": {<the service account's JSON, parsed>}},
+        "WEB": {"VAPID_KEY": "<a P-256 private key's PEM>", "SUBJECT": "mailto:push@acme.example"},
     }
+
+A web push is encrypted to its subscription's keys (RFC 8291) and signed with the VAPID key (RFC 8292), whose
+public half - `vapid_public_key()` - is the `applicationServerKey` a browser subscribes with. Its endpoint is a
+URL a user gave, so it goes out as a webhook does: only to a public address (`guard.py`), never redirected.
 
 A push says what its kind's text says - its title, else its label, over its message - in the recipient's
 language (`RECIPIENT_LANGUAGE`), and carries the notice's kind, variant and subject for the app to open: see
@@ -17,9 +23,11 @@ deactivated, and gets nothing more. A refusal of isik's credentials fails the de
 device be: it's the project's to fix, not the phone's.
 """
 
+import base64
 import functools
 import hashlib
 import json
+import os
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -32,7 +40,7 @@ from isik._internal.translation import gettext as _
 from isik.django.apps.notifications import conf
 from isik.django.apps.notifications.audience.helpers import unread
 from isik.django.apps.notifications.audience.swapping import get_device_model
-from isik.django.apps.notifications.channels import Channel, Outcome, Target
+from isik.django.apps.notifications.channels import Channel, Outcome, Target, guard
 from isik.django.apps.notifications.choices import Platform, PushEnvironment
 from isik.django.apps.notifications.partitions import in_partition
 from isik.django.apps.notifications.swapping import get_push_delivery_model
@@ -40,9 +48,14 @@ from isik.django.apps.notifications.swapping import get_push_delivery_model
 
 check_extra("push", "h2")
 check_extra("push", "jwt")
+check_extra("push", "cryptography")
 
 import httpx  # noqa: E402
 import jwt  # noqa: E402
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF  # noqa: E402
 
 
 APNS_HOSTS = {
@@ -58,6 +71,14 @@ FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 # An FCM access token is used until this long before Google says it expires.
 FCM_TOKEN_MARGIN = 5 * 60
+# A VAPID token says it expires this long after it's made - push services refuse one good for more than a day -
+# and is used for all but the last hour of it.
+VAPID_TOKEN_LIFETIME = 12 * 60 * 60
+VAPID_TOKEN_MARGIN = 60 * 60
+# A web push with no TTL of its own is kept as long as push services keep one: four weeks, FCM's most.
+WEB_PUSH_LONGEST_TTL = 28 * 24 * 60 * 60
+# The size of the one record a web push's payload is encrypted into - the 4096 bytes push services take.
+WEB_PUSH_RECORD_SIZE = 4096
 
 # {(service, account): (token, the time.time() it's good until)} - one per worker, as the client is.
 _tokens = {}
@@ -131,8 +152,71 @@ def fcm_token(config):
     return _cached(("fcm", account["client_email"]), make)
 
 
+def _b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _unb64(text):
+    # Padding past what's missing is ignored - two is the most a base64 text lacks.
+    return base64.urlsafe_b64decode(text + "==")
+
+
+def _uncompressed(public_key):
+    return public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+
+
+def vapid_public_key():
+    """
+    The VAPID key's public half, base64url - the `applicationServerKey` a browser subscribes to push with, so a
+    project's frontend can be given it rather than keep a copy.
+    """
+    private = serialization.load_pem_private_key(conf.setting("PUSH")["WEB"]["VAPID_KEY"].encode(), password=None)
+    return _b64(_uncompressed(private.public_key()))
+
+
+def vapid_token(config, endpoint):
+    """A VAPID token for `endpoint`'s push service - its origin the audience - kept until near its expiry."""
+    url = httpx.URL(endpoint)
+    audience = f"{url.scheme}://{url.netloc.decode()}"
+
+    def make():
+        now = int(time.time())
+        made = jwt.encode(
+            {"aud": audience, "exp": now + VAPID_TOKEN_LIFETIME, "sub": config["SUBJECT"]},
+            config["VAPID_KEY"],
+            algorithm="ES256",
+        )
+        return made, now + VAPID_TOKEN_LIFETIME - VAPID_TOKEN_MARGIN
+
+    return _cached(("web", audience), make)
+
+
+def encrypted(payload, p256dh, auth):
+    """`payload` encrypted to a subscription's keys - RFC 8291's aes128gcm, one record, a fresh key each time."""
+    receiver = _unb64(p256dh)
+    ephemeral = ec.generate_private_key(ec.SECP256R1())
+    sender = _uncompressed(ephemeral.public_key())
+    shared = ephemeral.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), receiver))
+    keying = HKDF(hashes.SHA256(), 32, salt=_unb64(auth), info=b"WebPush: info\x00" + receiver + sender).derive(shared)
+    salt = os.urandom(16)
+    key = HKDF(hashes.SHA256(), 16, salt=salt, info=b"Content-Encoding: aes128gcm\x00").derive(keying)
+    nonce = HKDF(hashes.SHA256(), 12, salt=salt, info=b"Content-Encoding: nonce\x00").derive(keying)
+    # \x02 closes the last record - and this one is the last.
+    sealed = AESGCM(key).encrypt(nonce, payload + b"\x02", None)
+    return salt + WEB_PUSH_RECORD_SIZE.to_bytes(4) + bytes([len(sender)]) + sender + sealed
+
+
+@functools.cache
+def web_client():
+    """
+    The worker's client for web push - on the webhook guard's transport, since a subscription's endpoint is a
+    URL a user gave: only a public address, no redirect, no proxy from the environment.
+    """
+    return httpx.Client(transport=guard.transport(), timeout=conf.setting("ENDPOINT_TIMEOUT"), trust_env=False)
+
+
 def forget_token(service):
-    """Drops the cached tokens of `service` - "apns" or "fcm" - so the next push makes a new one."""
+    """Drops the cached tokens of `service` - "apns", "fcm" or "web" - so the next push makes a new one."""
     for key in [key for key in _tokens if key[0] == service]:
         del _tokens[key]
 
@@ -302,7 +386,50 @@ def send_fcm(device, push, delivery):
     return Sent(Outcome(succeeded=False, permanent=not retryable(response.status_code), error=said, **failed))
 
 
-SENDERS = {Platform.APNS: send_apns, Platform.FCM: send_fcm}
+# What a push service answers for a subscription gone - unsubscribed, or expired.
+WEB_DEAD = (404, 410)
+# What it answers for a VAPID token it won't take - the project's key or subject, not the browser.
+WEB_REFUSED = (401, 403)
+
+
+def send_web(device, push, delivery):
+    """Sends `push` to a browser's push subscription, encrypted to its keys and signed with the VAPID key."""
+    config = conf.setting("PUSH")["WEB"]
+    payload = {
+        "title": push.title,
+        **({"body": push.body} if push.body else {}),
+        "data": push.data,
+        **({"tag": push.collapse_id} if push.collapse_id else {}),
+        **({"badge": push.badge} if push.badge is not None else {}),
+    }
+    headers = {
+        "ttl": str(push.ttl if push.ttl is not None else WEB_PUSH_LONGEST_TTL),
+        "urgency": "high",
+        "content-encoding": "aes128gcm",
+        "content-type": "application/octet-stream",
+        # A topic is 32 URL-safe characters at most: the collapse id's digest, base64url, is 27.
+        **({"topic": _b64(bytes.fromhex(push.collapse_id))} if push.collapse_id else {}),
+    }
+    request = {"method": "POST", "url": device.token, "headers": headers, "body": payload}
+    body = encrypted(json.dumps(payload).encode(), device.p256dh, device.auth)
+    authorization = f"vapid t={vapid_token(config, device.token)}, k={vapid_public_key()}"
+    response = web_client().post(device.token, content=body, headers={**headers, "authorization": authorization})
+    failed = {"status_code": response.status_code, "request": request, "response": _answered(response)}
+    if response.is_success:
+        return Sent(Outcome(succeeded=True, **failed))
+    if response.status_code in WEB_DEAD:
+        error = _("The push service says the subscription is gone (%(status)s) - the device is deactivated.") % {
+            "status": response.status_code
+        }
+        return Sent(Outcome(succeeded=False, permanent=True, error=error, **failed), dead=True)
+    if response.status_code in WEB_REFUSED:
+        error = _("The push service refused the VAPID token (%(status)s).") % {"status": response.status_code}
+        return Sent(Outcome(succeeded=False, permanent=True, error=error, **failed))
+    error = _("The push service answered %(status)s.") % {"status": response.status_code}
+    return Sent(Outcome(succeeded=False, permanent=not retryable(response.status_code), error=error, **failed))
+
+
+SENDERS = {Platform.APNS: send_apns, Platform.FCM: send_fcm, Platform.WEB: send_web}
 
 
 class PushChannel(Channel):
@@ -348,6 +475,8 @@ class PushChannel(Channel):
             sent = SENDERS[device.platform](device, push, delivery)
         except Refused as refused:
             return Outcome(succeeded=False, permanent=not refused.retry, error=str(refused))
+        except guard.RefusedTarget as refused:
+            return Outcome(succeeded=False, permanent=True, error=str(refused))
         except httpx.HTTPError as error:
             return Outcome(succeeded=False, error=f"{type(error).__name__}: {error}")
         if sent.dead:

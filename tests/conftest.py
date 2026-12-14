@@ -165,6 +165,7 @@ def memoized():
         notifications.delivery_serializer,
         notifications.device_serializer,
         push.client,
+        push.web_client,
         permissions._vocabulary_of,
         engine._build_environment,
         engine._compile,

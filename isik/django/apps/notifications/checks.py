@@ -345,7 +345,11 @@ def _undeclared_problems():
 
 
 # {service: the keys its credentials need} - FCM's PROJECT_ID is optional, its service account naming one.
-PUSH_CREDENTIALS = {"APNS": ("TEAM_ID", "KEY_ID", "KEY", "TOPIC"), "FCM": ("CREDENTIALS",)}
+PUSH_CREDENTIALS = {
+    "APNS": ("TEAM_ID", "KEY_ID", "KEY", "TOPIC"),
+    "FCM": ("CREDENTIALS",),
+    "WEB": ("VAPID_KEY", "SUBJECT"),
+}
 
 
 def _push_problems():
@@ -359,7 +363,10 @@ def _push_problems():
         ]
     if not push:
         return [
-            _("A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS or FCM credentials.")
+            _(
+                "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS, FCM or WEB "
+                "credentials."
+            )
         ]
     problems = []
     for service, needed in PUSH_CREDENTIALS.items():
@@ -369,7 +376,22 @@ def _push_problems():
                 _("ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['%(service)s'] is missing %(keys)s.")
                 % {"service": service, "keys": ", ".join(missing)}
             )
+    if push.get("WEB", {}).get("VAPID_KEY") and not _is_p256_key(push["WEB"]["VAPID_KEY"]):
+        problems.append(
+            _("ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['WEB']['VAPID_KEY'] isn't a P-256 private key's PEM.")
+        )
     return problems
+
+
+def _is_p256_key(pem):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    try:
+        key = serialization.load_pem_private_key(pem.encode(), password=None)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(key, ec.EllipticCurvePrivateKey) and isinstance(key.curve, ec.SECP256R1)
 
 
 def _channel_problems(kind):
