@@ -125,6 +125,11 @@ def test_each_operation_documents_what_it_does():
     ):
         assert body(path, "post") is None, path
     assert answer("/inbox/read-all/", "post") == {"$ref": "#/components/schemas/Marked"}
+    assert answer("/devices/web-push-key/", "get") == {"$ref": "#/components/schemas/WebPushKey"}
+    assert body("/devices/forget/", "post")["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ForgottenDevice"
+    }
+    assert set(paths["/devices/forget/"]["post"]["responses"]) == {"204"}
     assert answer("/kinds/", "get") == {"type": "array", "items": {"$ref": "#/components/schemas/NoticeKind"}}
     assert answer("/subscriptions/", "post", "201") == {"$ref": "#/components/schemas/Subscription"}
     assert answer("/unscoped-endpoints/{id}/unpark/", "post") == {"$ref": "#/components/schemas/Endpoint"}
@@ -143,6 +148,7 @@ def test_what_answers_a_list_or_one_is_documented_so_under_any_paginator(paginat
 
     assert answer("/kinds/", "get")["type"] == "array"
     assert answer("/inbox/read-all/", "post") == {"$ref": "#/components/schemas/Marked"}
+    assert answer("/devices/web-push-key/", "get") == {"$ref": "#/components/schemas/WebPushKey"}
     for path in (
         "/inbox/{id}/read/",
         "/unscoped-endpoints/{id}/rotate-secret/",

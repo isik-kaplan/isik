@@ -83,6 +83,8 @@ The caller's own devices - where pushes go.
 | `GET /` | them, with `is_active` false for one whose token its service said is dead |
 | `POST /` | `{platform, token, environment, app_id}` - registers it, with `register_device()`: made, or, registered before by anyone, made the caller's and active again - `201` either way; no key needed. A browser posts `{platform: "web", token: <its subscription's endpoint>, p256dh, auth}` - `400` unless they're a push subscription; `auth` is never shown back |
 | `DELETE /{id}/` | forgets one - at sign-out on that phone; no `If-Match` needed |
+| `POST forget/` | `{platform, token}` - forgets the caller's device with that token, with `forget_device()`; `204` whether there was one or not, and another's is left be; neither key nor `If-Match` needed |
+| `GET web-push-key/` | `{vapid_public_key}` - the VAPID key's public half a browser subscribes with, or `null` without `PUSH['WEB']` |
 
 An app posts its token whenever it starts or the token changes: registering is idempotent, so neither a key
 nor a version is asked for.

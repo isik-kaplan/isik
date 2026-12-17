@@ -318,6 +318,14 @@ def register_device(user, platform, token, *, environment=PushEnvironment.PRODUC
     return device
 
 
+def forget_device(user, platform, token):
+    """
+    Forgets `user`'s device with `token` on `platform` - at signing out in that browser or app, say. Another's
+    device with that token is left be. Returns whether one was forgotten.
+    """
+    return get_device_model()._default_manager.filter(user=user, platform=platform, token=token).delete()[0] > 0
+
+
 def forget_devices(user):
     """Forgets every device of `user`, so no push reaches them - at signing out everywhere, say. Returns how many."""
     return get_device_model()._default_manager.filter(user=user).delete()[0]

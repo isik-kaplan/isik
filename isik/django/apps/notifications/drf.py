@@ -46,6 +46,7 @@ from isik.django.apps.notifications.audience.helpers import (
     DeviceRefused,
     SubscriptionRefused,
     check_web_subscription,
+    forget_device,
     mark_read,
     register_device,
     subscribe,
@@ -637,6 +638,13 @@ def _text(text):
     return str(text) if text is not None else None
 
 
+class ForgottenDeviceSerializer(serializers.Serializer):
+    """The device `DeviceViewSet.forget` is told to forget: its platform and token."""
+
+    platform = serializers.ChoiceField(choices=Platform.choices)
+    token = serializers.CharField(max_length=4096)
+
+
 @cache
 def device_serializer(model):
     """The serializer of a device of `model`."""
@@ -686,7 +694,11 @@ class DeviceViewSet(
     model = SwappedModel(get_device_model)
     permission_classes = [IsAuthenticated]
     precondition_exempt_actions = {"destroy": _EXEMPT["forget_device"]}
-    idempotency_exempt_actions = {"create": _EXEMPT["register"], "destroy": _EXEMPT["forget_device_key"]}
+    idempotency_exempt_actions = {
+        "create": _EXEMPT["register"],
+        "destroy": _EXEMPT["forget_device_key"],
+        "forget": _EXEMPT["forget_device_key"],
+    }
 
     @none_during_schema_generation
     def get_queryset(self):
@@ -697,6 +709,39 @@ class DeviceViewSet(
 
     def perform_create(self, serializer):
         serializer.instance = register_device(self.request.user, **serializer.validated_data)
+
+    @extend_schema(
+        request=None,
+        responses=inline_serializer("WebPushKey", {"vapid_public_key": serializers.CharField(allow_null=True)}),
+    )
+    @action(detail=False, methods=["get"], url_path="web-push-key", pagination_class=None)
+    def web_push_key(self, request, *args, **kwargs):
+        """
+        The key a browser subscribes to push with - its `applicationServerKey`, base64url. Null while web push
+        isn't set up here.
+        """
+        config = conf.setting("PUSH")
+        if "WEB" not in config:
+            return Response({"vapid_public_key": None})
+        # Only with web push set up: the push extra is installed then.
+        from isik.django.apps.notifications.channels.push import vapid_public_key
+
+        return Response({"vapid_public_key": vapid_public_key()})
+
+    @extend_schema(
+        request=ForgottenDeviceSerializer,
+        responses={204: None},
+    )
+    @action(detail=False, methods=["post"])
+    def forget(self, request, *args, **kwargs):
+        """
+        Forgets your device with this token - a browser's subscription endpoint, or an app's token - at sign-out
+        there. The same answer whether there was one or not.
+        """
+        given = ForgottenDeviceSerializer(data=request.data)
+        given.is_valid(raise_exception=True)
+        forget_device(request.user, **given.validated_data)
+        return Response(status=204)
 
 
 class OwnedByCaller:

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-17
+
+### Added
+
+- `GET devices/web-push-key/` on `DeviceViewSet`: `{vapid_public_key}`, the key a browser subscribes to push with -
+  `null` without `PUSH['WEB']` - so a frontend reads it rather than keeps a copy.
+- `POST devices/forget/` on `DeviceViewSet`: `{platform, token}` forgets the caller's device with that token - at
+  sign-out in a browser, whose subscription gives its endpoint and not its id. `204` whether there was one or not;
+  another's device is left be. `forget_device(user, platform, token)` does it from code.
+
 ## [0.71.0] - 2026-12-14
 
 ### Added
