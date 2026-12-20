@@ -110,6 +110,21 @@ the same Celery task sent from anywhere else is no run of it. A start clears the
 written only over its own start (`last_task_id`, the Celery task id): a slow run ending after the next one
 started leaves the next one's start be. A run whose worker died never ends - its row says it started, and no end.
 
+A project's subclass of `Scheduler` is isik's scheduler too: `CELERY_BEAT_SCHEDULER` naming it, by path or as the
+class, merges nothing either.
+
+### Beat's heartbeat
+
+With `ISIK['DJANGO']['SCHEDULING']['HEARTBEAT']` set to a path, the scheduler touches that file after each tick.
+Beat ticks at least every `beat_max_loop_interval` (Celery's default is 300 seconds), so a file older than a few of
+them is a beat that's stuck or gone. A container's healthcheck reads it with no Django to start - here against the
+default, allowing two intervals and a minute:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "find /tmp/beat-heartbeat -mmin -11 | grep -q ."]
+```
+
 `last_run_at` and the run fields are bookkeeping fields of the row (`BOOKKEEPING_FIELDS`, see
 [models](../common/db/models.md#bookkeeping-fields)) - writing them moves neither the row's `ETag` nor its
 history.

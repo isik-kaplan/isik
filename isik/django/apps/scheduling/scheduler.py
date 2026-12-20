@@ -3,9 +3,12 @@ isik's beat scheduler - `CELERY_BEAT_SCHEDULER = "isik.django.apps.scheduling.sc
 the declared tasks, each as its row says - paused ones left out - read again every `beat_max_loop_interval`, so what
 staff change reaches beat within it. Each task's last run is kept on its row, so a restart keeps its clock. At its
 start it reconciles the rows (`state.reconcile(restart=True)`), and refuses a beat schedule of the Celery app's own
-beside the declarations, and a declaration naming a task Celery doesn't have.
+beside the declarations, and a declaration naming a task Celery doesn't have. With `HEARTBEAT` set, it touches that
+file after each tick, so a container's healthcheck reads beat's liveness from the file's age - a tick comes at least
+every `beat_max_loop_interval`.
 """
 
+import pathlib
 import time
 
 from isik._internal import check_extra
@@ -18,7 +21,7 @@ from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 from django.db import close_old_connections  # noqa: E402
 
 from isik._internal.translation import gettext as _  # noqa: E402
-from isik.django.apps.scheduling import state  # noqa: E402
+from isik.django.apps.scheduling import conf, state  # noqa: E402
 from isik.django.apps.scheduling.swapping import get_task_state_model  # noqa: E402
 from isik.django.scheduling import declared_tasks  # noqa: E402
 
@@ -45,6 +48,14 @@ class Scheduler(beat.Scheduler):
             raise ImproperlyConfigured(
                 _("Scheduled tasks name Celery tasks that don't exist: %(tasks)s.") % {"tasks": ", ".join(unknown)}
             )
+
+    def tick(self):
+        # Beat's loop calls it bare - its parameters are Celery's internal defaults.
+        interval = super().tick()
+        heartbeat = conf.configured().get("HEARTBEAT")
+        if heartbeat:
+            pathlib.Path(heartbeat).touch()
+        return interval
 
     def reserve(self, entry):
         """The entry's next run, as Celery's - with its last run written to its row, for a restart to read back."""

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-20
+
+### Added
+
+- `ISIK['DJANGO']['SCHEDULING']['HEARTBEAT']`: a path isik's beat scheduler touches after each tick, so a container's
+  healthcheck reads beat's liveness from the file's age.
+
+### Fixed
+
+- A project's subclass of isik's `Scheduler`, named by `CELERY_BEAT_SCHEDULER` by path or as the class, is isik's
+  scheduler: `merge_beat_schedule()` merged the declarations into the Celery app's beat schedule beside it, and the
+  scheduler then refused to start. `uses_isiks_scheduler()` checks the class, not its path.
+
 ## [0.72.0] - 2026-12-17
 
 ### Added

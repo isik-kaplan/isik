@@ -12,6 +12,7 @@ from celery import Celery
 from celery.schedules import crontab
 
 from isik.django import scheduling
+from isik.django.apps.scheduling.scheduler import Scheduler
 from isik.django.conf import isik_areas
 from isik.django.scheduling import (
     ISIK_TASKS,
@@ -265,6 +266,12 @@ class TestTheBeatSchedule:
         assert uses_isiks_scheduler(types.SimpleNamespace(beat_scheduler=SCHEDULER)) is True
         assert uses_isiks_scheduler(types.SimpleNamespace(beat_scheduler="celery.beat:PersistentScheduler")) is False
 
+    @pytest.mark.parametrize("named", [f"{__name__}:OwnScheduler", "own"], ids=["by-path", "the-class"])
+    def test_a_projects_subclass_of_isiks_scheduler_is_it(self, named):
+        scheduler = OwnScheduler if named == "own" else named
+
+        assert uses_isiks_scheduler(types.SimpleNamespace(beat_scheduler=scheduler)) is True
+
     def test_merged_once_the_app_is_configured(self, installed):
         installed(FEATURES)
         app = Celery("merging", set_as_current=False)
@@ -303,6 +310,10 @@ class TestTheBeatSchedule:
         )
 
         assert run.returncode == 0, run.stderr
+
+
+class OwnScheduler(Scheduler):
+    """A project's own scheduler, beat's schedule still the declarations."""
 
 
 class TestWhatBeatRuns:

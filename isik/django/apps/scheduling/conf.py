@@ -14,6 +14,8 @@ KEYS = (
     # The module declaring the project's scheduled tasks - imported wherever the declarations are read.
     "TASKS",
     "TASK_MODEL",
+    # A file the scheduler touches after each tick - its age says whether beat is alive, for a healthcheck to read.
+    "HEARTBEAT",
 )
 
 

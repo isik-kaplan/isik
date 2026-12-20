@@ -279,8 +279,15 @@ def beat_schedule():
 
 
 def uses_isiks_scheduler(conf):
-    """Whether the Celery app configured as `conf` runs isik's scheduler, so the declarations are beat's schedule."""
-    return conf.beat_scheduler == SCHEDULER
+    """
+    Whether the Celery app configured as `conf` runs isik's scheduler - or a project's subclass of it - so the
+    declarations are beat's schedule.
+    """
+    from celery.utils.imports import symbol_by_name
+
+    from isik.django.apps.scheduling.scheduler import Scheduler
+
+    return issubclass(symbol_by_name(conf.beat_scheduler), Scheduler)
 
 
 def merge_beat_schedule(app):

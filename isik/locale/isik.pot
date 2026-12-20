@@ -3326,7 +3326,7 @@ msgstr ""
 msgid "Scheduled tasks"
 msgstr ""
 
-#: isik/django/apps/scheduling/scheduler.py:46
+#: isik/django/apps/scheduling/scheduler.py:49
 #, python-format
 msgid "Scheduled tasks name Celery tasks that don't exist: %(tasks)s."
 msgstr ""
@@ -3600,7 +3600,7 @@ msgstr ""
 msgid "The %(target)s this vote is on."
 msgstr ""
 
-#: isik/django/apps/scheduling/scheduler.py:36
+#: isik/django/apps/scheduling/scheduler.py:39
 #, python-format
 msgid "The Celery app has a beat schedule of its own beside isik's scheduler: %(names)s - declare each with scheduled_task()."
 msgstr ""

@@ -1,9 +1,10 @@
 """isik's beat scheduler: the declared tasks as their rows say, read again every beat_max_loop_interval."""
 
+import os
 from datetime import timedelta
 
 import pytest
-from celery import current_app
+from celery import beat, current_app
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from django.utils import timezone
@@ -12,6 +13,7 @@ from isik.django.apps.scheduling import scheduler as module
 from isik.django.apps.scheduling import state
 from isik.django.apps.scheduling.scheduler import Scheduler
 from isik.django.apps.scheduling.swapping import get_task_state_model
+from isik.django.conf import isik_areas
 from isik.django.scheduling import declared_tasks
 from tests.django.apps.scheduling.conftest import CLEANUP, row_of
 
@@ -241,3 +243,37 @@ class TestEachEntry:
 
         assert first not in started.schedule
         assert set(started.schedule) == set(declared_tasks()) - {first}
+
+
+class TestItsHeartbeat:
+    @pytest.fixture(autouse=True)
+    def ticks(self, monkeypatch):
+        monkeypatch.setattr(beat.Scheduler, "tick", lambda self: 5.0)
+
+    def test_touched_after_each_tick(self, started, settings, tmp_path):
+        heartbeat = tmp_path / "beat-alive"
+        isik_areas(settings).SCHEDULING = {"HEARTBEAT": str(heartbeat)}
+
+        assert started.tick() == 5.0
+        assert heartbeat.exists()
+        os.utime(heartbeat, (0, 0))
+        started.tick()
+        assert heartbeat.stat().st_mtime > 0
+
+    def test_none_without_the_setting(self, started, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+
+        assert started.tick() == 5.0
+        assert list(tmp_path.iterdir()) == []
+
+    def test_untouched_by_a_tick_that_fails(self, started, settings, tmp_path, monkeypatch):
+        heartbeat = tmp_path / "beat-alive"
+        isik_areas(settings).SCHEDULING = {"HEARTBEAT": str(heartbeat)}
+
+        def fails(self):
+            raise RuntimeError("broker gone")
+
+        monkeypatch.setattr(beat.Scheduler, "tick", fails)
+        with pytest.raises(RuntimeError, match="^broker gone$"):
+            started.tick()
+        assert not heartbeat.exists()
