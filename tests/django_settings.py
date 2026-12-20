@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "isik.django.apps.scheduling",
     "isik.django.apps.attachments",
     "isik.django.apps.documents",
+    "isik.django.apps.billing",
     "tests.testapp",
 ]
 
@@ -131,8 +132,16 @@ ISIK = {
         },
         "FEATURES": {
             "SETTINGS": "tests.testapp.feature_settings",
-            "GRANT_SOURCES": ("manual", "trial", "subscription"),
+            "GRANT_SOURCES": ("manual", "trial", "subscription", "revenuecat"),
             "OVERRIDES_MODEL": "testapp.UserOverrides",
+        },
+        "BILLING": {
+            "BACKEND": "isik.django.apps.billing.revenuecat.RevenueCat",
+            "OPTIONS": {"SECRETS": ["revenuecat-test-secret"]},
+            "ENTITLEMENTS": {"pro": "webhooks", "early": "beta"},
+            "LEEWAY": timedelta(days=1),
+            "PERIODS": {"acme_monthly": "monthly", "acme_yearly": "yearly"},
+            "SUBSCRIPTION_MODEL": "testapp.Subscription",
         },
         # A real sender, which isik's pytest plugin makes the locmem one for the run.
         "SMS": {

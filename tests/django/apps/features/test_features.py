@@ -29,6 +29,7 @@ from isik.django.apps.features.operations import (
     revoke,
     schedule_next_sweep,
     set_setting,
+    settle,
     sweep_boundaries,
 )
 from isik.django.apps.features.resolution import (
@@ -464,12 +465,28 @@ class TestWriting:
     def test_a_grant_records_its_terms(self, alice):
         made = grant(alice, "webhooks", source="subscription", reference="inv-7")
 
+        # Starting as it's written, at the moment it's written.
+        assert made.starts_at == made.created_at
+
         assert (made.feature.name, made.source, made.reference, made.status) == (
             "webhooks",
             "subscription",
             "inv-7",
             "active",
         )
+
+    def test_a_grant_model_validating_itself_as_its_saved(self, alice, monkeypatch):
+        saved = FeatureGrant.save
+
+        def validated(grant, *args, **kwargs):
+            grant.full_clean()
+            assert grant.feature.name == "webhooks"
+            saved(grant, *args, **kwargs)
+
+        monkeypatch.setattr(FeatureGrant, "save", validated)
+
+        assert grant(alice, "webhooks", source="manual").feature.name == "webhooks"
+        assert settle(alice, "webhooks", source="trial", reference="t-1", expires_at=None).feature.name == "webhooks"
 
     def test_revoking_counts_what_it_revoked(self, alice):
         grant(alice, "webhooks", source="manual")
@@ -613,6 +630,87 @@ class TestTelling:
             ("setting", alice.pk, "theme", "light", "dark"),
             ("setting", alice.pk, "session_length", timedelta(hours=8), timedelta(hours=1)),
         ]
+
+
+class TestSettling:
+    def held(self, holder):
+        return list(
+            FeatureGrant.objects.filter(holder=holder, status="active").values_list("source", "reference", "expires_at")
+        )
+
+    def test_it_grants_what_isnt_held_yet_and_keeps_what_ends_as_asked(self, alice):
+        end = timezone.now() + timedelta(days=30)
+        made = settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=end)
+
+        assert settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=end) == made
+        assert FeatureGrant.objects.filter(holder=alice).count() == 1
+        assert self.held(alice) == [("subscription", "sub-1", end)]
+
+    def test_a_new_end_revokes_what_stood_and_grants_in_its_place(self, alice):
+        end = timezone.now() + timedelta(days=30)
+        first = settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=end)
+        moved = settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=end + timedelta(days=30))
+
+        first.refresh_from_db()
+        assert (first.status, moved.status, moved.feature.name) == ("revoked", "active", "webhooks")
+        assert self.held(alice) == [("subscription", "sub-1", end + timedelta(days=30))]
+        assert settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=None).expires_at is None
+
+    def test_it_touches_only_its_own_grant(self, alice, bob):
+        end = timezone.now() + timedelta(days=30)
+        for holder, source, reference in [
+            (alice, "manual", "sub-1"),
+            (alice, "subscription", "sub-2"),
+            (alice, "subscription", ""),
+            (bob, "subscription", "sub-1"),
+        ]:
+            grant(holder, "webhooks", source=source, reference=reference)
+        grant(alice, "beta", source="subscription", reference="sub-1")
+
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=end)
+
+        assert FeatureGrant.objects.filter(status="revoked").count() == 0
+        assert FeatureGrant.objects.filter(holder=alice, status="active").count() == 5
+
+    def test_every_grant_standing_under_it_gives_way_to_one(self, alice):
+        for _ in range(2):
+            grant(alice, "webhooks", source="subscription", reference="sub-1")
+
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=None)
+
+        assert self.held(alice) == [("subscription", "sub-1", None)]
+
+    def test_it_is_refused_as_a_grant_is(self, alice):
+        with pytest.raises(GrantRefused, match="^No feature called ghost is declared.$"):
+            settle(alice, "ghost", source="subscription", reference="sub-1", expires_at=None)
+        with pytest.raises(GrantRefused, match="^gift isn't one of GRANT_SOURCES.$"):
+            settle(alice, "webhooks", source="gift", reference="sub-1", expires_at=None)
+
+    def test_it_tells_only_what_it_moved(self, alice, heard):
+        now = timezone.now()
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=now + timedelta(days=30))
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=now + timedelta(days=60))
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=now - timedelta(days=1))
+        settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=now + timedelta(days=90))
+
+        assert heard == [
+            ("feature", alice.pk, "webhooks", True),
+            ("setting", alice.pk, "max_endpoints", 0, 5),
+            ("feature", alice.pk, "webhooks", False),
+            ("setting", alice.pk, "max_endpoints", 5, 0),
+            ("feature", alice.pk, "webhooks", True),
+            ("setting", alice.pk, "max_endpoints", 0, 5),
+        ]
+
+    def test_an_end_schedules_the_sweep(self, alice, monkeypatch, django_capture_on_commit_callbacks):
+        scheduled = []
+        monkeypatch.setattr(operations, "schedule_next_sweep", lambda: scheduled.append(True))
+        with django_capture_on_commit_callbacks(execute=True):
+            settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=None)
+        with django_capture_on_commit_callbacks(execute=True):
+            settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=timezone.now())
+
+        assert scheduled == [True]
 
 
 def revoked_at(grant, when):

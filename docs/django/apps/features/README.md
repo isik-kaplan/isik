@@ -52,6 +52,23 @@ has_feature(org, WEBHOOKS)                # in force now: started, not expired, 
 `source=` and `reference=` narrow a revoke to the grants from one source, and under one reference: a refund
 ends the grant of the purchase refunded, and a grant made by hand, or from another source, stands.
 
+`settle()` keeps one grant per source and reference, whose end moves - a subscription's, renewed each period:
+
+```python
+from isik.django.apps.features.operations import settle
+
+settle(org, WEBHOOKS, source="subscription", reference=subscription.id, expires_at=period_end)
+```
+
+A grant standing under that source and reference with that end already is kept as it is. Otherwise what stands is
+revoked and a grant starting now written in its place, in one transaction, and only what that moved is told: a
+renewal tells nothing, one coming after the old end had passed tells the feature held again. Each period is a row,
+every one under the same reference. The billing app ([../billing/](../billing/README.md)) settles a store's
+subscriptions this way.
+
+`grant()` and `settle()` hand the grant model plain values - the feature's key and the database's clock, read in one
+query - so a project's grant model running `full_clean()` as it's saved validates every grant isik writes.
+
 Grants are a ledger. A database trigger refuses a delete, a TRUNCATE and every update except a revoke -
 `status` from `active` to `revoked`, once, never undone - and a grant written already revoked; a grant after
 a revoke is a new row. When it was revoked is its history's to say: the grant model is tracked

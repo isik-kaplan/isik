@@ -31,7 +31,8 @@ SETTING = "ISIK"
 # {key: what it holds} - ISIK's own keys, and those of ISIK['DJANGO'].
 KEYS = {"EXEMPTIONS": "rule levels", "DJANGO": "isik.django's areas"}
 # {area: its keys} - an area of ISIK['DJANGO'] whose keys are checked here; FEATURES, NOTIFICATIONS, SMS, SYNC,
-# INBOUND, ACCOUNTS and SCHEDULING check their own, and CHECKS, PRIMARY_KEY and SCHEMA_LANGUAGE are what they hold.
+# INBOUND, ACCOUNTS, SCHEDULING, PERMISSIONS and BILLING check their own, and CHECKS, PRIMARY_KEY and
+# SCHEMA_LANGUAGE are what they hold.
 AREA_KEYS = {
     "HISTORY": (
         "CONTEXT_KEYS",
@@ -64,6 +65,7 @@ DJANGO_AREAS = (
     "ACCOUNTS",
     "SCHEDULING",
     "PERMISSIONS",
+    "BILLING",
     *AREA_KEYS,
 )
 

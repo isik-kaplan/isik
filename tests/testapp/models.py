@@ -26,6 +26,7 @@ from django_lifecycle import (
 from isik.common.utils.functional import returns
 from isik.django.apps.accounts.bases import DeletableAccount
 from isik.django.apps.attachments.fields import AttachmentField
+from isik.django.apps.billing.bases import AbstractSubscription
 from isik.django.apps.common.db import (
     BaseModel,
     ContextField,
@@ -1064,3 +1065,7 @@ class Notice(UUIDPrimaryKeyModel):
         help_text="Its text.",
         db_comment="Its text, as the editor's JSON.",
     )
+
+
+class Subscription(AbstractSubscription):
+    """A store subscription - the subscription model a project owns."""

@@ -102,31 +102,73 @@ def grant(holder, feature, *, source, reference="", starts_at=None, expires_at=N
     Grants `feature` to `holder` from `source` - in force from `starts_at` (now) until `expires_at` (never). What it
     moves now is told now; a start or an end still to come is the sweep's to tell.
     """
-    name = str(feature)
-    if name not in declarations.features:
-        raise GrantRefused(_("No feature called %(name)s is declared.") % {"name": name})
-    if source not in conf.setting("GRANT_SOURCES"):
-        raise GrantRefused(_("%(source)s isn't one of GRANT_SOURCES.") % {"source": source})
+    name = _grantable(feature, source)
     with in_holder_schema(), transaction.atomic():
-        made = get_grant_model()._default_manager.create(
-            holder=holder,
-            # The feature's key, read in the INSERT itself - no query of its own.
-            feature_id=models.Subquery(get_feature_model()._default_manager.filter(name=name).values("pk")),
-            source=source,
-            reference=reference,
-            # The database's clock, as created_at's: a grant starting as it's written starts at its writing.
-            starts_at=starts_at or Now(),
-            expires_at=expires_at,
-        )
-        made.refresh_from_db()
+        made = _written(holder, name, source=source, reference=reference, starts_at=starts_at, expires_at=expires_at)
         if made.starts_at <= made.created_at:
             # In force as it's written: told now. A start still to come is the sweep's.
             forget(holder)
             held = held_features(holder)
             _tell_crossing(holder, name, held - _held_only_by(holder, made, name), held)
-        if made.starts_at > made.created_at or made.expires_at is not None:
-            # Once it's committed, so the run it schedules finds it.
-            transaction.on_commit(schedule_next_sweep)
+    return made
+
+
+def _grantable(feature, source):
+    """`feature`'s name, where it's declared and `source` is one of GRANT_SOURCES - else GrantRefused."""
+    name = str(feature)
+    if name not in declarations.features:
+        raise GrantRefused(_("No feature called %(name)s is declared.") % {"name": name})
+    if source not in conf.setting("GRANT_SOURCES"):
+        raise GrantRefused(_("%(source)s isn't one of GRANT_SOURCES.") % {"source": source})
+    return name
+
+
+def _written(holder, name, *, source, reference, starts_at, expires_at):
+    """A grant written, nothing told - its start or end still to come scheduled for the sweep."""
+    # Values, not expressions, since a project's grant model may validate itself as it's saved. Read in one query:
+    # the feature's key, and the database's clock - written as created_at, so a grant starting as it's written
+    # starts at its writing.
+    feature_id, written_at = get_feature_model()._default_manager.values_list("pk", Now()).get(name=name)
+    made = get_grant_model()._default_manager.create(
+        holder=holder,
+        feature_id=feature_id,
+        source=source,
+        reference=reference,
+        starts_at=starts_at or written_at,
+        expires_at=expires_at,
+        created_at=written_at,
+    )
+    made.refresh_from_db()
+    if made.starts_at > made.created_at or made.expires_at is not None:
+        # Once it's committed, so the run it schedules finds it.
+        transaction.on_commit(schedule_next_sweep)
+    return made
+
+
+def settle(holder, feature, *, source, reference, expires_at):
+    """
+    Keeps one grant of `feature` to `holder` from `source` under `reference`, in force until `expires_at` (never,
+    None): a subscription's, whose end each renewal moves. A grant standing with that end already is kept as it is;
+    otherwise what stands is revoked and a grant starting now written in its place, and only what that moved for the
+    holder is told - a renewal, nothing. Returns the grant standing.
+    """
+    name = _grantable(feature, source)
+    with in_holder_schema(), transaction.atomic():
+        standing = list(
+            get_grant_model()
+            ._default_manager.select_for_update()
+            .filter(holder=holder, feature__name=name, source=source, reference=reference, status=GrantStatus.ACTIVE)
+        )
+        if len(standing) == 1 and standing[0].expires_at == expires_at:
+            return standing[0]
+        forget(holder)
+        before = held_features(holder)
+        get_grant_model()._default_manager.filter(pk__in=[grant.pk for grant in standing]).update(
+            status=GrantStatus.REVOKED
+        )
+        made = _written(holder, name, source=source, reference=reference, starts_at=None, expires_at=expires_at)
+        forget(holder)
+        _tell_crossing(holder, name, before, held_features(holder))
     return made
 
 

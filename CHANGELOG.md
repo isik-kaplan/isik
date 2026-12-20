@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-20
+
+### Added
+
+- `isik.django.apps.billing` (`billing` extra): store subscriptions as feature grants. A `BillingBackend`,
+  `ISIK['DJANGO']['BILLING']['BACKEND']`, reads its provider's webhooks - received through the inbound app - as
+  `BillingEvent`s; `apply()` settles the holder's grants of the features `ENTITLEMENTS` maps the event's
+  entitlements to, until the store's expiry plus `LEEWAY`, under the subscription's reference, revokes them on
+  expiry and refund, moves them on a transfer, and ignores an event older than the last applied to its
+  subscription. `RevenueCat` is the first backend. The project's `AbstractSubscription` model shows each
+  subscription as the store last told of it; `has_renewing_subscription(holder)` says whether one still charges.
+  `isik.E035` (`Check.BILLING`) checks the setting.
+- `features.operations.settle(holder, feature, *, source, reference, expires_at)`: one grant per source and
+  reference whose end moves - a revoke and a new grant in one transaction, telling only what moved.
+
+### Fixed
+
+- `grant()` wrote the feature's key and its start as SQL expressions, so a project's grant model running
+  `full_clean()` as it's saved refused every grant. It reads both first, in one query, and hands the model values.
+
 ## [0.74.0] - 2026-12-20
 
 ### Added

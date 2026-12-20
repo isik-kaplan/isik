@@ -55,6 +55,9 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
   with the same `Idempotency-Key` replays the first response, by reference or from a kept body
 - [django/apps/inbound/](django/apps/inbound/README.md) - webhooks a project receives: verified, written
   down once per sender's event id, answered at once, and handed to a handler in a task (`inbound` extra)
+- [django/apps/billing/](django/apps/billing/README.md) - store subscriptions as feature grants: a provider's
+  webhooks (RevenueCat's, or a backend's own) applied in order, and each subscription as the store last told of it
+  (`billing` extra)
 - [django/apps/scheduling/](django/apps/scheduling/README.md) - scheduled tasks declared in code
   (`isik.django.scheduling`, merged into beat), and staff controls over them: isik's beat scheduler, each task's
   state in a row, and an API pausing, running and rescheduling as each declaration allows (`scheduling` extra)

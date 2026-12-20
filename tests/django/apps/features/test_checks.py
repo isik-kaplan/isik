@@ -300,7 +300,7 @@ class TestConfiguration:
         from tests.testapp.policies import RecentlyProved
 
         assert conf.setting("HOLDER") is RecentlyProved
-        assert conf.setting("GRANT_SOURCES") == ("manual", "trial", "subscription")
+        assert conf.setting("GRANT_SOURCES") == ("manual", "trial", "subscription", "revenuecat")
 
     def test_the_defaults_leave_what_a_project_set(self, settings):
         swapping.set_defaults()

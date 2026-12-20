@@ -33,6 +33,8 @@ notifications = ["isik[django,celery]", "httpx"]
 inbound = ["isik[django,celery]"]
 # isik.django.apps.scheduling runs the declared scheduled tasks on its own beat scheduler.
 scheduling = ["isik[django,celery]"]
+# isik.django.apps.billing receives its provider's webhooks through the inbound app.
+billing = ["isik[inbound]"]
 # Its push channel speaks HTTP/2 to APNs and FCM itself, signing each service's token with pyjwt - no middleman.
 push = ["isik[notifications]", "httpx[http2]", "pyjwt[crypto]"]
 # isik.django.sms's Twilio sender speaks Twilio's REST API over httpx itself - no SDK.
@@ -46,7 +48,7 @@ tiptap = ["isik[richtext]"]
 templated_fields = ["jinja2"]
 # Ranges, not pins: an app pins its own click and questionary, and isik.cli must not fight that.
 cli = ["click>=8.1", "questionary>=2.1.1"]
-all = ["isik[sentry,django,django-admin,richtext,drf,celery,notifications,push,sms,sync,tiptap,templated_fields,cli,inbound,scheduling]"]
+all = ["isik[sentry,django,django-admin,richtext,drf,celery,notifications,push,sms,sync,tiptap,templated_fields,cli,inbound,scheduling,billing]"]
 
 [project.scripts]
 # isik's own commands - `isik exemptions`, `isik check public_names` - on the cli extra.
