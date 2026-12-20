@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-20
+
+### Added
+
+- APNs keys per environment: `PUSH['APNS']['KEYS']` = `{"production": {KEY_ID, KEY}, "sandbox": {KEY_ID, KEY}}`,
+  either left out at will, in place of the one `KEY_ID` and `KEY`. Each push is signed with its device's
+  environment's key, as it already goes to that environment's host - a topic-specific key is Apple's for one
+  environment. A push to a device whose environment has no key fails for good, the device kept active.
+  `apns_key(config, environment)` picks it; `apns_token()` takes the key beside the config.
+- `isik.E014` refuses `KEYS` beside `KEY_ID` or `KEY`, `KEYS` holding no key, an environment it doesn't know, and a
+  key missing `KEY_ID` or `KEY`.
+
 ## [0.73.0] - 2026-12-20
 
 ### Added

@@ -49,6 +49,11 @@ msgstr ""
 msgid "%(area)s has keys it doesn't know: %(keys)s."
 msgstr ""
 
+#: isik/django/apps/notifications/checks.py:399
+#, python-format
+msgid "%(area)s holds KEYS beside KEY_ID or KEY - one key for both environments, or one for each."
+msgstr ""
+
 #: isik/django/apps/inbound/checks.py:52
 #, python-format
 msgid "%(area)s sets one of PARTITIONS and IN_PARTITION - set both, or neither."
@@ -82,6 +87,21 @@ msgstr ""
 #: isik/django/apps/accounts/checks.py:45
 #, python-format
 msgid "%(area)s['DELETION_BACKEND'] has no delete(user)."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:407
+#, python-format
+msgid "%(area)s['KEYS'] has environments it doesn't know: %(environments)s."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:403
+#, python-format
+msgid "%(area)s['KEYS'] holds no key."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:414
+#, python-format
+msgid "%(area)s['KEYS']['%(environment)s'] is missing %(keys)s."
 msgstr ""
 
 #: isik/django/apps/sync/checks.py:52
@@ -342,12 +362,12 @@ msgstr ""
 msgid "%(kind)s follows %(key)s to its partition, which may be empty - a notice with no partition reaches nobody. Say allow_null=True if that's meant."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:420
+#: isik/django/apps/notifications/checks.py:454
 #, python-format
 msgid "%(kind)s gives %(channels)s something other than a Policy."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:710
+#: isik/django/apps/notifications/checks.py:744
 #, python-format
 msgid "%(kind)s has no label - a client listing kinds can only show its name. Give it label=."
 msgstr ""
@@ -362,7 +382,7 @@ msgstr ""
 msgid "%(kind)s is a bare name - declare it with declare_kind() in your kinds module, and pass that."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:557
+#: isik/django/apps/notifications/checks.py:591
 #, python-format
 msgid "%(kind)s is cross-partition, and ISIK['DJANGO']['NOTIFICATIONS'] declares no partitions."
 msgstr ""
@@ -372,7 +392,7 @@ msgstr ""
 msgid "%(kind)s is declared in the vocabulary more than once."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:540
+#: isik/django/apps/notifications/checks.py:574
 #, python-format
 msgid "%(kind)s is declared more than once."
 msgstr ""
@@ -387,12 +407,12 @@ msgstr ""
 msgid "%(kind)s is declared, and nothing writes it - give a model @notifies(%(kind)s, ...), or declare_kind() its audience and policy."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:608
+#: isik/django/apps/notifications/checks.py:642
 #, python-format
 msgid "%(kind)s is declared, and retired - its trigger writes nothing. Remove its declaration."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:617
+#: isik/django/apps/notifications/checks.py:651
 #, python-format
 msgid "%(kind)s is declared, and the database has no policy row for it - nothing writes its notices until migrate writes one, as the migrate this is shown by will."
 msgstr ""
@@ -422,7 +442,7 @@ msgstr ""
 msgid "%(kind)s is sent by email, and there's no template notifications/%(kind)s/%(name)s."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:439
+#: isik/django/apps/notifications/checks.py:473
 #, python-format
 msgid "%(kind)s is sent on %(channel)s under %(policy)s, and ISIK['DJANGO']['NOTIFICATIONS']['CHANNEL_FORCED'] forces %(forced)s there - change the kind, or leave %(channel)s out of it."
 msgstr ""
@@ -432,12 +452,12 @@ msgstr ""
 msgid "%(kind)s is sent to people you aren't among, so you can't choose whether you get it."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:715
+#: isik/django/apps/notifications/checks.py:749
 #, python-format
 msgid "%(kind)s is sent to the inbox with no message - its items read as data. Give it message=."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:552
+#: isik/django/apps/notifications/checks.py:586
 #, python-format
 msgid "%(kind)s is single-partition, and its audience %(audience)s spans partitions."
 msgstr ""
@@ -467,7 +487,7 @@ msgstr ""
 msgid "%(kind)s isn't sent to webhooks."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:459
+#: isik/django/apps/notifications/checks.py:493
 #, python-format
 msgid "%(kind)s leaves %(channels)s to each person's choice, and no person chooses there - Policy.MANDATORY or Policy.NEVER."
 msgstr ""
@@ -482,7 +502,7 @@ msgstr ""
 msgid "%(kind)s leaves no choice on any channel - it reaches everyone it's for, wherever it's sent."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:449
+#: isik/django/apps/notifications/checks.py:483
 #, python-format
 msgid "%(kind)s names %(channels)s, which ISIK['DJANGO']['NOTIFICATIONS']['CHANNELS'] doesn't turn on."
 msgstr ""
@@ -502,7 +522,7 @@ msgstr ""
 msgid "%(kind)s reads its partition from %(model)s.%(field)s, which has no column."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:428
+#: isik/django/apps/notifications/checks.py:462
 #, python-format
 msgid "%(kind)s says nothing of %(channels)s - its channels name every channel ISIK['DJANGO']['NOTIFICATIONS']['CHANNELS'] turns on that CHANNEL_DEFAULTS and CHANNEL_FORCED don't, Policy.NEVER where it never goes out."
 msgstr ""
@@ -527,12 +547,12 @@ msgstr ""
 msgid "%(kind)s's audience reads %(fields)s from its snapshot, which doesn't carry them - add them to snapshot, or read the live row with at=LIVE."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:404
+#: isik/django/apps/notifications/checks.py:438
 #, python-format
 msgid "%(kind)s's channels are {channel: Policy}, not %(channels)r."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:411
+#: isik/django/apps/notifications/checks.py:445
 #, python-format
 msgid "%(kind)s's channels name %(channels)s by plain text - name each as Channel.EMAIL does, or by the ChannelName register_channel() returned."
 msgstr ""
@@ -542,7 +562,7 @@ msgstr ""
 msgid "%(kind)s's partition= is a resolver from isik.django.apps.notifications.partitions."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:565
+#: isik/django/apps/notifications/checks.py:599
 #, python-format
 msgid "%(kind)s's push carries %(fields)s, which its snapshot doesn't."
 msgstr ""
@@ -557,7 +577,7 @@ msgstr ""
 msgid "%(kind)s's push= goes on the notifies() writing it, beside its other behavior."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:634
+#: isik/django/apps/notifications/checks.py:668
 #, python-format
 msgid "%(kind)s's snapshot carries %(field)s, which looks secret - the snapshot is copied into the ledger and every channel. Leave it out, or say why with sensitive={%(field)r: SensitiveSnapshotField(reason=...)}."
 msgstr ""
@@ -703,7 +723,7 @@ msgstr ""
 msgid "%(model)s is already registered to %(existing)s"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:687
+#: isik/django/apps/notifications/checks.py:721
 #, python-format
 msgid "%(model)s is keyed to the user model by %(keys)s, and ISIK['DJANGO']['NOTIFICATIONS']['ENDPOINT_OWNER_FIELD'] is unset - so every endpoint is sent every user's notices of its kinds. Set it to the owner's key, and each endpoint is sent only the notices whose audience holds its owner - one owned by an account no audience holds, an application's, is sent nothing. Or say why they're the deployment's with ENDPOINTS_SHARED=SharedEndpoints(reason=...)."
 msgstr ""
@@ -1418,7 +1438,7 @@ msgstr ""
 msgid "%(setting)s forced value"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:497
+#: isik/django/apps/notifications/checks.py:531
 #, python-format
 msgid "%(setting)s gives %(channels)s something other than a Policy."
 msgstr ""
@@ -1438,22 +1458,22 @@ msgstr ""
 msgid "%(setting)s is %(set)r, and ISIK['DJANGO']['%(area)s']['%(key)s'] is %(named)r - name the model in ISIK alone."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:476
+#: isik/django/apps/notifications/checks.py:510
 #, python-format
 msgid "%(setting)s is {channel: Policy}, not %(given)r."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:507
+#: isik/django/apps/notifications/checks.py:541
 #, python-format
 msgid "%(setting)s leaves %(channels)s to each person's choice, and no person chooses there - Policy.MANDATORY or Policy.NEVER."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:482
+#: isik/django/apps/notifications/checks.py:516
 #, python-format
 msgid "%(setting)s names %(channels)s by plain text - name each as Channel.EMAIL does, or by the ChannelName register_channel() returned."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:491
+#: isik/django/apps/notifications/checks.py:525
 #, python-format
 msgid "%(setting)s names %(channels)s, which ISIK['DJANGO']['NOTIFICATIONS']['CHANNELS'] doesn't turn on."
 msgstr ""
@@ -1703,7 +1723,7 @@ msgstr ""
 msgid "%(view)s refuses If-Match: * but lets a write through without If-Match, so a client that would send * leaves the header out instead - refusing * protects nothing unless If-Match is required."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:734
+#: isik/django/apps/notifications/checks.py:768
 #, python-format
 msgid "%(view)s scopes endpoints by %(field)r, and ISIK['DJANGO']['NOTIFICATIONS']['ENDPOINT_OWNER_FIELD'] is %(sending)r - set it to %(field)r, or each endpoint is sent notices its owner isn't told of."
 msgstr ""
@@ -2021,7 +2041,7 @@ msgstr ""
 msgid "A handler takes %(source)s's events, and no source is called that."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:366
+#: isik/django/apps/notifications/checks.py:368
 msgid "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS, FCM or WEB credentials."
 msgstr ""
 
@@ -2171,16 +2191,16 @@ msgstr ""
 msgid "A whole number of at least 1."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:328
+#: isik/django/apps/notifications/channels/push.py:346
 #, python-format
 msgid "APNs answered %(status)s (%(reason)s)."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:327
+#: isik/django/apps/notifications/channels/push.py:345
 msgid "APNs found the provider token expired."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:323
+#: isik/django/apps/notifications/channels/push.py:341
 #, python-format
 msgid "APNs says the token is dead (%(reason)s) - the device is deactivated."
 msgstr ""
@@ -2307,7 +2327,7 @@ msgstr ""
 msgid "Cannot satisfy request range"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:666
+#: isik/django/apps/notifications/checks.py:700
 msgid "Celery runs tasks inline (task_always_eager) and a fan-out follows each write, so a webhook is sent inside the request or task that wrote its notice - an endpoint can hold it for ENDPOINT_TIMEOUT. Run a worker, or say why that's fine with SENDS_INLINE=SendsInline(reason=...)."
 msgstr ""
 
@@ -2506,16 +2526,16 @@ msgstr ""
 msgid "Expect condition could not be satisfied"
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:382
+#: isik/django/apps/notifications/channels/push.py:400
 #, python-format
 msgid "FCM answered %(status)s (%(error)s)."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:381
+#: isik/django/apps/notifications/channels/push.py:399
 msgid "FCM found the access token expired."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:375
+#: isik/django/apps/notifications/channels/push.py:393
 #, python-format
 msgid "FCM says the token is dead (%(status)s) - the device is deactivated."
 msgstr ""
@@ -2575,7 +2595,7 @@ msgstr ""
 msgid "Give the class an `as_condition`, decorate it with `no_database_form(reason)`, or wrap the instance in `python_only_validator(validator, reason=...)`."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:146
+#: isik/django/apps/notifications/channels/push.py:159
 #, python-format
 msgid "Google refused the service account's credentials (%(status)s)."
 msgstr ""
@@ -2713,7 +2733,7 @@ msgstr ""
 msgid "ISIK['DJANGO']['IDEMPOTENCY']['RETENTION'] is no longer than %(area)s['OFFLINE_PERIOD']: a client offline that long pushes keys whose claims are gone, and a write whose answer it lost runs twice."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:518
+#: isik/django/apps/notifications/checks.py:552
 #, python-format
 msgid "ISIK['DJANGO']['NOTIFICATIONS'] both defaults and forces %(channels)s - a forced policy is the only one there, so its default is never read. Name each channel in one of them."
 msgstr ""
@@ -2771,17 +2791,17 @@ msgstr ""
 msgid "ISIK['DJANGO']['NOTIFICATIONS']['PROJECT_NAME'] %(name)r can't be part of a header name - use letters, digits and -."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:361
+#: isik/django/apps/notifications/checks.py:363
 #, python-format
 msgid "ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] has keys it doesn't know: %(keys)s."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:376
+#: isik/django/apps/notifications/checks.py:380
 #, python-format
 msgid "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['%(service)s'] is missing %(keys)s."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:381
+#: isik/django/apps/notifications/checks.py:387
 msgid "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['WEB']['VAPID_KEY'] isn't a P-256 private key's PEM."
 msgstr ""
 
@@ -3086,7 +3106,7 @@ msgstr ""
 msgid "Nothing matches the given URI"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:651
+#: isik/django/apps/notifications/checks.py:685
 msgid "Nothing starts a fan-out, so no notice is ever sent: merge_beat_schedule() into the Celery app, run isik's scheduler, add FanOutAfterWritesMiddleware, set FAN_OUT_AFTER_TASKS, or - when a cron runs it - say so with FAN_OUT_BY=ScheduledElsewhere(reason=...)."
 msgstr ""
 
@@ -3395,7 +3415,7 @@ msgstr ""
 msgid "See isik.django.apps.inbound."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:747
+#: isik/django/apps/notifications/checks.py:781
 msgid "See isik.django.apps.notifications."
 msgstr ""
 
@@ -3658,7 +3678,7 @@ msgstr ""
 msgid "The attempt's own identifier."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:578
+#: isik/django/apps/notifications/checks.py:612
 #, python-format
 msgid "The audiences %(audiences)s each annotate the user row as %(name)s."
 msgstr ""
@@ -3728,11 +3748,11 @@ msgstr ""
 msgid "The delivery's own identifier - the key a receiver dedupes it by."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:457
+#: isik/django/apps/notifications/channels/push.py:475
 msgid "The device is inactive - its token was found dead."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:455
+#: isik/django/apps/notifications/channels/push.py:473
 msgid "The device was forgotten."
 msgstr ""
 
@@ -4037,17 +4057,17 @@ msgstr ""
 msgid "The primary key of the row."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:428
+#: isik/django/apps/notifications/channels/push.py:446
 #, python-format
 msgid "The push service answered %(status)s."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:426
+#: isik/django/apps/notifications/channels/push.py:444
 #, python-format
 msgid "The push service refused the VAPID token (%(status)s)."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/push.py:421
+#: isik/django/apps/notifications/channels/push.py:439
 #, python-format
 msgid "The push service says the subscription is gone (%(status)s) - the device is deactivated."
 msgstr ""
@@ -4261,6 +4281,11 @@ msgstr ""
 
 #: isik/django/apps/notifications/checks.py:122
 msgid "The webhook channel signs with X-<PROJECT_NAME>-Signature - set ISIK['DJANGO']['NOTIFICATIONS']['PROJECT_NAME'], or name the header in SIGNATURE['header']."
+msgstr ""
+
+#: isik/django/apps/notifications/channels/push.py:319
+#, python-format
+msgid "There's no APNs key for %(environment)s devices."
 msgstr ""
 
 #: isik/django/apps/feedback/comments/_comments.py:261

@@ -288,6 +288,39 @@ class TestApns:
         assert str(request.url) == f"https://api.sandbox.push.apple.com/3/device/{TOKEN}"
         assert request.headers["apns-topic"] == "com.acme.beta"
 
+    def test_each_environment_signed_with_its_own_key(self, remind, alice, phone, services, settings):
+        sandbox_key = ec.generate_private_key(ec.SECP256R1())
+        keys = {
+            "production": {"KEY_ID": "PROD1", "KEY": _pem(_EC)},
+            "sandbox": {"KEY_ID": "SAND1", "KEY": _pem(sandbox_key)},
+        }
+        apns = {"TEAM_ID": "TEAM123", "TOPIC": "com.acme.app", "KEYS": keys}
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "PUSH": {"APNS": apns}}
+        beta = register_device(alice, Platform.APNS, "beta-token", environment=PushEnvironment.SANDBOX)
+
+        pipeline.send(remind(phone).pk)
+        pipeline.send(remind(beta).pk)
+
+        production, sandbox = (request.headers["authorization"].split(" ")[1] for request in services.sent())
+        assert (jwt.get_unverified_header(production)["kid"], jwt.get_unverified_header(sandbox)["kid"]) == (
+            "PROD1",
+            "SAND1",
+        )
+        assert claims(production, _EC.public_key())["iss"] == "TEAM123"
+        assert claims(sandbox, sandbox_key.public_key())["iss"] == "TEAM123"
+        assert str(services.sent()[1].url).startswith("https://api.sandbox.push.apple.com/")
+
+    def test_an_environment_with_no_key_is_given_up_its_device_kept(self, remind, phone, services, settings):
+        keys = {"sandbox": {"KEY_ID": "SAND1", "KEY": _pem(_EC)}}
+        apns = {"TEAM_ID": "TEAM123", "TOPIC": "com.acme.app", "KEYS": keys}
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "PUSH": {"APNS": apns}}
+        delivery = remind(phone)
+
+        assert pipeline.send(delivery.pk).state == DeliveryState.ABANDONED
+        assert DeliveryAttempt.objects.get(delivery=delivery).error == "There's no APNs key for production devices."
+        assert services.sent() == []
+        assert Device.objects.get(pk=phone.pk).is_active is True
+
     def test_one_token_serves_until_its_lifetime_is_up(self, remind, phone, services, monkeypatch):
         for _ in range(2):
             pipeline.send(remind(phone).pk)
@@ -520,7 +553,7 @@ class TestFcm:
             httpx.Response(401, json={"error": {"status": "UNAUTHENTICATED"}}),
         ]
         register_device(android.user, Platform.APNS, TOKEN)
-        push.apns_token(APNS)
+        push.apns_token(APNS, APNS)
 
         assert pipeline.send(delivery.pk).state == DeliveryState.PENDING
         assert list(push._tokens) == [("apns", "TEAM123", "KEY456")]

@@ -192,11 +192,26 @@ ISIK = {
 ```
 
 Any of the three. `KEY` is the `.p8` key's PEM; `TOPIC` the app's bundle id, which a device's own
-`app_id` overrides. `CREDENTIALS` is the Firebase service account's JSON (parsed, or as a string), its
+`app_id` overrides. That one key signs for both environments - a team-scoped key. A topic-specific key is Apple's for
+one environment, so `KEYS` gives each environment its own, and each push is signed with its device's
+environment's key:
+
+```python
+"APNS": {
+    "TEAM_ID": "...",
+    "TOPIC": "com.acme.app",
+    "KEYS": {
+        "production": {"KEY_ID": "...", "KEY": os.environ["APNS_KEY"]},
+        "sandbox": {"KEY_ID": "...", "KEY": os.environ["APNS_SANDBOX_KEY"]},
+    },
+},
+```
+
+A push to a device whose environment `KEYS` holds no key for fails for good, and the device stays active. `CREDENTIALS` is the Firebase service account's JSON (parsed, or as a string), its
 project named by `project_id` unless `PROJECT_ID` says otherwise. `VAPID_KEY` is a P-256 private key's PEM
 (`openssl ecparam -name prime256v1 -genkey | openssl pkcs8 -topk8 -nocrypt`), and `SUBJECT` a `mailto:` or
 `https:` URL a push service can reach you at. A kind sent on push with none set, or a `VAPID_KEY` that isn't a
-P-256 key, is refused at startup.
+P-256 key, or `KEYS` beside `KEY_ID` or `KEY`, is refused at startup.
 
 **Devices.** `Device` (in the audience app, swappable as `"DEVICE_MODEL"`) is one app
 install: `platform` (`apns`, `fcm` or `web`), `token`, `environment` (`production`, or `sandbox` for a development

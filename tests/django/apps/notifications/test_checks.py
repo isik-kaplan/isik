@@ -167,6 +167,58 @@ class TestTheSettings:
                 ],
             ),
             ({"APNS": {"TEAM_ID": "T", "KEY_ID": "K", "KEY": "pem", "TOPIC": "com.acme"}}, []),
+            ({"APNS": {"TEAM_ID": "T", "TOPIC": "com.acme", "KEYS": {"sandbox": {"KEY_ID": "K", "KEY": "pem"}}}}, []),
+            (
+                {"APNS": {"KEYS": {"production": {"KEY_ID": "K", "KEY": "pem"}}}},
+                ["ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS'] is missing TEAM_ID, TOPIC."],
+            ),
+            (
+                {
+                    "APNS": {
+                        "TEAM_ID": "T",
+                        "TOPIC": "c",
+                        "KEY": "pem",
+                        "KEYS": {"sandbox": {"KEY_ID": "K", "KEY": "p"}},
+                    }
+                },
+                [
+                    "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS'] holds KEYS beside KEY_ID or KEY - one key for "
+                    "both environments, or one for each."
+                ],
+            ),
+            (
+                {
+                    "APNS": {
+                        "TEAM_ID": "T",
+                        "TOPIC": "c",
+                        "KEY_ID": "K",
+                        "KEYS": {"sandbox": {"KEY_ID": "K", "KEY": "p"}},
+                    }
+                },
+                [
+                    "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS'] holds KEYS beside KEY_ID or KEY - one key for "
+                    "both environments, or one for each."
+                ],
+            ),
+            (
+                {"APNS": {"TEAM_ID": "T", "TOPIC": "c", "KEYS": {}}},
+                ["ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS']['KEYS'] holds no key."],
+            ),
+            (
+                {
+                    "APNS": {
+                        "TEAM_ID": "T",
+                        "TOPIC": "c",
+                        "KEYS": {"staging": {}, "dev": {}, "sandbox": {"KEY": "p"}, "production": {"KEY_ID": ""}},
+                    }
+                },
+                [
+                    "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS']['KEYS'] has environments it doesn't know: dev, "
+                    "staging.",
+                    "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS']['KEYS']['production'] is missing KEY_ID, KEY.",
+                    "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS']['KEYS']['sandbox'] is missing KEY_ID.",
+                ],
+            ),
             ({"FCM": {"CREDENTIALS": {"client_email": "x"}}}, []),
             (
                 {"WEB": {"SUBJECT": ""}},
@@ -181,7 +233,24 @@ class TestTheSettings:
                 for key in ("not a key", _key_pem(ec.SECP384R1()), _key_pem(None))
             ),
         ],
-        ids=["none", "unknown", "missing", "apns", "fcm", "web-missing", "web", "web-not-pem", "web-p384", "web-rsa"],
+        ids=[
+            "none",
+            "unknown",
+            "missing",
+            "apns",
+            "apns-keys",
+            "apns-keys-missing",
+            "apns-key-and-keys",
+            "apns-key-id-and-keys",
+            "apns-no-keys",
+            "apns-keys-wrong",
+            "fcm",
+            "web-missing",
+            "web",
+            "web-not-pem",
+            "web-p384",
+            "web-rsa",
+        ],
     )
     def test_push_needs_a_services_credentials(self, settings, declaring, push, problems):
         isik_areas(settings).NOTIFICATIONS = {"CHANNELS": (Channel.INBOX, Channel.PUSH), "PUSH": push}

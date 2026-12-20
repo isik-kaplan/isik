@@ -94,7 +94,10 @@ def client():
 
 
 class Refused(Exception):
-    """The service refused isik's credentials - the project's to fix. `retry` when a fresh token may do."""
+    """
+    The service refused isik's credentials, or isik has none for the device - the project's to fix. `retry` is True
+    when a fresh token may do, else False.
+    """
 
     def __init__(self, message, *, retry):
         super().__init__(message)
@@ -107,17 +110,27 @@ def _cached(key, make):
     return _tokens[key][0]
 
 
-def apns_token(config):
-    """A provider token for APNs - made from the key, and kept for `APNS_TOKEN_LIFETIME`."""
+def apns_key(config, environment):
+    """
+    The key - its `KEY_ID` and `KEY` - that signs for `environment`'s devices: its own under `KEYS`, for a key
+    Apple gave one environment, or else the one key for both. None where `KEYS` holds none for it.
+    """
+    if "KEYS" in config:
+        return config["KEYS"].get(environment)
+    return config
+
+
+def apns_token(config, key):
+    """A provider token for APNs - `config`'s team's, made from `key`, and kept for `APNS_TOKEN_LIFETIME`."""
 
     def make():
         now = int(time.time())
         made = jwt.encode(
-            {"iss": config["TEAM_ID"], "iat": now}, config["KEY"], algorithm="ES256", headers={"kid": config["KEY_ID"]}
+            {"iss": config["TEAM_ID"], "iat": now}, key["KEY"], algorithm="ES256", headers={"kid": key["KEY_ID"]}
         )
         return made, now + APNS_TOKEN_LIFETIME
 
-    return _cached(("apns", config["TEAM_ID"], config["KEY_ID"]), make)
+    return _cached(("apns", config["TEAM_ID"], key["KEY_ID"]), make)
 
 
 def credentials(config):
@@ -300,6 +313,11 @@ def _json(response):
 def send_apns(device, push, delivery):
     """Sends `push` to an iOS device through APNs."""
     config = conf.setting("PUSH")["APNS"]
+    key = apns_key(config, device.environment)
+    if key is None:
+        raise Refused(
+            _("There's no APNs key for %(environment)s devices.") % {"environment": device.environment}, retry=False
+        )
     url = f"{APNS_HOSTS[device.environment]}/3/device/{device.token}"
     headers = {
         "apns-topic": device.app_id or config["TOPIC"],
@@ -314,7 +332,7 @@ def send_apns(device, push, delivery):
     aps = {"alert": alert, "sound": "default", **({"badge": push.badge} if push.badge is not None else {})}
     body = {"aps": aps, **push.data}
     request = {"method": "POST", "url": url, "headers": headers, "body": body}
-    response = client().post(url, json=body, headers={**headers, "authorization": f"bearer {apns_token(config)}"})
+    response = client().post(url, json=body, headers={**headers, "authorization": f"bearer {apns_token(config, key)}"})
     if response.status_code == 200:
         return Sent(Outcome(succeeded=True, status_code=200, request=request, response=_answered(response)))
     reason = _json(response).get("reason", "")
@@ -474,7 +492,7 @@ class PushChannel(Channel):
         try:
             sent = SENDERS[device.platform](device, push, delivery)
         except Refused as refused:
-            return Outcome(succeeded=False, permanent=not refused.retry, error=str(refused))
+            return Outcome(succeeded=False, permanent=refused.retry is False, error=str(refused))
         except guard.RefusedTarget as refused:
             return Outcome(succeeded=False, permanent=True, error=str(refused))
         except httpx.HTTPError as error:

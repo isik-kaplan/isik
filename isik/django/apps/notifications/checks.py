@@ -38,7 +38,7 @@ from isik.django.apps.notifications.audience.swapping import (
 from isik.django.apps.notifications.audiences import annotations_of
 from isik.django.apps.notifications.channels import Channel, ChannelName, get_channel, registered
 from isik.django.apps.notifications.channels.email import send_from_mjml_templates, send_from_templates
-from isik.django.apps.notifications.choices import CHOSEN, KindStatus, Policy, Scope, Source
+from isik.django.apps.notifications.choices import CHOSEN, KindStatus, Policy, PushEnvironment, Scope, Source
 from isik.django.apps.notifications.partitions import PartitionSource, _concrete
 from isik.django.apps.notifications.swapping import DEFAULTS as LEDGER_DEFAULTS
 from isik.django.apps.notifications.swapping import KIND_POLICY_MODEL
@@ -350,6 +350,8 @@ PUSH_CREDENTIALS = {
     "FCM": ("CREDENTIALS",),
     "WEB": ("VAPID_KEY", "SUBJECT"),
 }
+# What APNS needs beside KEYS - a key of its own for each environment - in place of the one KEY_ID and KEY.
+APNS_BESIDE_KEYS = ("TEAM_ID", "TOPIC")
 
 
 def _push_problems():
@@ -370,16 +372,48 @@ def _push_problems():
         ]
     problems = []
     for service, needed in PUSH_CREDENTIALS.items():
+        if service == "APNS" and "KEYS" in push.get(service, {}):
+            needed = APNS_BESIDE_KEYS
         missing = [key for key in needed if service in push and not push[service].get(key)]
         if missing:
             problems.append(
                 _("ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['%(service)s'] is missing %(keys)s.")
                 % {"service": service, "keys": ", ".join(missing)}
             )
+    if "KEYS" in push.get("APNS", {}):
+        problems.extend(_apns_keys_problems(push["APNS"]))
     if push.get("WEB", {}).get("VAPID_KEY") and not _is_p256_key(push["WEB"]["VAPID_KEY"]):
         problems.append(
             _("ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['WEB']['VAPID_KEY'] isn't a P-256 private key's PEM.")
         )
+    return problems
+
+
+def _apns_keys_problems(apns):
+    """The problems with APNS's KEYS - one key for each environment Apple gave it for."""
+    area = "ISIK['DJANGO']['NOTIFICATIONS']['PUSH']['APNS']"
+    keys = apns["KEYS"]
+    problems = []
+    if "KEY_ID" in apns or "KEY" in apns:
+        problems.append(
+            _("%(area)s holds KEYS beside KEY_ID or KEY - one key for both environments, or one for each.")
+            % {"area": area}
+        )
+    if not keys:
+        problems.append(_("%(area)s['KEYS'] holds no key.") % {"area": area})
+    unknown = sorted(set(keys) - set(PushEnvironment.values))
+    if unknown:
+        problems.append(
+            _("%(area)s['KEYS'] has environments it doesn't know: %(environments)s.")
+            % {"area": area, "environments": ", ".join(unknown)}
+        )
+    for environment in sorted(set(keys) & set(PushEnvironment.values)):
+        missing = [name for name in ("KEY_ID", "KEY") if not keys[environment].get(name)]
+        if missing:
+            problems.append(
+                _("%(area)s['KEYS']['%(environment)s'] is missing %(keys)s.")
+                % {"area": area, "environment": environment, "keys": ", ".join(missing)}
+            )
     return problems
 
 
