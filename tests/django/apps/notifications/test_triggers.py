@@ -410,7 +410,8 @@ def test_two_concurrent_writers_cant_both_pass_the_guard():
     holder.join(10)
     second.join(10)
 
-    assert outcomes == ["lost", "refused"]
+    # The order they finish in is the scheduler's: the refused writer can report before the holder does.
+    assert sorted(outcomes, key=str) == ["lost", "refused"]
 
 
 # Nothing is written - or planned - until the policy table is there.
