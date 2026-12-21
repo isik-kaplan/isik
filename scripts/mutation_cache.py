@@ -22,9 +22,13 @@ and what decides how it mutates - against a hash of each taken before the last o
   mutant whose function still has no tests "no tests" again without running it, and survivors and
   timeouts are what a run is for. Narrowing this is how an unchanged function's stale "no tests"
   survives a change that gave it tests.
-- A changed or deleted test file, and a changed or deleted source module, make every test that touched
-  them stale: those tests leave the stats map, so mutmut re-traces them, and every kill whose function
-  any of them reached is reset.
+- A changed or deleted test, and a changed or deleted source module, make every test that touched them
+  stale: those tests leave the stats map, so mutmut re-traces them. A test module is hashed in units -
+  each test function and Test* class, and the rest of the file - so an edit to one test makes only its
+  own tests stale, and an edit to an import, a fixture or a helper makes the whole file's stale.
+- A kill is reset when the test that earned it is stale, as the kill log `tests/mutation_ordering.py`
+  writes names it: a test that is unchanged and reached no changed code fails the mutant the same way
+  again. A kill the log doesn't name is reset when any stale test reached its function.
 - A deleted file's copy goes from `mutants/`, and a changed module's copy too, so mutmut regenerates it
   whatever the file times say. Its `.meta` stays: that is where mutmut keeps each unchanged function's
   verdict.
@@ -38,6 +42,7 @@ touching any changed function. Its new code reads as "no tests" until the next f
 toward a run that is red, never toward one that is green.
 """
 
+import ast
 import fnmatch
 import hashlib
 import json
@@ -50,6 +55,8 @@ from mutmut.utils.format_utils import get_module_from_key, mangled_name_from_mut
 
 BASELINE = "mutation-baseline.json"
 STATS = "mutmut-stats.json"
+# tests/mutation_ordering.py's log, written from inside `mutants/`: which test killed each mutant.
+KILLS = "mutation-kills.jsonl"
 # Never a change to a run: generated from the sources, and read only by tests skipped under mutmut - the catalog
 # checks in tests/test_translations.py. Translation at run time reads .mo files, never the template.
 UNWATCHED = ("*.pot",)
@@ -66,8 +73,29 @@ def watched(root):
     return [*_mutmut_config(root)["source_paths"], "tests", "scripts", "pyproject.toml", "uv.lock"]
 
 
+def _units(source):
+    """{name: hash} for each test function and Test* class of a test module, and "" for the rest of it."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return {"": hashlib.sha256(source).hexdigest()}
+    units, rest = {}, []
+    for node in tree.body:
+        is_unit = (isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test")) or (
+            isinstance(node, ast.ClassDef) and node.name.startswith("Test")
+        )
+        # ast.dump leaves out positions and comments, so moving a test or rewording a comment changes nothing.
+        (units.setdefault(node.name, []) if is_unit else rest).append(ast.dump(node))
+    units[""] = rest
+    return {name: hashlib.sha256("\n".join(dumps).encode()).hexdigest() for name, dumps in units.items()}
+
+
 def fingerprint(root):
-    """{path relative to root: content hash} for every watched file, bytecode caches and UNWATCHED left out."""
+    """
+    {key: content hash} for every watched file, bytecode caches and UNWATCHED left out. A file's key is its path
+    relative to root; a test module is split into units - "path::name" for each test function and Test* class,
+    "path" for everything else in it - so a change to one test makes only that test stale.
+    """
     hashes = {}
     for entry in watched(root):
         base = root / entry
@@ -78,7 +106,11 @@ def fingerprint(root):
                 and "__pycache__" not in path.parts
                 and not any(fnmatch.fnmatch(relative, pattern) for pattern in UNWATCHED)
             ):
-                hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+                if is_test_module(relative):
+                    for name, digest in _units(path.read_bytes()).items():
+                        hashes[f"{relative}::{name}" if name else relative] = digest
+                else:
+                    hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return hashes
 
 
@@ -121,8 +153,26 @@ def _remove_copies(mutants, paths):
             parent = parent.parent
 
 
+def _killers(mutants):
+    """{mutant: the test that last killed it}, from the kill log - a kill with no line is judged by its reach."""
+    killers = {}
+    log = mutants / KILLS
+    for line in log.read_text().splitlines() if log.exists() else []:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:  # a line a killed run left half-written
+            continue
+        killers[row["mutant"]] = row["test"]
+    return killers
+
+
 def _reset_verdicts(mutants, traced, stale_tests):
-    """Unset every verdict that isn't a kill, and every kill reached by a stale test. Returns the count."""
+    """
+    Unset every verdict that isn't a kill, and every kill a stale test could have earned: its killer's if the log
+    names one - an unchanged test that reached no changed code fails the same way again - or else any test that
+    reached its function. Returns the count.
+    """
+    killers = _killers(mutants)
     reset = 0
     for meta_path in sorted(mutants.rglob("*.meta")):
         meta = json.loads(meta_path.read_text())
@@ -131,10 +181,15 @@ def _reset_verdicts(mutants, traced, stale_tests):
             key
             for key, exit_code in verdicts.items()
             if exit_code is not None
-            # The same lookup mutmut makes for a mutant's tests in `_run`.
             and (
                 exit_code not in KILLED
-                or traced.get(mangled_name_from_mutant_name(key.replace("__init__.", "")), set()) & stale_tests
+                or (
+                    {killers[key]}
+                    if key in killers
+                    # The same lookup mutmut makes for a mutant's tests in `_run`.
+                    else traced.get(mangled_name_from_mutant_name(key.replace("__init__.", "")), set())
+                )
+                & stale_tests
             )
         ]
         if stale:
@@ -142,6 +197,11 @@ def _reset_verdicts(mutants, traced, stale_tests):
             meta_path.write_text(json.dumps(meta, indent=4))
             reset += len(stale)
     return reset
+
+
+def _in_unit(test, key):
+    """Whether a test id is one of a unit's tests - "path::name" covers name, name[...] and name::..."""
+    return test == key or test.startswith((f"{key}[", f"{key}::"))
 
 
 def refresh(root=Path("."), *, full=False):
@@ -156,18 +216,25 @@ def refresh(root=Path("."), *, full=False):
     except (FileNotFoundError, json.JSONDecodeError):
         return _start_cold(mutants, current, "no earlier run to build on")
 
-    changed = sorted(path for path in stored.keys() | current.keys() if stored.get(path) != current.get(path))
-    if not changed:
+    changed_keys = sorted(key for key in stored.keys() | current.keys() if stored.get(key) != current.get(key))
+    if not changed_keys:
         return "nothing changed: every stored verdict stands"
+    changed = sorted({key.partition("::")[0] for key in changed_keys})
     shared = [path for path in changed if not is_source_module(root, path) and not is_test_module(path)]
     if shared:
         return _start_cold(mutants, current, f"{shared[0]} changed, which any test can depend on")
 
-    changed_tests = {path for path in changed if is_test_module(path)}
+    # A test module's own key covers everything in it that isn't a unit: its imports, fixtures and helpers.
+    changed_tests = {path for path in changed_keys if is_test_module(path)}
+    changed_units = [key for key in changed_keys if "::" in key]
     changed_modules = {module_of(path) for path in changed if is_source_module(root, path)}
     traced = {key: set(tests) for key, tests in stats["tests_by_mangled_function_name"].items()}
     known_tests = set(stats["duration_by_test"]).union(*traced.values())
-    stale_tests = {test for test in known_tests if test.partition("::")[0] in changed_tests}
+    stale_tests = {
+        test
+        for test in known_tests
+        if test.partition("::")[0] in changed_tests or any(_in_unit(test, key) for key in changed_units)
+    }
     stale_tests |= {
         test for key, tests in traced.items() if get_module_from_key(key) in changed_modules for test in tests
     }

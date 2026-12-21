@@ -130,9 +130,6 @@ jobs:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: isik_test
-      # tests/mutation_ordering.py - which test killed which mutant, this run and the last one.
-      MUTATION_KILLS: ${{ github.workspace }}/mutation-kills.jsonl
-      MUTATION_KILLS_PRIOR: ${{ github.workspace }}/mutation-kills-prior.jsonl
 
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +156,7 @@ jobs:
           uv sync --all-extras
 
       - name: Restore this shard's last run
-        # Its verdicts, its copies of the sources and the map they were earned under. mutation_run.py refreshes them
+        # Its verdicts, the test that earned each kill, its copies of the sources and the map they were earned under. mutation_run.py refreshes them
         # against this checkout - keeping only what no change could have made wrong - before taking the new map.
         uses: actions/cache/restore@v4
         with:
@@ -173,18 +170,6 @@ jobs:
           name: mutmut-map
           path: mutmut-map
 
-      - name: Restore the last run's killers
-        # Only ever reorders each mutant's tests - a stale or missing log costs time, never a verdict.
-        uses: actions/cache/restore@v4
-        with:
-          path: mutation-kills.jsonl
-          key: mutation-kills-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mutation-kills-${{ matrix.shard }}-
-
-      - name: Use them as this run's prior
-        run: |
-          if [ -f mutation-kills.jsonl ]; then mv mutation-kills.jsonl mutation-kills-prior.jsonl; fi
-
       - name: Run mutation testing
         run: |
           # Every shard runs the whole suite against its share of the mutants - a share of the tests
@@ -196,20 +181,13 @@ jobs:
           uv run mutmut export-cicd-stats
 
       - name: Keep this shard's verdicts for the next run
-        # Even with a survivor: refresh() resets every verdict that isn't a kill before it's used again.
+        # Even with a survivor: refresh() resets every verdict that isn't a kill before it's used again. The kill log
+        # tests/mutation_ordering.py writes is in it too, so the killers refresh() judges kills by are this run's.
         if: always()
         uses: actions/cache/save@v4
         with:
           path: mutants
           key: mutants-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Save this run's killers for the next one
-        # Even when a mutant survived - every recorded kill is still valid ordering data.
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: mutation-kills.jsonl
-          key: mutation-kills-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload full results
         if: always()

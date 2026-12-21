@@ -274,6 +274,8 @@ TRACED = {
     "isik.b.x_h": ["tests/test_b.py::test_h", "tests/test_b.py::TestH::test_h2"],
     "isik.sub.c.x_c": ["tests/test_a.py::test_f"],
 }
+# A kill-log line for a mutant gone since: the cache judges kills it names, and keeps the log as it is.
+KILL_LOG = json.dumps({"function": "isik.gone.x_z", "mutant": "isik.gone.x_z__mutmut_1", "test": "t"}) + "\n"
 # mutmut's own baseline and the rest - the cache has to hand these back as it found them.
 MUTMUT_OWN = {"stats_time": 1.5, "function_hashes": {"isik.a.x_f": "1"}, "git_commit": "abc", "watched_file_hashes": {}}
 
@@ -302,7 +304,7 @@ def project(tmp_path, cache):
     durations = {test: 1.0 for tests in TRACED.values() for test in tests} | {"tests/test_a.py::test_untraced": 1.0}
     stats = {"tests_by_mangled_function_name": TRACED, "duration_by_test": durations, **MUTMUT_OWN}
     (mutants / "mutmut-stats.json").write_text(json.dumps(stats))
-    (mutants / "mutation-kills.jsonl").write_text("{}\n")
+    (mutants / "mutation-kills.jsonl").write_text(KILL_LOG)
     return tmp_path
 
 
@@ -354,7 +356,12 @@ class TestTheCacheKeepsOnlyWhatStillHolds:
             "isik.b.x_h": ["tests/test_b.py::TestH::test_h2", "tests/test_b.py::test_h"],
             "isik.sub.c.x_c": [],
         }
-        assert set(stats(project)["duration_by_test"]) == {"tests/test_b.py::test_h", "tests/test_b.py::TestH::test_h2"}
+        # test_untraced, beside it in the same file, is unchanged.
+        assert set(stats(project)["duration_by_test"]) == {
+            "tests/test_a.py::test_untraced",
+            "tests/test_b.py::test_h",
+            "tests/test_b.py::TestH::test_h2",
+        }
 
     def test_the_stats_map_keeps_what_mutmut_stores_beside_the_traces(self, project, cache):
         (project / "tests/test_a.py").write_text("")
@@ -453,7 +460,7 @@ class TestTheCacheKeepsOnlyWhatStillHolds:
 
         cache.refresh(project)
 
-        assert (project / "mutants/mutation-kills.jsonl").read_text() == "{}\n"
+        assert (project / "mutants/mutation-kills.jsonl").read_text() == KILL_LOG
 
     def test_the_baseline_is_restamped_so_a_change_is_paid_for_once(self, project, cache):
         (project / "isik/b.py").write_text("def h(): return 1\n")
@@ -473,6 +480,63 @@ class TestTheCacheKeepsOnlyWhatStillHolds:
 
         assert cache.refresh(project) == "nothing changed: every stored verdict stands"
         assert stored_verdicts(project) == VERDICTS
+
+    def test_an_edited_test_makes_only_its_own_tests_stale(self, project, cache):
+        (project / "tests/test_b.py").write_text("def test_h(): ...\nclass TestH:\n    def test_h2(self): assert 1\n")
+
+        cache.refresh(project)
+
+        assert set(stats(project)["duration_by_test"]) == {
+            "tests/test_a.py::test_f",
+            "tests/test_a.py::test_untraced",
+            "tests/test_b.py::test_h",
+        }
+
+    def test_a_moved_test_or_a_comment_is_not_a_change(self, project, cache):
+        (project / "tests/test_b.py").write_text(
+            "class TestH:  # moved\n    def test_h2(self): ...\n\ndef test_h(): ...\n"
+        )
+
+        assert cache.refresh(project) == "nothing changed: every stored verdict stands"
+
+    def test_an_edit_outside_any_test_makes_the_whole_file_stale(self, project, cache):
+        (project / "tests/test_b.py").write_text("import os\n" + SOURCES["tests/test_b.py"])
+
+        cache.refresh(project)
+
+        assert set(stats(project)["duration_by_test"]) == {"tests/test_a.py::test_f", "tests/test_a.py::test_untraced"}
+
+    @pytest.mark.parametrize("test", ["tests/x.py::test_h", "tests/x.py::test_h[1-a]", "tests/x.py::test_h::inner"])
+    def test_a_unit_holds_its_parametrized_and_nested_tests(self, cache, test):
+        assert cache._in_unit(test, "tests/x.py::test_h")
+        assert not cache._in_unit(test.replace("test_h", "test_h_other"), "tests/x.py::test_h")
+
+    def test_a_test_module_that_does_not_parse_is_one_unit(self, cache):
+        assert list(cache._units(b"def test_(:\n")) == [""]
+
+    def test_a_kill_is_reset_only_when_its_killer_is_stale(self, project, cache):
+        # x_h is reached by both of test_b's tests; its first mutant was killed by test_h2 alone.
+        rows = [
+            {"mutant": "isik.b.x_h__mutmut_1", "test": "tests/test_b.py::TestH::test_h2"},
+            {"mutant": "isik.a.x_k__mutmut_1", "test": "tests/test_b.py::test_h"},
+        ]
+        log = project / "mutants/mutation-kills.jsonl"
+        log.write_text("".join(json.dumps(row) + "\n" for row in rows) + "{half")
+        (project / "tests/test_b.py").write_text("def test_h(): assert 1\nclass TestH:\n    def test_h2(self): ...\n")
+
+        cache.refresh(project)
+
+        assert verdicts(project, "isik/b.py")["isik.b.x_h__mutmut_1"] == 1
+        assert verdicts(project, "isik/a.py")["isik.a.x_k__mutmut_1"] is None
+
+    def test_the_last_kill_logged_for_a_mutant_names_its_killer(self, project, cache):
+        rows = [
+            {"mutant": "isik.b.x_h__mutmut_1", "test": "tests/test_b.py::test_h"},
+            {"mutant": "isik.b.x_h__mutmut_1", "test": "tests/test_b.py::TestH::test_h2"},
+        ]
+        (project / "mutants/mutation-kills.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+        assert cache._killers(project / "mutants") == {"isik.b.x_h__mutmut_1": "tests/test_b.py::TestH::test_h2"}
 
     def test_a_module_is_named_as_mutmut_keys_its_functions(self, cache):
         from mutmut.utils.format_utils import get_module_from_key, get_mutant_name
