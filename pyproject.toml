@@ -75,6 +75,7 @@ dev-dependencies = [
     "ruff>=0.9.0",
     "mutmut>=3.8.0",
     "django-hosts>=7.0.0",
+    "pytest-xdist>=3.9.0",
 ]
 
 [build-system]
@@ -104,10 +105,16 @@ DJANGO_SETTINGS_MODULE = "tests.django_settings"
 # otherwise shadow this one.
 pythonpath = ["."]
 testpaths = ["tests"]
+# One worker per core, each with its own test database; a file's tests stay on one worker, so its fixtures
+# are built once.
+addopts = ["-n", "auto", "--dist", "loadfile"]
 
 [tool.coverage.run]
 source = ["isik"]
 branch = true
+# xdist's workers are subprocesses: each writes its own data file, and `coverage combine` joins them.
+parallel = true
+patch = ["subprocess"]
 omit = ["*/migrations/*"]
 
 [tool.coverage.report]
@@ -128,9 +135,10 @@ do_not_mutate = ["*/migrations/*"]
 pytest_add_cli_args_test_selection = ["tests"]
 # --reuse-db: mutmut runs pytest many times over one session - without it, pytest-django would
 # recreate the whole Postgres schema (real migrations, not --no-migrations - see django_settings.py)
-# on every single one. --hypothesis-profile=mutation: see tests/conftest.py.
+# on every single one. -n 0: mutmut traces and times tests in its own process, and runs mutants side by
+# side itself. --hypothesis-profile=mutation: see tests/conftest.py.
 # -p tests.mutation_ordering: runs each mutant's tests likeliest-killer-first - see that module.
-pytest_add_cli_args = ["--reuse-db", "-q", "--hypothesis-profile=mutation", "-p", "tests.mutation_ordering"]
+pytest_add_cli_args = ["-n", "0", "--reuse-db", "-q", "--hypothesis-profile=mutation", "-p", "tests.mutation_ordering"]
 # mutmut budgets a mutant as (estimated_time_of_tests + timeout_constant) * timeout_multiplier, and
 # the estimate is summed from test durations alone. The first mutant each worker runs also builds
 # that worker's database, which no duration includes - so at the default budget one mutant per

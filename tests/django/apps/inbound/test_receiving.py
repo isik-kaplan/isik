@@ -77,7 +77,12 @@ class TestRefused:
         assert answered.json()["detail"] == "The request carries no X-Acme-Signature."
         assert not InboundEvent.objects.exists()
 
-    @pytest.mark.parametrize("value", ["v1=abc", "t=abc,v1=abc", f"t={int(time.time())}", "t=1,t=2,v1=abc"])
+    @pytest.mark.parametrize(
+        "value",
+        ["v1=abc", "t=abc,v1=abc", f"t={int(time.time())}", "t=1,t=2,v1=abc"],
+        # Ids fixed, so every xdist worker collects the same test whatever the clock read.
+        ids=["v1=abc", "t=abc,v1=abc", "t=now", "t=1,t=2,v1=abc"],
+    )
     def test_a_signature_not_shaped_as_one(self, value):
         answered = post("acme", INVOICE, signature=value)
 

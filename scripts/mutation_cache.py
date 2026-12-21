@@ -50,6 +50,9 @@ from mutmut.utils.format_utils import get_module_from_key, mangled_name_from_mut
 
 BASELINE = "mutation-baseline.json"
 STATS = "mutmut-stats.json"
+# Never a change to a run: generated from the sources, and read only by tests skipped under mutmut - the catalog
+# checks in tests/test_translations.py. Translation at run time reads .mo files, never the template.
+UNWATCHED = ("*.pot",)
 # mutmut's own reading of its exit codes - mutmut.stats.status_by_exit_code - for the two it calls killed.
 KILLED = frozenset({1, 3})
 
@@ -64,13 +67,18 @@ def watched(root):
 
 
 def fingerprint(root):
-    """{path relative to root: content hash} for every watched file, bytecode caches left out."""
+    """{path relative to root: content hash} for every watched file, bytecode caches and UNWATCHED left out."""
     hashes = {}
     for entry in watched(root):
         base = root / entry
         for path in [base] if base.is_file() else sorted(base.rglob("*")):
-            if path.is_file() and "__pycache__" not in path.parts:
-                hashes[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+            relative = path.relative_to(root).as_posix()
+            if (
+                path.is_file()
+                and "__pycache__" not in path.parts
+                and not any(fnmatch.fnmatch(relative, pattern) for pattern in UNWATCHED)
+            ):
+                hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return hashes
 
 

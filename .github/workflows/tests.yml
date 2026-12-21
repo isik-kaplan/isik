@@ -71,4 +71,5 @@ jobs:
       - name: Run tests with coverage
         run: |
           uv run coverage run -m pytest
+          uv run coverage combine
           uv run coverage report -m

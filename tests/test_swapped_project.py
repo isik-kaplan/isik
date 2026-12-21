@@ -27,6 +27,9 @@ def test_the_swapped_projects_suite_passes():
             "no:cacheprovider",
             "--create-db",
             "-q",
+            # Its forty tests in this process, not a worker per core beside the run it's part of.
+            "-n",
+            "0",
         ],
         cwd=ROOT,
         capture_output=True,

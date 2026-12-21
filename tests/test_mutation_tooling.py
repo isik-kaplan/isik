@@ -467,6 +467,13 @@ class TestTheCacheKeepsOnlyWhatStillHolds:
 
         assert cache.refresh(project) == "nothing changed: every stored verdict stands"
 
+    def test_the_translation_template_is_not_a_change(self, project, cache):
+        (project / "isik/locale").mkdir()
+        (project / "isik/locale/isik.pot").write_text('msgid "new"\n')
+
+        assert cache.refresh(project) == "nothing changed: every stored verdict stands"
+        assert stored_verdicts(project) == VERDICTS
+
     def test_a_module_is_named_as_mutmut_keys_its_functions(self, cache):
         from mutmut.utils.format_utils import get_module_from_key, get_mutant_name
 
@@ -618,6 +625,26 @@ class TestMutationShards:
         assert run.main(["--stats-only"]) == 0
         assert run.steps == [("stats only",), ("run", ["run"])]
 
+    def test_a_map_handed_in_replaces_the_stored_one_once_the_cache_is_refreshed(self, run, monkeypatch, tmp_path):
+        import mutmut.__main__ as mutmut_main
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "mutants").mkdir()
+        (tmp_path / "mutants/mutmut-stats.json").write_text("stored")
+        (tmp_path / "handed").mkdir()
+        (tmp_path / "handed/mutmut-stats.json").write_text("built for this checkout")
+
+        def refresh(full):
+            run.steps.append(("refresh", (tmp_path / "mutants/mutmut-stats.json").read_text()))
+            return "kept"
+
+        monkeypatch.setattr(run.mutation_cache, "refresh", refresh)
+        monkeypatch.setattr(mutmut_main, "cli", lambda args, standalone_mode: run.steps.append(("run", args)))
+
+        assert run.main(["--shard", "2/6", "--map", "handed", "isik.common.*"]) == 0
+        assert run.steps == [("shard", 2, 6), ("refresh", "stored"), ("run", ["run", "isik.common.*"])]
+        assert (tmp_path / "mutants/mutmut-stats.json").read_text() == "built for this checkout"
+
     def test_stats_only_isnt_a_shard(self, run):
         with pytest.raises(SystemExit, match="isn't one of them"):
             run.main(["--stats-only", "--shard", "1/6"])
@@ -647,11 +674,24 @@ def test_ci_runs_a_job_for_every_shard_and_gates_on_all_of_them():
     assert "--stats-only" in next(step["run"] for step in stats if step.get("name") == "Build the map of tests")
     handed = next(step for step in stats if step.get("uses", "").startswith("actions/upload-artifact"))["with"]
     assert handed["name"] == "mutmut-map"
-    assert handed["path"].split() == ["mutants/mutmut-stats.json", "mutants/mutation-baseline.json"]
+    assert handed["path"].split() == ["mutants/mutmut-stats.json"]
     assert workflow["jobs"]["mutmut"]["needs"] == "stats"
-    taken = next(
-        step for step in workflow["jobs"]["mutmut"]["steps"] if step.get("name") == "Start from the map of tests"
+    steps = {step.get("name"): step for step in workflow["jobs"]["mutmut"]["steps"]}
+    assert steps["Start from the map of tests"]["with"] == {"name": "mutmut-map", "path": "mutmut-map"}
+    assert "--map mutmut-map" in steps["Run mutation testing"]["run"]
+    # Each shard and the map start from their own last run, whichever commit made it - refresh() judges it.
+    restored, kept = (
+        steps["Restore this shard's last run"]["with"],
+        steps["Keep this shard's verdicts for the next run"],
     )
-    assert taken["with"] == {"name": "mutmut-map", "path": "mutants"}
+    assert restored["path"] == kept["with"]["path"] == "mutants"
+    assert restored["key"] == kept["with"]["key"]
+    assert restored["restore-keys"] == "mutants-${{ matrix.shard }}-"
+    assert kept["if"] == "always()"
+    names = [step.get("name") for step in workflow["jobs"]["mutmut"]["steps"]]
+    assert names.index("Restore this shard's last run") < names.index("Run mutation testing")
+    map_steps = {step.get("name"): step["with"] for step in stats if "with" in step}
+    assert map_steps["Restore the last map"]["path"] == map_steps["Keep it for the next run"]["path"]
+    assert map_steps["Restore the last map"]["restore-keys"] == "mutmut-map-"
     # Over the free plan's 20 concurrent jobs, a run would queue against itself - and the four test jobs run beside.
     assert count + 4 <= 20

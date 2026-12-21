@@ -29,7 +29,8 @@ _MUTMUT_DB_LOCKS_DIR = Path(tempfile.gettempdir()) / "isik-mutmut-db-locks"
 
 
 @pytest.fixture(scope="session")
-def django_db_modify_db_settings():
+def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix):
+    # pytest-django's own suffix runs first: under xdist each worker gets its database, as without this override.
     mutant_under_test = os.environ.get("MUTANT_UNDER_TEST")
     if not mutant_under_test:
         # Not a mutmut mutant child (either plain pytest, or mutmut's own single-shot baseline/
