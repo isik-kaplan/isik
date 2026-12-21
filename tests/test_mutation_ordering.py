@@ -15,10 +15,11 @@ def item(nodeid, *, transaction=False, fixtures=()):
 
 @pytest.fixture
 def logs(tmp_path, monkeypatch):
-    kills, stats = tmp_path / "kills.jsonl", tmp_path / "stats.json"
+    kills, prior, stats = tmp_path / "kills.jsonl", tmp_path / "prior.jsonl", tmp_path / "stats.json"
     monkeypatch.setattr(mutation_ordering, "KILLS", kills)
+    monkeypatch.setattr(mutation_ordering, "PRIOR", prior)
     monkeypatch.setattr(mutation_ordering, "STATS", stats)
-    return SimpleNamespace(kills=kills, stats=stats)
+    return SimpleNamespace(kills=kills, prior=prior, stats=stats)
 
 
 def write_rows(path, *rows):
@@ -43,6 +44,11 @@ class TestOrdering:
     def test_a_sibling_killer_goes_first_even_when_slower(self, logs, monkeypatch):
         logs.stats.write_text(json.dumps({"duration_by_test": {"killer": 3.0, "cheap": 0.1}}))
         write_rows(logs.kills, {"function": "pkg.mod.x_func", "test": "killer"})
+        assert order(monkeypatch, [item("cheap"), item("killer")]) == ["killer", "cheap"]
+
+    def test_a_cold_runs_kept_log_counts_too(self, logs, monkeypatch):
+        logs.stats.write_text(json.dumps({"duration_by_test": {"killer": 3.0, "cheap": 0.1}}))
+        write_rows(logs.prior, {"function": "pkg.mod.x_func", "test": "killer"})
         assert order(monkeypatch, [item("cheap"), item("killer")]) == ["killer", "cheap"]
 
     def test_a_kill_in_another_function_only_breaks_duration_ties(self, logs, monkeypatch):

@@ -57,6 +57,8 @@ BASELINE = "mutation-baseline.json"
 STATS = "mutmut-stats.json"
 # tests/mutation_ordering.py's log, written from inside `mutants/`: which test killed each mutant.
 KILLS = "mutation-kills.jsonl"
+# The same log as a cold start keeps it: for ordering only, since none of the verdicts it names are left.
+PRIOR = "mutation-kills-prior.jsonl"
 # Never a change to a run: generated from the sources, and read only by tests skipped under mutmut - the catalog
 # checks in tests/test_translations.py. Translation at run time reads .mo files, never the template.
 UNWATCHED = ("*.pot",)
@@ -136,8 +138,12 @@ def module_of(path):
 
 
 def _start_cold(mutants, current, reason):
+    log = mutants / KILLS
+    kept = log.read_bytes() if log.exists() else None
     shutil.rmtree(mutants, ignore_errors=True)
     mutants.mkdir()
+    if kept is not None:
+        (mutants / PRIOR).write_bytes(kept)
     (mutants / BASELINE).write_text(json.dumps(current, indent=4, sort_keys=True))
     return f"full run: {reason}"
 

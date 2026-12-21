@@ -19,9 +19,9 @@ is how they learn from each other), each with the killer's rank in the order it 
 what `summarise()` reports, to show whether the ordering is doing its job. A function's mutants run
 side by side on parallel workers, so they rarely get to learn from each other within one run; what
 makes the difference is the earlier runs' lines - the log lives in `mutants/`, which keeps it from run
-to run, CI included. Keys are function and test names, stable across runs, and a stale entry can only
-cost time here, never a verdict. scripts/mutation_cache.py reads the log too, for which test killed
-each mutant:
+to run, CI included, and a run that starts cold keeps it as `PRIOR`, read but never written. Keys are
+function and test names, stable across runs, and a stale entry can only cost time here, never a
+verdict. scripts/mutation_cache.py reads `KILLS` too, for which test killed each mutant:
 
     python -c "from tests.mutation_ordering import summarise; summarise('mutants/mutation-kills.jsonl')"
 
@@ -40,6 +40,7 @@ import pytest
 
 
 KILLS = Path(os.environ.get("MUTATION_KILLS", "mutation-kills.jsonl"))
+PRIOR = Path(os.environ.get("MUTATION_KILLS_PRIOR", "mutation-kills-prior.jsonl"))
 STATS = Path(os.environ.get("MUTMUT_STATS", "mutmut-stats.json"))
 # mutmut runs these passes through the same variable; none of them is a mutant.
 NOT_A_MUTANT = {"", "fail", "stats", "mutant_generation", "list_all_tests"}
@@ -65,11 +66,12 @@ def _transactional(item):
 
 def _read_kills():
     rows = []
-    for line in KILLS.read_text().splitlines() if KILLS.exists() else []:
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:  # a line another process is still writing
-            continue
+    for path in (PRIOR, KILLS):
+        for line in path.read_text().splitlines() if path.exists() else []:
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:  # a line another process is still writing
+                continue
     return rows
 
 

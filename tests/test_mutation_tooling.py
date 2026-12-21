@@ -438,11 +438,17 @@ class TestTheCacheKeepsOnlyWhatStillHolds:
             file.write("# changed\n")
 
         assert cache.refresh(project) == f"full run: {path} changed, which any test can depend on"
-        assert [path.name for path in (project / "mutants").iterdir()] == [cache.BASELINE]
+        assert {path.name for path in (project / "mutants").iterdir()} == {cache.BASELINE, cache.PRIOR}
+
+    def test_a_cold_start_keeps_the_kill_log_for_ordering_only(self, project, cache):
+        cache.refresh(project, full=True)
+
+        assert (project / "mutants" / cache.PRIOR).read_text() == KILL_LOG
+        assert cache._killers(project / "mutants") == {}
 
     def test_a_full_run_can_be_asked_for(self, project, cache):
         assert cache.refresh(project, full=True) == "full run: asked for"
-        assert [path.name for path in (project / "mutants").iterdir()] == [cache.BASELINE]
+        assert {path.name for path in (project / "mutants").iterdir()} == {cache.BASELINE, cache.PRIOR}
 
     @pytest.mark.parametrize("name", ["mutmut-stats.json", "mutation-baseline.json"])
     @pytest.mark.parametrize("damage", ["missing", "corrupt"])
