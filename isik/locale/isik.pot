@@ -310,6 +310,16 @@ msgstr ""
 msgid "%(field)s's format is %(format)r, not a Format."
 msgstr ""
 
+#: isik/changelog.py:54
+#, python-format
+msgid "%(file)s line %(line)s: %(message)s"
+msgstr ""
+
+#: isik/changelog.py:53
+#, python-format
+msgid "%(file)s: %(message)s"
+msgstr ""
+
 #: isik/django/apps/common/checks.py:796
 #, python-format
 msgid "%(file)s:%(line)s declares %(name)s, which loading the project didn't import."
@@ -374,6 +384,11 @@ msgstr ""
 #: isik/cli/testing.py:130
 #, python-format
 msgid "%(key)s has no question text - give it help text"
+msgstr ""
+
+#: isik/changelog.py:131
+#, python-format
+msgid "%(kind)r isn't one of %(kinds)s"
 msgstr ""
 
 #: isik/django/apps/notifications/drf.py:230
@@ -1189,7 +1204,12 @@ msgstr ""
 msgid "%(name)s is a column of pghistory's context table already."
 msgstr ""
 
-#: isik/django/apps/features/operations.py:279
+#: isik/django/apps/features/operations.py:136
+#, python-format
+msgid "%(name)s is declared but has no row yet - run migrate."
+msgstr ""
+
+#: isik/django/apps/features/operations.py:284
 #, python-format
 msgid "%(name)s is forced, so it can't be changed."
 msgstr ""
@@ -1249,7 +1269,7 @@ msgstr ""
 msgid "%(name)s needs %(other)s"
 msgstr ""
 
-#: isik/django/apps/features/operations.py:281
+#: isik/django/apps/features/operations.py:286
 #, python-format
 msgid "%(name)s needs a feature you don't have."
 msgstr ""
@@ -1702,6 +1722,42 @@ msgstr ""
 #: isik/django/apps/common/db/choices.py:103
 #, python-format
 msgid "%(values)s are choices of the field still, and a retired value is out of them."
+msgstr ""
+
+#: isik/changelog.py:168
+#: isik/changelog.py:287
+#, python-format
+msgid "%(version)r isn't MAJOR.MINOR.PATCH"
+msgstr ""
+
+#: isik/changelog.py:177
+#, python-format
+msgid "%(version)s comes after %(newer)s; newest goes first"
+msgstr ""
+
+#: isik/changelog.py:138
+#, python-format
+msgid "%(version)s has two %(kind)s sections"
+msgstr ""
+
+#: isik/changelog.py:183
+#, python-format
+msgid "%(version)s is dated after %(newer)s"
+msgstr ""
+
+#: isik/changelog.py:308
+#, python-format
+msgid "%(version)s isn't newer than %(newest)s"
+msgstr ""
+
+#: isik/changelog.py:250
+#, python-format
+msgid "%(version)s lists nothing"
+msgstr ""
+
+#: isik/changelog.py:274
+#, python-format
+msgid "%(version)s's store text is %(length)s characters, over %(limit)s"
 msgstr ""
 
 #: isik/django/apps/common/atomic.py:71
@@ -5122,6 +5178,23 @@ msgstr ""
 msgid "Your own choice, or none yet."
 msgstr ""
 
+#: isik/changelog.py:171
+#, python-format
+msgid "[%(version)s] needs a date as YYYY-MM-DD"
+msgstr ""
+
+#: isik/changelog.py:165
+msgid "[Unreleased] comes before every release"
+msgstr ""
+
+#: isik/changelog.py:304
+msgid "[Unreleased] lists nothing to release"
+msgstr ""
+
+#: isik/changelog.py:163
+msgid "[Unreleased] takes no date"
+msgstr ""
+
 #: isik/cli/help.py:49
 #, python-format
 msgid "[default: %(default)s]"
@@ -5471,6 +5544,14 @@ msgstr ""
 msgid "exemption_class() can't tell which module %(name)s is in - pass module=."
 msgstr ""
 
+#: isik/changelog.py:151
+msgid "expected a '### Kind' heading, a '- ' entry or a blank line"
+msgstr ""
+
+#: isik/changelog.py:154
+msgid "expected a '- ' note or a blank line"
+msgstr ""
+
 #: isik/common/settings/conversion.py:68
 msgid "expected a number"
 msgstr ""
@@ -5705,6 +5786,11 @@ msgstr ""
 msgid "isik's own commands."
 msgstr ""
 
+#: isik/changelog.py:260
+#, python-format
+msgid "it has %(listed)s where %(changelog)s has %(expected)s"
+msgstr ""
+
 #: isik/django/apps/common/_contracts.py:65
 #, python-format
 msgid "it has no %(field)s - %(maker)s needs %(what)s named %(field)s"
@@ -5847,6 +5933,8 @@ msgstr ""
 msgid "note"
 msgstr ""
 
+#: isik/changelog.py:261
+#: isik/changelog.py:263
 #: isik/django/apps/common/db/choices.py:43
 #: isik/django/apps/scheduling/state.py:143
 msgid "nothing"
@@ -6348,6 +6436,11 @@ msgstr ""
 msgid "template source is %(length)s chars, over the %(limit)s limit"
 msgstr ""
 
+#: isik/changelog.py:289
+#: isik/changelog.py:221
+msgid "the English release notes are required"
+msgstr ""
+
 #: isik/django/public_names.py:77
 msgid "the header a request's correlation id is read from, and answered under"
 msgstr ""
@@ -6363,6 +6456,21 @@ msgstr ""
 #: isik/django/apps/templated_fields/engine.py:80
 #, python-format
 msgid "the loops in this template ran over the %(limit)s iteration limit"
+msgstr ""
+
+#: isik/changelog.py:245
+#, python-format
+msgid "the newest release is %(newest)s, not %(version)s"
+msgstr ""
+
+#: isik/changelog.py:240
+#: isik/changelog.py:302
+msgid "there's no [Unreleased] heading"
+msgstr ""
+
+#: isik/changelog.py:243
+#, python-format
+msgid "there's no release; the newest should be %(version)s"
 msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:285

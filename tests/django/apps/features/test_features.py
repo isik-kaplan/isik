@@ -462,6 +462,16 @@ class TestWriting:
         with pytest.raises(GrantRefused, match="^gift isn't one of GRANT_SOURCES.$"):
             grant(alice, "webhooks", source="gift")
 
+    def test_a_declared_feature_without_its_row_is_refused_until_migrate_mirrors_it(self, alice):
+        model = swapping.get_feature_model()
+        with pgtrigger.ignore(f"{model._meta.label}:protect_feature_delete"):
+            model._default_manager.filter(name="webhooks").delete()
+
+        with pytest.raises(GrantRefused, match="^webhooks is declared but has no row yet - run migrate.$"):
+            grant(alice, "webhooks", source="manual")
+        with pytest.raises(GrantRefused, match="^webhooks is declared but has no row yet - run migrate.$"):
+            settle(alice, "webhooks", source="subscription", reference="sub-1", expires_at=None)
+
     def test_a_grant_records_its_terms(self, alice):
         made = grant(alice, "webhooks", source="subscription", reference="inv-7")
 

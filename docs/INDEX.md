@@ -9,6 +9,11 @@
   - [settings/](common/settings/README.md) - settings declared once as class attributes, read from
     environment variables, code, options and questions
 
+## isik.changelog
+
+- [changelog.md](changelog.md) - a project's CHANGELOG.md and RELEASE_NOTES/<lang>.md read, checked and released
+  together - standard library only
+
 ## isik.cli
 
 - [cli/](cli/README.md) - a `Settings` class's options, environment variables and questions on a click

@@ -128,7 +128,12 @@ def _written(holder, name, *, source, reference, starts_at, expires_at):
     # Values, not expressions, since a project's grant model may validate itself as it's saved. Read in one query:
     # the feature's key, and the database's clock - written as created_at, so a grant starting as it's written
     # starts at its writing.
-    feature_id, written_at = get_feature_model()._default_manager.values_list("pk", Now()).get(name=name)
+    features = get_feature_model()._default_manager
+    try:
+        feature_id, written_at = features.values_list("pk", Now()).get(name=name)
+    except features.model.DoesNotExist:
+        # Declared features get their rows from post_migrate.
+        raise GrantRefused(_("%(name)s is declared but has no row yet - run migrate.") % {"name": name}) from None
     made = get_grant_model()._default_manager.create(
         holder=holder,
         feature_id=feature_id,

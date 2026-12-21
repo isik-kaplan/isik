@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-21
+
+### Added
+
+- `isik.changelog` (standard library only, no extra): a project's CHANGELOG.md, in Keep a Changelog's form, and
+  its user-facing RELEASE_NOTES/<lang>.md files, read, checked and released together. `parse()` and
+  `parse_notes()` read them, refusing anything out of shape with a `ChangelogError` naming its file and line;
+  `shown_notes()` gives the released notes as plain text; `store_text()` gives a release's notes as an app store
+  takes them. `problems(changelog_text, notes_texts, version)` lists everything wrong with releasing `version`:
+  each file parses, its newest release is `version` listing something, every notes file lists CHANGELOG.md's
+  releases on its dates, and no release's store text runs over `STORE_LIMIT`. `release_all()` moves every file's
+  [Unreleased] under the version, leaving a fresh [Unreleased] above it and the rest of the text as it was.
+
+### Changed
+
+- `grant()` and `settle()` on a declared feature whose row isn't there yet - before `migrate` mirrors it - raise
+  `GrantRefused` saying to run migrate, not the database's error.
+
 ## [0.75.0] - 2026-12-20
 
 ### Added
