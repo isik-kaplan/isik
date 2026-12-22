@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The sync feed's watermark places an open transaction in this database by pg_stat_activity and pg_prepared_xacts,
+  read after the snapshot, rather than leaving out those placed elsewhere: a transaction of another database on the
+  same server that ended while the watermark was read held the feed back for that request.
+
 ## [0.76.0] - 2026-12-21
 
 ### Added

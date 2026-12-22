@@ -86,6 +86,21 @@ class TestTheWatermark:
 
         assert entries_below(watermark()) == [task(2)["id"]]
 
+    def test_a_transaction_that_ends_once_the_snapshot_is_taken_holds_nothing(self, other):
+        open_write(other, 1)
+        support.create("tasks", task(2))
+
+        def end_it_after_the_snapshot(execute, sql, params, many, context):
+            result = execute(sql, params, many, context)
+            if sql == log.SNAPSHOT:
+                other.commit()
+            return result
+
+        with connection.execute_wrapper(end_it_after_the_snapshot):
+            mark = watermark()
+
+        assert sorted(entries_below(mark)) == [task(1)["id"], task(2)["id"]]
+
     def test_a_transaction_of_another_database_holds_nothing(self):
         elsewhere = connections["default"].copy()
         elsewhere.settings_dict = {**elsewhere.settings_dict, "NAME": "postgres"}

@@ -24,24 +24,16 @@ from isik.django.apps.sync.swapping import get_sync_log_model
 
 logger = logging.getLogger(__name__)
 
-# The lowest id among the transactions of this database still open - read off the snapshot, which lists every
-# open transaction of the cluster, leaving out those pg_stat_activity places in another database, which can't
-# write this database's log - else the snapshot's xmax, the next id to be given. A transaction pg_stat_activity
-# doesn't show is kept: being wrong that way only waits longer.
-WATERMARK = """
-SELECT LEAST(
-    pg_snapshot_xmax(snapshot)::text::bigint,
-    (
-        SELECT min(open::text::bigint) FROM pg_snapshot_xip(snapshot) AS open
-        WHERE open::text::bigint & 4294967295 NOT IN (
-            SELECT backend_xid::text::bigint FROM pg_stat_activity
-            WHERE backend_xid IS NOT NULL AND datid IS DISTINCT FROM (
-                SELECT oid FROM pg_database WHERE datname = current_database()
-            )
-        )
-    )
-) FROM pg_current_snapshot() AS snapshot
+# The lowest id among the transactions of this database still open - else the snapshot's xmax, the next id to be
+# given. The snapshot lists every open transaction of the cluster; what places one in this database is
+# pg_stat_activity, and pg_prepared_xacts once it's prepared - each read in a statement of its own, in this order,
+# after the snapshot. Read after it, they can miss only a transaction that has ended since, whose entries are all
+# written; one that prepares between the two reads is still in the first.
+SNAPSHOT = "SELECT pg_current_snapshot()::text"
+OPEN_HERE = """
+SELECT backend_xid::text::bigint FROM pg_stat_activity WHERE datname = current_database() AND backend_xid IS NOT NULL
 """
+PREPARED_HERE = "SELECT transaction::text::bigint FROM pg_prepared_xacts WHERE database = current_database()"
 
 # Read stats are cleared first: a transaction keeps the first it read.
 CLEAR_STATS = "SELECT pg_stat_clear_snapshot()"
@@ -88,9 +80,15 @@ def watermark():
     a transaction that ended before it is visible to the reads after it.
     """
     with connection.cursor() as cursor:
+        cursor.execute(SNAPSHOT)
+        _, xmax, xip = cursor.fetchone()[0].split(":")
         cursor.execute(CLEAR_STATS)
-        cursor.execute(WATERMARK)
-        return cursor.fetchone()[0]
+        here = set()
+        for query in (OPEN_HERE, PREPARED_HERE):
+            cursor.execute(query)
+            here.update(xid for (xid,) in cursor.fetchall())
+    # The snapshot gives 64-bit ids; pg_stat_activity and pg_prepared_xacts the 32-bit ones they extend.
+    return min((int(xid) for xid in xip.split(",") if xid and int(xid) & 0xFFFFFFFF in here), default=int(xmax))
 
 
 def horizon():
