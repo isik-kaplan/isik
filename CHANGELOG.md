@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `for_holder()`, `for_feature()`, `summary()`, `summary_for()` and `unlocks_anything()`; served by
   `FeatureEffectViewSet` and `FeatureSummaryViewSet`, whose permission classes are the project's.
 - `declare_feature(..., unlocks=[...])` labels what a feature unlocks in code alone, for its summary.
+- A view's `schema_single_actions` names the GET actions that answer with one object - an action called `list`
+  that drf-spectacular would otherwise publish as an array. `FeatureEffectViewSet` names its `list`.
 
 ### Changed
 

@@ -1189,7 +1189,7 @@ msgstr ""
 msgid "%(name)s has no schedule - isik has none for it. Give it one: override_scheduled_task(%(name)r, every=...) or crontab=."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:488
+#: isik/django/apps/features/drf.py:494
 #, python-format
 msgid "%(name)s holds a %(type)s."
 msgstr ""
@@ -2351,11 +2351,11 @@ msgstr ""
 msgid "Always %(code)s."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:348
+#: isik/django/apps/features/drf.py:354
 msgid "Always null: read the settings again."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:347
+#: isik/django/apps/features/drf.py:353
 msgid "Always precondition_failed."
 msgstr ""
 
@@ -3048,7 +3048,7 @@ msgid "Its name - the file's unless given."
 msgstr ""
 
 #: isik/django/apps/features/drf.py:116
-#: isik/django/apps/features/drf.py:265
+#: isik/django/apps/features/drf.py:271
 #: isik/django/apps/notifications/drf.py:566
 msgid "Its name, as a person reads it."
 msgstr ""
@@ -3772,7 +3772,7 @@ msgstr ""
 msgid "The Django settings module, over DJANGO_SETTINGS_MODULE."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:474
+#: isik/django/apps/features/drf.py:480
 msgid "The ETag of your settings as you read them - a \"defaults\" one until your first change - or *."
 msgstr ""
 
@@ -3990,7 +3990,7 @@ msgstr ""
 msgid "The feature granted."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:276
+#: isik/django/apps/features/drf.py:282
 msgid "The feature it needs, where you may see it - else none."
 msgstr ""
 
@@ -4317,15 +4317,15 @@ msgstr ""
 msgid "The setting %(name)s has no label - give it label=."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:261
+#: isik/django/apps/features/drf.py:267
 msgid "The setting's name - the key it's changed by."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:467
+#: isik/django/apps/features/drf.py:473
 msgid "The setting's name."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:318
+#: isik/django/apps/features/drf.py:324
 msgid "The setting's type, as listed."
 msgstr ""
 
@@ -4438,7 +4438,7 @@ msgstr ""
 msgid "The version it's the text of."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:366
+#: isik/django/apps/features/drf.py:372
 msgid "The version of all your settings - send it back as it is, in If-Match."
 msgstr ""
 
@@ -4629,11 +4629,11 @@ msgstr ""
 msgid "What %(source)s forced can only be lifted by it, not by staff."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:296
+#: isik/django/apps/features/drf.py:302
 msgid "What None is, as a person reads it."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:251
+#: isik/django/apps/features/drf.py:257
 msgid "What a person reads."
 msgstr ""
 
@@ -4669,7 +4669,7 @@ msgstr ""
 msgid "What it does, in a sentence."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:266
+#: isik/django/apps/features/drf.py:272
 msgid "What it does."
 msgstr ""
 
@@ -4677,7 +4677,7 @@ msgstr ""
 msgid "What it gives."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:293
+#: isik/django/apps/features/drf.py:299
 msgid "What it may be - None among them, with its label, where it may be None."
 msgstr ""
 
@@ -4725,11 +4725,11 @@ msgstr ""
 msgid "What kind of thing happened."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:264
+#: isik/django/apps/features/drf.py:270
 msgid "What kind of value it holds."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:340
+#: isik/django/apps/features/drf.py:346
 msgid "What refused it, for a client to tell refusals apart."
 msgstr ""
 
@@ -4793,7 +4793,7 @@ msgstr ""
 msgid "What writes the kind's notices: a trigger, the application, or record_email()."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:250
+#: isik/django/apps/features/drf.py:256
 msgid "What's stored."
 msgstr ""
 
@@ -5087,7 +5087,7 @@ msgstr ""
 msgid "Whether you get it here now, every variant - forced, your own choice, or its policy."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:274
+#: isik/django/apps/features/drf.py:280
 msgid "Whether you may change it."
 msgstr ""
 
@@ -5168,7 +5168,7 @@ msgstr ""
 msgid "Why it was forced here, if you may read it."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:272
+#: isik/django/apps/features/drf.py:278
 msgid "Why it was forced, if you may read it."
 msgstr ""
 
@@ -5180,7 +5180,7 @@ msgstr ""
 msgid "Why it was forced, while it's forced."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:269
+#: isik/django/apps/features/drf.py:275
 msgid "Why it's this value: forced, for want of a feature, limited, yours, or the default."
 msgstr ""
 
@@ -5192,8 +5192,8 @@ msgstr ""
 msgid "Why its last claim failed."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:339
-#: isik/django/apps/features/drf.py:346
+#: isik/django/apps/features/drf.py:345
+#: isik/django/apps/features/drf.py:352
 msgid "Why, in the request's language."
 msgstr ""
 
@@ -5224,7 +5224,7 @@ msgstr ""
 msgid "You need the %(permission)s permission to do this."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:289
+#: isik/django/apps/features/drf.py:295
 msgid "Your own choice, or none yet."
 msgstr ""
 

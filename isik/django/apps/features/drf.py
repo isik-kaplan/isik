@@ -202,6 +202,8 @@ class FeatureEffectViewSet(BaseViewSet):
 
     permission_classes = [IsAuthenticated]
     pagination_class = None
+    # It answers with one object, which drf-spectacular would publish as an array for an action called list.
+    schema_single_actions = ("list",)
 
     def get_queryset(self):
         return get_feature_model()._default_manager.none()
@@ -226,8 +228,12 @@ class FeatureSummaryViewSet(BaseViewSet):
     def retrieve(self, request, *args, **kwargs):
         name = kwargs["name"]
         declared = declarations.features.get(name)
+        # Refused before the database is asked: a name no feature is declared by can be anything, a NUL byte included,
+        # which Postgres refuses to compare.
+        if declared is None or not declared.visible_to_holder:
+            raise NotFound()
         row = self.get_queryset().filter(name=name).first()
-        if declared is None or not declared.visible_to_holder or row is None:
+        if row is None:
             raise NotFound()
         self.check_object_permissions(request, row)
         return Response(SummarySerializer(summary(name)).data)

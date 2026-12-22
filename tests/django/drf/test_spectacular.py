@@ -256,6 +256,22 @@ class TestAutoSchemaIsListViewUnit:
     def test_true_for_the_history_list_action(self):
         assert stub_schema(action="history_list")._is_list_view() is True
 
+    def test_false_for_a_get_of_an_action_named_single(self):
+        schema = stub_schema(action="list")
+        schema.view.schema_single_actions = ("list",)
+        schema.method = "GET"
+
+        assert schema._is_list_view() is False
+
+    @pytest.mark.parametrize(("method", "singles"), [("POST", ("list",)), ("GET", ("mine",))])
+    def test_only_a_get_of_an_action_named_single(self, method, singles, monkeypatch):
+        schema = stub_schema(action="list")
+        schema.view.schema_single_actions = singles
+        schema.method = method
+        monkeypatch.setattr("drf_spectacular.openapi.AutoSchema._is_list_view", lambda self, serializer=None: True)
+
+        assert schema._is_list_view() is True
+
 
 class TestConditionalSerializerMixinSchema:
     def test_only_exclude_include_appear_as_query_parameters(self):

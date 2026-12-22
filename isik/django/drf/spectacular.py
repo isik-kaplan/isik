@@ -201,7 +201,9 @@ class AutoSchema(_BaseAutoSchema):
     it holds whatever `DEFAULT_SCHEMA_CLASS` was when the view was defined.
 
     An action a view names in `schema_list_actions` publishes a paginated array for its GET, without the
-    view's own filters - a page of rows that aren't the view's, as `CommentActions`' comments are.
+    view's own filters - a page of rows that aren't the view's, as `CommentActions`' comments are. One it names in
+    `schema_single_actions` publishes one object for its GET - an action called `list` answering with one, which
+    drf-spectacular would publish as an array.
 
     `HistoryMixin`'s `history()`/`history_list()` publish a paginated array (drf-spectacular's own
     action-name heuristic doesn't know that, since neither is called `list`), a unique operation id
@@ -250,13 +252,17 @@ class AutoSchema(_BaseAutoSchema):
     def _is_list_view(self, serializer=None):
         if getattr(self.view, "action", None) in _HISTORY_ACTIONS or self._is_own_list():
             return True
+        if self._is_named_get("schema_single_actions"):
+            return False
         return super()._is_list_view(serializer)
+
+    def _is_named_get(self, names):
+        return getattr(self.view, "action", None) in getattr(self.view, names, ()) and self.method == "GET"
 
     def _is_own_list(self):
         """A GET of an action the view names in `schema_list_actions` - one answering with a page of
         rows that aren't the view's own, as `CommentActions`' comments do."""
-        listed = getattr(self.view, "schema_list_actions", ())
-        return getattr(self.view, "action", None) in listed and self.method == "GET"
+        return self._is_named_get("schema_list_actions")
 
     def get_operation_id(self):
         action = getattr(self.view, "action", None)

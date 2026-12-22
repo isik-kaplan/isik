@@ -50,7 +50,9 @@ published under, in place of drf-spectacular's own pick) and `parameters` (added
 
 An action named in `schema_list_actions` publishes a paginated array for its GET, without the view's
 own filters - a page of rows that aren't the view's, as the
-[feedback actions'](../apps/feedback/viewsets.md) comments and notes are.
+[feedback actions'](../apps/feedback/viewsets.md) comments and notes are. One named in `schema_single_actions`
+publishes one object for its GET: an action called `list` that answers with one object, which drf-spectacular
+would otherwise publish as an array.
 
 ## `ConditionalSerializerMixin`
 

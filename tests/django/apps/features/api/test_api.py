@@ -12,6 +12,7 @@ from drf_spectacular.drainage import GENERATOR_STATS
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.test import APIClient
 
+from isik.django.apps.features import declarations
 from isik.django.apps.features.drf import defaults_etag
 from isik.django.apps.features.operations import force_setting, grant, revoke, set_setting
 from isik.django.apps.features.resolution import forget
@@ -76,6 +77,14 @@ class TestEffects:
         get_feature_model().objects.create(name="orphan")
 
         assert client_for(alice).get(f"/feature-summaries/{name}/").status_code == 404
+
+    def test_of_a_name_holding_a_nul_byte_isnt_found(self, alice):
+        assert client_for(alice).get("/feature-summaries/%00/").status_code == 404
+
+    def test_of_a_declared_feature_without_its_row_isnt_found(self, alice, monkeypatch):
+        monkeypatch.setitem(declarations.features, "unmirrored", declarations.FeatureName("unmirrored"))
+
+        assert client_for(alice).get("/feature-summaries/unmirrored/").status_code == 404
 
     def test_a_summarys_permissions_are_asked_of_the_features_row(self):
         assert APIClient().get("/offered/webhooks/").status_code == 200
@@ -315,6 +324,11 @@ class TestTheSchema:
         self.schema()
 
         assert (dict(GENERATOR_STATS._warn_cache), dict(GENERATOR_STATS._error_cache)) == ({}, {})
+
+    def test_a_holders_effects_are_one_object(self):
+        answer = self.schema()["paths"]["/feature-effects/"]["get"]["responses"]["200"]["content"]["application/json"]
+
+        assert answer["schema"] == {"$ref": "#/components/schemas/HolderEffects"}
 
     def test_a_setting_is_a_union_on_its_type(self):
         generated = self.schema()
