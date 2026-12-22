@@ -22,6 +22,8 @@ DATABASES = {
 }
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
+    # ArrayField, which an effect's UNION column is.
+    "django.contrib.postgres",
     "django.contrib.auth",
     "pgtrigger",
     "pghistory",

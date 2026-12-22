@@ -317,7 +317,7 @@ class TestResolving:
 class TestHoldingEveryFeature:
     """`HOLDS_EVERY_FEATURE` - holders holding every declared feature with no grant, in Python and SQL alike."""
 
-    EVERY = {"webhooks", "long_lived_tokens", "beta", "internal_flag", "seats"}
+    EVERY = {"webhooks", "long_lived_tokens", "beta", "internal_flag", "seats", "extra_storage"}
 
     @pytest.fixture(params=["field", "q", "q_asked"])
     def declared(self, request, settings):

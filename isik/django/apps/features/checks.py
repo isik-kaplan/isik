@@ -13,7 +13,7 @@ from django.db import models
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.checks import Check, isik_check
 from isik.django.apps.common.db.history import APPEND_ONLY_TRIGGERS
-from isik.django.apps.features import conf, declarations
+from isik.django.apps.features import conf, declarations, effects
 from isik.django.apps.features.bases import AbstractOverrides
 from isik.django.apps.features.swapping import SETTABLE, get_grant_model, get_holder_model, get_overrides_model
 from isik.django.conf import swappable_keys
@@ -203,12 +203,21 @@ def declaration_problems():
                 _("%(setting)s's own value is the holder's %(field)s, which %(model)s has no field called.")
                 % {"setting": setting.name, "field": setting.own.field, "model": get_holder_model()._meta.label}
             )
-    for name in declarations.features:
-        if not declarations.settings_unlocked_by(name) and name not in declarations.checked:
+    for name, feature in declarations.features.items():
+        # An effect's rows are data, which a check can't read: once a project has an effect, any feature may change
+        # something through it - unlocks_anything() asks the rows.
+        does_something = (
+            declarations.settings_unlocked_by(name)
+            or name in declarations.checked
+            or feature.adds
+            or feature.unlocks
+            or effects.effects
+        )
+        if not does_something:
             problems.append(
                 _(
-                    "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, or check it "
-                    "with HasFeature or requires_feature()."
+                    "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, check it with "
+                    "HasFeature or requires_feature(), or give it an effect."
                 )
                 % {"feature": name}
             )

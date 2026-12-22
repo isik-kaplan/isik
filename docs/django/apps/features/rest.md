@@ -1,12 +1,14 @@
 # REST views
 
-`isik.django.apps.features.drf` - two viewsets to route, or ignore. Everything a holder can see or change
+`isik.django.apps.features.drf` - four viewsets to route, or ignore. Everything a holder can see or change
 is there with its label, description and rules, in the request's language, so a client built from the
 OpenAPI schema alone renders the features and the settings with no catalog of its own.
 
 ```python
 router.register("features", FeatureViewSet, basename="feature")
 router.register("settings", SettingViewSet, basename="setting")
+router.register("feature-effects", FeatureEffectViewSet, basename="feature-effect")
+router.register("feature-summaries", FeatureSummaryViewSet, basename="feature-summary")
 ```
 
 Which holder a request is about is the `HOLDER` hook - `request.user` by default.
@@ -19,6 +21,38 @@ Which holder a request is about is the `HOLDER` hook - `request.user` by default
 
 `held` is whether it's in force now; `grants` are those in force now or to come, each with its
 `starts_at` and `expires_at` - and its `source` and `reference` only with `SHOW_GRANT_SOURCE`.
+
+## `FeatureEffectViewSet`
+
+| route | |
+|---|---|
+| `GET /` | `{effects: {key: {label, fields, values}}}` - every effect's values for the holder |
+
+See [Effects](README.md#effects). A client reads it again after a purchase, when the holder's features change.
+
+## `FeatureSummaryViewSet`
+
+| route | |
+|---|---|
+| `GET /{name}/` | `{effects: {key: {label, fields, changed, values}}, settings, unlocks}` - what the feature gives |
+
+For a pricing page. A feature not declared, or declared `visible_to_holder=False`, isn't found. Its
+`permission_classes` are the project's - `IsAuthenticated` unless a subclass sets others - and are asked of the
+feature's row as an object too, so a project can open the summaries of the features it offers to anyone, by a column
+of its own feature model:
+
+```python
+class Offered(BasePermission):
+    def has_permission(self, request, view):
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        return obj.offered
+
+
+class PricingSummaries(FeatureSummaryViewSet):
+    permission_classes = [Offered]
+```
 
 ## `SettingViewSet`
 

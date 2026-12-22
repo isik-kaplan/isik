@@ -7,7 +7,7 @@ import pytest
 from django.db import models
 from django.test.utils import isolate_apps
 
-from isik.django.apps.features import checks, conf, declarations, swapping
+from isik.django.apps.features import checks, conf, declarations, effects, swapping
 from isik.django.apps.features.audiences import HolderPeople
 from isik.django.apps.features.bases import AbstractOverrides
 from isik.django.apps.features.declarations import Default, OnHolder, OnOverrides, Setting
@@ -230,11 +230,27 @@ class TestTheDeclarationsCheck:
 
     def test_a_feature_nothing_reads(self, monkeypatch):
         monkeypatch.setitem(declarations.features, "unread", declarations.FeatureName("unread"))
+        monkeypatch.setattr(effects, "effects", {})
 
         assert checks.declaration_problems() == [
-            "unread unlocks no setting and nothing checks it - give a setting feature=, or check it with "
-            "HasFeature or requires_feature()."
+            "unread unlocks no setting and nothing checks it - give a setting feature=, check it with HasFeature "
+            "or requires_feature(), or give it an effect."
         ]
+
+    @pytest.mark.parametrize(
+        "declared",
+        [declarations.FeatureName("more", adds=True), declarations.FeatureName("more", unlocks=["Priority support"])],
+    )
+    def test_an_add_on_or_a_feature_unlocking_something_in_code_is_read(self, monkeypatch, declared):
+        monkeypatch.setitem(declarations.features, "more", declared)
+        monkeypatch.setattr(effects, "effects", {})
+
+        assert checks.declaration_problems() == []
+
+    def test_any_feature_is_read_once_there_is_an_effect(self, monkeypatch):
+        monkeypatch.setitem(declarations.features, "unread", declarations.FeatureName("unread"))
+
+        assert checks.declaration_problems() == []
 
     def test_a_feature_checked_is_read(self, monkeypatch):
         monkeypatch.setitem(declarations.features, "gated", declarations.FeatureName("gated"))

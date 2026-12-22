@@ -7,6 +7,7 @@ non-auto_created table, and a real AutoGenericForeignKey.
 import pgtrigger
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Now
@@ -46,6 +47,7 @@ from isik.django.apps.common.db.scopes import ScopedForeignKey, ScopedModel
 from isik.django.apps.common.fields.generic_foreign_key import AutoGenericForeignKey
 from isik.django.apps.common.forcing import declare_force_source
 from isik.django.apps.features.bases import ERASE, AbstractOverrides
+from isik.django.apps.features.effects import AbstractFeatureEffect, Combine, effect_field
 from isik.django.apps.feedback.bookmarks import UserBookmarkMixin, bookmarks
 from isik.django.apps.feedback.comments import UserCommentMixin, comments
 from isik.django.apps.feedback.notes import UserNoteMixin, notes
@@ -817,6 +819,40 @@ class UserOverrides(AbstractOverrides):
         related_name="setting_overrides",
         help_text="Whose settings these are.",
         db_comment="The holder these settings are of. Erased with the holder.",
+    )
+
+
+class StorageEffect(AbstractFeatureEffect):
+    """What a feature changes about storage - a column for each way columns combine."""
+
+    quota_gb = effect_field(
+        models.PositiveIntegerField(help_text="Storage, in GB.", db_comment="Storage, in GB.", verbose_name="quota"),
+        baseline=5,
+        combine=Combine.MAX,
+    )
+    wait_seconds = effect_field(
+        models.PositiveIntegerField(
+            help_text="The wait before an export.", db_comment="The wait before an export.", verbose_name="wait"
+        ),
+        baseline=60,
+        combine=Combine.MIN,
+    )
+    public_links = effect_field(
+        models.BooleanField(
+            help_text="Whether links may be public.", db_comment="Whether links may be public.", verbose_name="links"
+        ),
+        baseline=False,
+        combine=Combine.ANY,
+    )
+    formats = effect_field(
+        ArrayField(
+            models.CharField(max_length=10),
+            help_text="The export formats.",
+            db_comment="The export formats.",
+            verbose_name="formats",
+        ),
+        baseline=["pdf"],
+        combine=Combine.UNION,
     )
 
 

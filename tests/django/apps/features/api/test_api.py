@@ -15,9 +15,10 @@ from rest_framework.test import APIClient
 from isik.django.apps.features.drf import defaults_etag
 from isik.django.apps.features.operations import force_setting, grant, revoke, set_setting
 from isik.django.apps.features.resolution import forget
+from isik.django.apps.features.swapping import get_feature_model
 from isik.django.conf import isik_areas
 from tests.django.apps.features.api import urls
-from tests.testapp.models import UserOverrides
+from tests.testapp.models import StorageEffect, UserOverrides
 
 
 pytestmark = pytest.mark.django_db
@@ -42,6 +43,45 @@ def patch(client, name, kind, value, etag="", **headers):
     return client.patch(f"/settings/{name}/", {"type": kind, "value": value}, format="json", **headers)
 
 
+class TestEffects:
+    def test_the_holders_values(self, alice):
+        StorageEffect.objects.create(feature=get_feature_model().objects.get(name="webhooks"), quota_gb=100)
+        grant(alice, "webhooks", source="manual")
+
+        answered = client_for(alice).get("/feature-effects/")
+
+        assert answered.status_code == 200
+        assert answered.json()["effects"]["testapp.storageeffect"]["values"] == {
+            "quota_gb": 100,
+            "wait_seconds": 60,
+            "public_links": False,
+            "formats": ["pdf"],
+        }
+        assert answered.json()["effects"]["testapp.storageeffect"]["label"] == "storage effect"
+
+    def test_need_a_holder(self):
+        assert APIClient().get("/feature-effects/").status_code == 403
+
+    def test_a_features_summary(self, alice):
+        StorageEffect.objects.create(feature=get_feature_model().objects.get(name="webhooks"), quota_gb=100)
+
+        answered = client_for(alice).get("/feature-summaries/webhooks/")
+
+        assert answered.status_code == 200
+        assert answered.json()["effects"]["testapp.storageeffect"]["changed"] == ["quota_gb"]
+        assert (answered.json()["settings"], answered.json()["unlocks"]) == (["max_endpoints"], [])
+
+    @pytest.mark.parametrize("name", ["internal_flag", "orphan", "gone"], ids=["hidden", "undeclared", "unknown"])
+    def test_of_a_feature_not_shown_isnt_found(self, alice, name):
+        get_feature_model().objects.create(name="orphan")
+
+        assert client_for(alice).get(f"/feature-summaries/{name}/").status_code == 404
+
+    def test_a_summarys_permissions_are_asked_of_the_features_row(self):
+        assert APIClient().get("/offered/webhooks/").status_code == 200
+        assert APIClient().get("/offered/beta/").status_code == 403
+
+
 class TestFeatures:
     def test_the_holders_features_with_their_grants(self, alice):
         now = timezone.now()
@@ -58,7 +98,7 @@ class TestFeatures:
 
         listed = {each["name"]: each for each in client_for(alice).get("/features/").json()}
 
-        assert sorted(listed) == ["beta", "long_lived_tokens", "seats", "webhooks"]
+        assert sorted(listed) == ["beta", "extra_storage", "long_lived_tokens", "seats", "webhooks"]
         assert listed["webhooks"]["held"] is True
         assert listed["webhooks"]["grants"][0]["source"] is None
         assert (listed["beta"]["held"], len(listed["beta"]["grants"])) == (False, 1)

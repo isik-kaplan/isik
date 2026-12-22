@@ -17,6 +17,8 @@ BETA = declare_feature("beta", label="Beta", description="Try what's coming.")
 needs_beta = requires_feature(BETA)
 INTERNAL = declare_feature("internal_flag", label="Internal", visible_to_holder=False)
 SEATS = declare_feature("seats", label="Seats")
+# An add-on: its effect rows add to what a holder's plans give - see testapp.StorageEffect.
+EXTRA_STORAGE = declare_feature("extra_storage", label="Extra storage", adds=True, unlocks=["Priority uploads"])
 
 declare_setting(
     "max_endpoints",

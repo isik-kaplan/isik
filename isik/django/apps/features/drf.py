@@ -4,12 +4,19 @@ The features app over REST - opt-in views a project routes as it routes isik's o
     router.register("features", FeatureViewSet, basename="feature")
     router.register("settings", SettingViewSet, basename="setting")
 
+    router.register("feature-effects", FeatureEffectViewSet, basename="feature-effect")
+    router.register("feature-summaries", FeatureSummaryViewSet, basename="feature-summary")
+
     GET   features/          the holder's features: whether each is in force, and the grants bringing it
+    GET   feature-effects/   {effects} - the holder's value of every effect's columns - see `effects`
+    GET   feature-summaries/{name}/  what a feature gives: its effects, the settings it unlocks, what else it unlocks
     GET   settings/          every setting: type, choices and limits, value, origin, and whether you may change it
     PATCH settings/{name}/   {"type": ..., "value": ...} - the holder's own value; If-Match the settings' ETag
 
 Which holder a request is about is `HOLDER(request)`; which features and settings it sees, `FEATURES_VISIBLE` /
-`SETTINGS_VISIBLE`; who may change a setting, `MAY_CHANGE_SETTING`. A setting's own `request_policies` - a fresh
+`SETTINGS_VISIBLE`; who may change a setting, `MAY_CHANGE_SETTING`. A summary's `permission_classes` are the
+project's - a pricing page's reads them unauthenticated - and are asked of the feature's row as an object too, so one
+can decide by a column of a project's own feature model ("offered", say). A setting's own `request_policies` - a fresh
 re-authentication, say - run on its PATCH and refuse as they would anywhere: the same gate as the project's own
 write path, never a second door past it. `HasFeature(feature)` is a permission class needing a feature.
 """
@@ -33,6 +40,7 @@ from isik.django.apps.common.db.concurrency import concurrency_etag
 from isik.django.apps.common.forcing import force_sources
 from isik.django.apps.features import conf, declarations
 from isik.django.apps.features.bases import GrantStatus
+from isik.django.apps.features.effects import summary, summary_for
 from isik.django.apps.features.guards import checks_feature
 from isik.django.apps.features.operations import SettingInvalid, SettingRefused, set_setting
 from isik.django.apps.features.resolution import effective, has_feature, in_holder_schema, overrides_of, own_value
@@ -154,6 +162,75 @@ class FeatureViewSet(BaseViewSet):
             for name in names
         ]
         return Response(FeatureSerializer(listed, many=True).data)
+
+
+class EffectSerializer(serializers.Serializer):
+    label = serializers.CharField(help_text=gettext_lazy("The effect's name, as a person reads it."))
+    fields = serializers.DictField(
+        child=serializers.CharField(), help_text=gettext_lazy("Each column's name, as a person reads it.")
+    )
+    values = serializers.DictField(child=serializers.JSONField(), help_text=gettext_lazy("Each column's value."))
+
+
+class HolderEffectsSerializer(serializers.Serializer):
+    effects = serializers.DictField(
+        child=EffectSerializer(), help_text=gettext_lazy("Each effect, by its key: its columns' values for you.")
+    )
+
+
+class SummaryEffectSerializer(EffectSerializer):
+    changed = serializers.ListField(
+        child=serializers.CharField(),
+        help_text=gettext_lazy("The columns the feature sets - the rest are the baseline."),
+    )
+
+
+class SummarySerializer(serializers.Serializer):
+    effects = serializers.DictField(
+        child=SummaryEffectSerializer(),
+        help_text=gettext_lazy(
+            "Each effect the feature changes: for a plan, every column as holding it alone gives it; for an add-on, "
+            "what it adds."
+        ),
+    )
+    settings = serializers.ListField(child=serializers.CharField(), help_text=gettext_lazy("The settings it unlocks."))
+    unlocks = serializers.ListField(child=serializers.CharField(), help_text=gettext_lazy("What else it unlocks."))
+
+
+class FeatureEffectViewSet(BaseViewSet):
+    """Your values: every effect's columns, as the features you hold give them."""
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        return get_feature_model()._default_manager.none()
+
+    @extend_schema(responses=HolderEffectsSerializer)
+    def list(self, request, *args, **kwargs):
+        return Response(HolderEffectsSerializer({"effects": summary_for(holder_of(request))}).data)
+
+
+class FeatureSummaryViewSet(BaseViewSet):
+    """What a feature gives - for a pricing page. A feature not shown to holders isn't found."""
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    lookup_field = "name"
+    lookup_value_regex = "[^/]+"
+
+    def get_queryset(self):
+        return get_feature_model()._default_manager.all()
+
+    @extend_schema(responses=SummarySerializer)
+    def retrieve(self, request, *args, **kwargs):
+        name = kwargs["name"]
+        declared = declarations.features.get(name)
+        row = self.get_queryset().filter(name=name).first()
+        if declared is None or not declared.visible_to_holder or row is None:
+            raise NotFound()
+        self.check_object_permissions(request, row)
+        return Response(SummarySerializer(summary(name)).data)
 
 
 # Each setting type's value, as the schema types it - a discriminated union on "type". Never null: a declared

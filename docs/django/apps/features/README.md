@@ -366,6 +366,70 @@ A declared source is its name, as a declared feature is: a force's row stores th
 `overrides.theme_forced_source == STAFF` holds. Two sources compare by name alone, so make one only with
 `declare_force_source()`, which refuses a name declared twice - never `ForceSource(...)` by hand.
 
+## Effects
+
+An **effect** is a set of values that follow from the features a holder holds - a storage quota, days of history,
+how many collaborators - kept as rows staff edit, so tuning what a plan gives needs no release. Each topic is a model
+of the project's own, a subclass of `AbstractFeatureEffect`, with a column per value made by `effect_field()`:
+
+```python
+from django.contrib.postgres.fields import ArrayField
+from isik.django.apps.features.effects import AbstractFeatureEffect, Combine, effect_field
+
+
+class Storage(AbstractFeatureEffect):
+    quota_gb = effect_field(models.PositiveIntegerField(verbose_name=_("quota (GB)")), baseline=5, combine=Combine.MAX)
+    version_days = effect_field(models.PositiveIntegerField(verbose_name=_("history")), baseline=7, combine=Combine.MAX)
+    public_links = effect_field(models.BooleanField(verbose_name=_("public links")), baseline=False, combine=Combine.ANY)
+    formats = effect_field(
+        ArrayField(models.CharField(max_length=10), verbose_name=_("formats")), baseline=["pdf"], combine=Combine.UNION
+    )
+```
+
+An `ArrayField` column needs `django.contrib.postgres` in `INSTALLED_APPS`.
+
+A row is one feature's: what holding it changes, each column null where it changes nothing - one row a feature. The
+row with no feature, if staff add one, changes the baseline: the value of a column nobody's features set, else the
+`baseline` its declaration gives. Free is holding nothing, never a feature. A migration makes no rows.
+
+A holder's value of each column, `Storage.for_holder(org)`:
+
+1. the holder's **plans** - the features it holds that aren't add-ons - combine by the column's `combine`: the
+   largest (`MAX`), the smallest (`MIN`), any true (`ANY`), every item (`UNION`);
+2. the baseline fills a column no plan sets - so a plan may lower a value as well as raise it;
+3. each **add-on** it holds then adds its own value on top: a number is added, a list's items joined, a boolean
+   or-ed. An add-on is a feature declared `declare_feature(..., adds=True)`. Its number is always a delta, a `MIN`
+   column's too.
+
+So with Pro at 100 GB, Team at 200 GB and Extra Storage at +50 GB: Pro and Team give 200, Pro and Extra Storage 150,
+Extra Storage alone 55. The features are those in force for the holder, as a set: two grants of one feature in force
+together - a trial running into a subscription - count once. A holder `HOLDS_EVERY_FEATURE` names gets every plan and
+no add-on.
+
+**Changing a row changes the value for everybody holding its feature, at once**: no grant moves, and `settle()` has
+nothing to do - that is what tuning a plan is. For a value staff set for one holder, use a setting:
+`declare_setting(..., own=OnOverrides(), holder_may_change=False)`. An effect is for a value that follows from what a
+holder holds.
+
+| read | answers |
+|---|---|
+| `Storage.for_holder(holder)` | `{column: value}` - every column, for the holder |
+| `Storage.for_feature(feature)` | `{column: value}` - the columns its row sets; `None` for the baseline row's |
+| `row.sets()` | the same, for a row in hand - an editor's "inherits the baseline" is a column it leaves out |
+| `summary(feature, complete=False)` | `{"effects": {key: {label, fields, changed, values}}, "settings", "unlocks"}` |
+| `summary_for(holder)` | `{key: {label, fields, values}}` - every effect's values for the holder |
+| `unlocks_anything(feature)` | whether holding it changes anything |
+
+An effect's key is its model's `"<app_label>.<model_name>"`. In a summary, `changed` names the columns the feature's
+row sets, and `values` is, for a plan, every column as holding it alone gives it, and for an add-on, what it adds. An
+effect it has no row in is left out unless `complete`. `settings` names the settings it unlocks, and `unlocks` labels
+what it unlocks in code alone - `declare_feature(..., unlocks=[_("Priority support")])`.
+
+`unlocks_anything()` is true for a feature that unlocks a setting, is checked in code, declares `unlocks`, or has a row
+in an effect - what a grant's `clean()` asks when it refuses a grant that would change nothing. The startup check that
+a declared feature does something (`isik.E017`) counts an add-on, `unlocks`, and - once the project has an effect -
+every feature, as rows are data it can't read.
+
 ## Signals
 
 - `setting_changed(holder, name, before, after)` - a setting's resolved value moved, whatever moved it: a

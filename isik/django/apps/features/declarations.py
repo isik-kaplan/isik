@@ -33,9 +33,10 @@ from isik._internal.translation import gettext as _
 class FeatureName(str):
     """A declared feature's name - what `declare_feature()` returns - carrying what it says to people."""
 
-    def __new__(cls, name, *, label=None, description=None, visible_to_holder=True):
+    def __new__(cls, name, *, label=None, description=None, visible_to_holder=True, adds=False, unlocks=()):
         declared = super().__new__(cls, name)
         declared.label, declared.description, declared.visible_to_holder = label, description, visible_to_holder
+        declared.adds, declared.unlocks = adds, tuple(unlocks)
         return declared
 
 
@@ -45,11 +46,17 @@ features = {}
 checked = set()
 
 
-def declare_feature(name, *, label=None, description=None, visible_to_holder=True):
-    """Declares the feature `name` and returns its `FeatureName`. A name declared twice is refused."""
+def declare_feature(name, *, label=None, description=None, visible_to_holder=True, adds=False, unlocks=()):
+    """
+    Declares the feature `name` and returns its `FeatureName`. A name declared twice is refused. `adds=True` makes it
+    an add-on: its effect rows add to what a holder's other features give - see `effects`. `unlocks` labels what it
+    unlocks in code alone, neither a setting nor an effect, for the summaries that list what a feature gives.
+    """
     if name in features:
         raise ImproperlyConfigured(_("A feature called %(name)s is declared already.") % {"name": name})
-    declared = FeatureName(name, label=label, description=description, visible_to_holder=visible_to_holder)
+    declared = FeatureName(
+        name, label=label, description=description, visible_to_holder=visible_to_holder, adds=adds, unlocks=unlocks
+    )
     features[name] = declared
     return declared
 

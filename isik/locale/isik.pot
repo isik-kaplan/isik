@@ -215,6 +215,11 @@ msgstr ""
 msgid "%(cls)s must define a `%(name)s` attribute"
 msgstr ""
 
+#: isik/django/apps/features/effects.py:90
+#, python-format
+msgid "%(combine)s can't combine a %(field)s."
+msgstr ""
+
 #: isik/django/apps/common/db/conditions.py:58
 #, python-format
 msgid "%(condition)s names %(fields)s on %(model)s, which it leaves out - the database keeps them."
@@ -235,9 +240,9 @@ msgstr ""
 msgid "%(document)s's versions are labelled by hand - give the draft its label."
 msgstr ""
 
-#: isik/django/apps/features/checks.py:209
+#: isik/django/apps/features/checks.py:218
 #, python-format
-msgid "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, or check it with HasFeature or requires_feature()."
+msgid "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, check it with HasFeature or requires_feature(), or give it an effect."
 msgstr ""
 
 #: isik/django/apps/templated_fields/drf.py:102
@@ -1184,7 +1189,7 @@ msgstr ""
 msgid "%(name)s has no schedule - isik has none for it. Give it one: override_scheduled_task(%(name)r, every=...) or crontab=."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:411
+#: isik/django/apps/features/drf.py:488
 #, python-format
 msgid "%(name)s holds a %(type)s."
 msgstr ""
@@ -1539,12 +1544,12 @@ msgstr ""
 msgid "%(setting)s names %(channels)s, which ISIK['DJANGO']['NOTIFICATIONS']['CHANNELS'] doesn't turn on."
 msgstr ""
 
-#: isik/django/apps/features/declarations.py:203
+#: isik/django/apps/features/declarations.py:210
 #, python-format
 msgid "%(setting)s needs the feature %(feature)s, which isn't declared."
 msgstr ""
 
-#: isik/django/apps/features/declarations.py:195
+#: isik/django/apps/features/declarations.py:202
 #, python-format
 msgid "%(setting)s resolves as %(field)s, its own value's field - a save would keep a forced value as the holder's own. Keep the own value in a field of another name."
 msgstr ""
@@ -2096,7 +2101,7 @@ msgstr ""
 msgid "A document has one version of each label."
 msgstr ""
 
-#: isik/django/apps/features/declarations.py:51
+#: isik/django/apps/features/declarations.py:56
 #, python-format
 msgid "A feature called %(name)s is declared already."
 msgstr ""
@@ -2211,7 +2216,7 @@ msgstr ""
 msgid "A scheduled task runs every so often or at a crontab - give every= or crontab=, not both."
 msgstr ""
 
-#: isik/django/apps/features/declarations.py:192
+#: isik/django/apps/features/declarations.py:199
 #, python-format
 msgid "A setting called %(name)s is declared already."
 msgstr ""
@@ -2346,12 +2351,16 @@ msgstr ""
 msgid "Always %(code)s."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:271
+#: isik/django/apps/features/drf.py:348
 msgid "Always null: read the settings again."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:270
+#: isik/django/apps/features/drf.py:347
 msgid "Always precondition_failed."
+msgstr ""
+
+#: isik/django/apps/features/effects.py:83
+msgid "An effect's column takes its baseline as baseline=, not as a default."
 msgstr ""
 
 #: isik/django/apps/notifications/choices.py:69
@@ -2573,6 +2582,22 @@ msgstr ""
 
 #: isik/django/apps/notifications/drf.py:577
 msgid "Each channel, and what you get of it there - those it never goes out on too."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:170
+msgid "Each column's name, as a person reads it."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:172
+msgid "Each column's value."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:191
+msgid "Each effect the feature changes: for a plan, every column as holding it alone gives it; for an add-on, what it adds."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:177
+msgid "Each effect, by its key: its columns' values for you."
 msgstr ""
 
 #: isik/cli/main.py:88
@@ -3014,7 +3039,7 @@ msgstr ""
 msgid "Its file name."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:111
+#: isik/django/apps/features/drf.py:119
 msgid "Its grants in force now or to come."
 msgstr ""
 
@@ -3022,8 +3047,8 @@ msgstr ""
 msgid "Its name - the file's unless given."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:108
-#: isik/django/apps/features/drf.py:188
+#: isik/django/apps/features/drf.py:116
+#: isik/django/apps/features/drf.py:265
 #: isik/django/apps/notifications/drf.py:566
 msgid "Its name, as a person reads it."
 msgstr ""
@@ -3516,7 +3541,7 @@ msgstr ""
 msgid "See isik.django.apps.common.db.scopes."
 msgstr ""
 
-#: isik/django/apps/features/checks.py:234
+#: isik/django/apps/features/checks.py:243
 msgid "See isik.django.apps.features."
 msgstr ""
 
@@ -3747,7 +3772,7 @@ msgstr ""
 msgid "The Django settings module, over DJANGO_SETTINGS_MODULE."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:397
+#: isik/django/apps/features/drf.py:474
 msgid "The ETag of your settings as you read them - a \"defaults\" one until your first change - or *."
 msgstr ""
 
@@ -3792,6 +3817,11 @@ msgstr ""
 msgid "The audiences %(audiences)s each annotate the user row as %(name)s."
 msgstr ""
 
+#: isik/django/apps/features/effects.py:96
+#, python-format
+msgid "The baseline %(baseline)r isn't a value of the column: %(error)s"
+msgstr ""
+
 #: isik/django/apps/billing/checks.py:35
 msgid "The billing app receives its webhooks through isik.django.apps.inbound - install it."
 msgstr ""
@@ -3819,6 +3849,10 @@ msgstr ""
 
 #: http.HTTPStatus
 msgid "The client needs to authenticate to gain network access"
+msgstr ""
+
+#: isik/django/apps/features/drf.py:184
+msgid "The columns the feature sets - the rest are the baseline."
 msgstr ""
 
 #: isik/django/apps/feedback/comments/_comments.py:58
@@ -3875,6 +3909,10 @@ msgstr ""
 
 #: isik/django/apps/documents/bases.py:111
 msgid "The document it's a version of."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:168
+msgid "The effect's name, as a person reads it."
 msgstr ""
 
 #: isik/django/apps/notifications/channels/webhook.py:168
@@ -3943,7 +3981,7 @@ msgstr ""
 msgid "The event's own identifier."
 msgstr ""
 
-#: isik/django/apps/features/checks.py:221
+#: isik/django/apps/features/checks.py:230
 #, python-format
 msgid "The feature %(name)s has no label - give it label=."
 msgstr ""
@@ -3952,11 +3990,15 @@ msgstr ""
 msgid "The feature granted."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:199
+#: isik/django/apps/features/drf.py:276
 msgid "The feature it needs, where you may see it - else none."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:107
+#: isik/django/apps/features/effects.py:123
+msgid "The feature whose effect this is - none for the baseline, what holding nothing gives."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:115
 msgid "The feature's name - the key everything names it by."
 msgstr ""
 
@@ -4270,21 +4312,25 @@ msgstr ""
 msgid "The service its pushes go through - apns, fcm or web."
 msgstr ""
 
-#: isik/django/apps/features/checks.py:225
+#: isik/django/apps/features/checks.py:234
 #, python-format
 msgid "The setting %(name)s has no label - give it label=."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:184
+#: isik/django/apps/features/drf.py:261
 msgid "The setting's name - the key it's changed by."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:390
+#: isik/django/apps/features/drf.py:467
 msgid "The setting's name."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:241
+#: isik/django/apps/features/drf.py:318
 msgid "The setting's type, as listed."
+msgstr ""
+
+#: isik/django/apps/features/drf.py:196
+msgid "The settings it unlocks."
 msgstr ""
 
 #: isik/cli/testing.py:262
@@ -4296,7 +4342,7 @@ msgstr ""
 msgid "The shard's own identifier."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:103
+#: isik/django/apps/features/drf.py:111
 msgid "The source's reference, where shown."
 msgstr ""
 
@@ -4392,7 +4438,7 @@ msgstr ""
 msgid "The version it's the text of."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:289
+#: isik/django/apps/features/drf.py:366
 msgid "The version of all your settings - send it back as it is, in If-Match."
 msgstr ""
 
@@ -4449,7 +4495,7 @@ msgstr ""
 msgid "This idempotency key was already used, and its response can't be sent again."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:77
+#: isik/django/apps/features/drf.py:85
 msgid "This needs a feature you don't have."
 msgstr ""
 
@@ -4583,11 +4629,11 @@ msgstr ""
 msgid "What %(source)s forced can only be lifted by it, not by staff."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:219
+#: isik/django/apps/features/drf.py:296
 msgid "What None is, as a person reads it."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:174
+#: isik/django/apps/features/drf.py:251
 msgid "What a person reads."
 msgstr ""
 
@@ -4607,6 +4653,10 @@ msgstr ""
 msgid "What changed in it."
 msgstr ""
 
+#: isik/django/apps/features/drf.py:197
+msgid "What else it unlocks."
+msgstr ""
+
 #: isik/django/apps/accounts/bases.py:31
 msgid "What every session of the person is signed with - moved to end them all."
 msgstr ""
@@ -4619,15 +4669,15 @@ msgstr ""
 msgid "What it does, in a sentence."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:189
+#: isik/django/apps/features/drf.py:266
 msgid "What it does."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:109
+#: isik/django/apps/features/drf.py:117
 msgid "What it gives."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:216
+#: isik/django/apps/features/drf.py:293
 msgid "What it may be - None among them, with its label, where it may be None."
 msgstr ""
 
@@ -4675,11 +4725,11 @@ msgstr ""
 msgid "What kind of thing happened."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:187
+#: isik/django/apps/features/drf.py:264
 msgid "What kind of value it holds."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:263
+#: isik/django/apps/features/drf.py:340
 msgid "What refused it, for a client to tell refusals apart."
 msgstr ""
 
@@ -4743,7 +4793,7 @@ msgstr ""
 msgid "What writes the kind's notices: a trigger, the application, or record_email()."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:173
+#: isik/django/apps/features/drf.py:250
 msgid "What's stored."
 msgstr ""
 
@@ -4774,12 +4824,12 @@ msgid "When it began."
 msgstr ""
 
 #: isik/django/apps/features/bases.py:118
-#: isik/django/apps/features/drf.py:100
+#: isik/django/apps/features/drf.py:108
 msgid "When it comes into force."
 msgstr ""
 
 #: isik/django/apps/features/bases.py:125
-#: isik/django/apps/features/drf.py:101
+#: isik/django/apps/features/drf.py:109
 msgid "When it ends, or none for never."
 msgstr ""
 
@@ -4912,7 +4962,7 @@ msgstr ""
 msgid "Where deliveries are POSTed."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:102
+#: isik/django/apps/features/drf.py:110
 msgid "Where it came from, where that's shown."
 msgstr ""
 
@@ -4969,7 +5019,7 @@ msgstr ""
 msgid "Whether it's forced, so the holder can't change it."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:110
+#: isik/django/apps/features/drf.py:118
 msgid "Whether it's in force for you now."
 msgstr ""
 
@@ -5037,7 +5087,7 @@ msgstr ""
 msgid "Whether you get it here now, every variant - forced, your own choice, or its policy."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:197
+#: isik/django/apps/features/drf.py:274
 msgid "Whether you may change it."
 msgstr ""
 
@@ -5118,7 +5168,7 @@ msgstr ""
 msgid "Why it was forced here, if you may read it."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:195
+#: isik/django/apps/features/drf.py:272
 msgid "Why it was forced, if you may read it."
 msgstr ""
 
@@ -5130,7 +5180,7 @@ msgstr ""
 msgid "Why it was forced, while it's forced."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:192
+#: isik/django/apps/features/drf.py:269
 msgid "Why it's this value: forced, for want of a feature, limited, yours, or the default."
 msgstr ""
 
@@ -5142,8 +5192,8 @@ msgstr ""
 msgid "Why its last claim failed."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:262
-#: isik/django/apps/features/drf.py:269
+#: isik/django/apps/features/drf.py:339
+#: isik/django/apps/features/drf.py:346
 msgid "Why, in the request's language."
 msgstr ""
 
@@ -5174,7 +5224,7 @@ msgstr ""
 msgid "You need the %(permission)s permission to do this."
 msgstr ""
 
-#: isik/django/apps/features/drf.py:212
+#: isik/django/apps/features/drf.py:289
 msgid "Your own choice, or none yet."
 msgstr ""
 
@@ -5601,6 +5651,7 @@ msgid "fanned out at"
 msgstr ""
 
 #: isik/django/apps/features/bases.py:100
+#: isik/django/apps/features/effects.py:125
 #: isik/django/apps/features/models.py:18
 msgid "feature"
 msgstr ""

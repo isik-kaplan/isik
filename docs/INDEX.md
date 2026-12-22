@@ -52,7 +52,8 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
 - [django/apps/accounts/](django/apps/accounts/README.md) - a person deleting their own account: locked at
   once, deleted after a grace period unless they sign back in, then erased or anonymized - history included
 - [django/apps/features/](django/apps/features/README.md) - features granted to a holder (a user,
-  or an organization) from a ledger, and settings the holder chooses within them that staff can force
+  or an organization) from a ledger, settings the holder chooses within them that staff can force, and effects:
+  values that follow from the features held, kept as rows staff tune
 - [django/apps/permissions/](django/apps/permissions/README.md) - permissions declared in code, each a
   `where:action:what` name that is also a token's scope: written into `auth_permission` after each `migrate`, and
   answered by `PermissionsBackend` with what each requires, narrowed to a token's scopes

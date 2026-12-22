@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-22
+
+### Added
+
+- Feature effects (`isik.django.apps.features.effects`): values that follow from the features a holder holds, kept as
+  rows staff edit. A project's `AbstractFeatureEffect` subclass declares its columns with
+  `effect_field(field, baseline=, combine=)`. A holder's plans combine per column (`Combine.MAX`, `MIN`, `ANY`,
+  `UNION`), the baseline fills what none sets, and add-ons (`declare_feature(..., adds=True)`) add on top. Read with
+  `for_holder()`, `for_feature()`, `summary()`, `summary_for()` and `unlocks_anything()`; served by
+  `FeatureEffectViewSet` and `FeatureSummaryViewSet`, whose permission classes are the project's.
+- `declare_feature(..., unlocks=[...])` labels what a feature unlocks in code alone, for its summary.
+
+### Changed
+
+- `isik.E017` counts an add-on, a feature declaring `unlocks`, and - once the project has an effect - every feature
+  as doing something.
+
 ### Fixed
 
 - The sync feed's watermark places an open transaction in this database by pg_stat_activity and pg_prepared_xacts,
