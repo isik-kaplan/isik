@@ -13,6 +13,7 @@ import tempfile
 
 from django.core.files import File
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from isik._internal.translation import gettext as _
@@ -43,10 +44,9 @@ class ExportRefused(Exception):
         super().__init__(messages[reason])
 
 
-def _asked_alike(model, user, asked_by):
+def _asked_alike(model, user, by_staff):
     # The person's own exports and staff's for them each count against their own kind alone.
-    exports = model._default_manager.filter(user=user)
-    return exports.filter(asked_by__isnull=True) if asked_by is None else exports.filter(asked_by__isnull=False)
+    return model._default_manager.filter(user=user, by_staff=by_staff)
 
 
 def request_export(user, asked_by=None):
@@ -59,7 +59,7 @@ def request_export(user, asked_by=None):
         if model._default_manager.filter(user=user, status__in=UNDER_WAY).exists():
             raise ExportRefused(reason="in_progress")
         last = (
-            _asked_alike(model, user, asked_by)
+            _asked_alike(model, user, by_staff=asked_by is not None)
             .exclude(status=ExportStatus.FAILED)
             .order_by("-created_at")
             .values_list("created_at", flat=True)
@@ -70,7 +70,7 @@ def request_export(user, asked_by=None):
             raise ExportRefused(reason="too_soon", retry_at=last + every)
         try:
             with transaction.atomic():
-                export = model._default_manager.create(user=user, asked_by=asked_by)
+                export = model._default_manager.create(user=user, asked_by=asked_by, by_staff=asked_by is not None)
         except IntegrityError:
             # Another request queued one between the look and the write.
             raise ExportRefused(reason="in_progress") from None
@@ -120,12 +120,10 @@ def _ready(export, storage, name, keep_for):
 
 
 def _finish(export, status, **fields):
-    """Ends `export`'s build as `status`, with `fields` - unless it isn't building any more. True when it was."""
+    """Ends `export` as `status`, with `fields` - unless it isn't on its way any more. True when it was."""
     model = type(export)
     with transaction.atomic():
-        ended = model._default_manager.filter(pk=export.pk, status=ExportStatus.BUILDING).update(
-            status=status, **fields
-        )
+        ended = model._default_manager.filter(pk=export.pk, status__in=UNDER_WAY).update(status=status, **fields)
         if ended:
             signal = export_ready if status == ExportStatus.READY else export_failed
             transaction.on_commit(lambda: signal.send(sender=model, export=model._default_manager.get(pk=export.pk)))
@@ -157,20 +155,29 @@ def may_download(user, export):
 
 def sweep_exports(now=None):
     """
-    Deletes the zip of each ready export past its `expires_at`, marking it expired, and fails each build running
-    longer than GIVE_UP_AFTER. Returns (expired, given up).
+    Deletes the zip of each ready export past its `expires_at`, marking it expired - one whose zip can't be deleted
+    is logged and stays ready for the next sweep - and fails each export queued or building longer than
+    GIVE_UP_AFTER: one whose task was lost, or whose worker stopped. Returns (expired, given up).
     """
     now = timezone.now() if now is None else now
     model = get_export_model()
     expired = 0
-    for export in model._default_manager.filter(status=ExportStatus.READY, expires_at__lte=now):
-        export.file.storage.delete(export.file.name)
+    for export in model._default_manager.filter(status=ExportStatus.READY, expires_at__lte=now).order_by("expires_at"):
+        try:
+            export.file.storage.delete(export.file.name)
+        except Exception:
+            logger.exception("The export %s's zip couldn't be deleted.", export.pk)
+            continue
         model._default_manager.filter(pk=export.pk).update(file="", status=ExportStatus.EXPIRED)
         expired += 1
     given_up = 0
     give_up_after = conf.period("GIVE_UP_AFTER")
     if give_up_after is not None:
-        stuck = model._default_manager.filter(status=ExportStatus.BUILDING, started_at__lte=now - give_up_after)
+        since = now - give_up_after
+        stuck = model._default_manager.filter(
+            Q(status=ExportStatus.QUEUED, created_at__lte=since)
+            | Q(status=ExportStatus.BUILDING, started_at__lte=since)
+        )
         for export in stuck:
-            given_up += _fail(export, TimeoutError(_("It was still being written after GIVE_UP_AFTER.")))
+            given_up += _fail(export, TimeoutError(_("It wasn't written within GIVE_UP_AFTER.")))
     return expired, given_up

@@ -17,7 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `"too_soon"` and when to ask again.
   - Written by the task `isik.exports.build`, then announced by `export_ready` or `export_failed`.
   - Downloaded by the person alone, through `views.download` or `may_download()`.
-  - Swept by the scheduled task `isik.exports.sweep`, which the project gives a schedule.
+  - Swept by the scheduled task `isik.exports.sweep`, which the project gives a schedule. The sweep fails an export
+    queued or building past `GIVE_UP_AFTER`, so a lost task doesn't block anyone. A zip it can't delete is retried
+    at the next sweep.
+  - `by_staff` records that staff asked, and stays when `asked_by`'s account is deleted.
   - Models are registered with `exported()`. Secrets are left out unless named, and other people are never named.
   - The backend is `backends.Zip`, or a subclass adding `extra_files()` and its own page.
   - Configured in `ISIK['DJANGO']['EXPORTS']`: `MODEL`, `STORAGE`, `EVERY`, `KEEP_FOR`, `GIVE_UP_AFTER`, `BACKEND`,

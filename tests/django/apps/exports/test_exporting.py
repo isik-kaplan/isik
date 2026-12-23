@@ -28,7 +28,7 @@ from isik.django.apps.exports.exporting import (
 from isik.django.apps.exports.signals import export_failed, export_ready
 from isik.django.apps.exports.views import download
 from isik.django.conf import isik_areas
-from tests.testapp.models import DataExport, Parcel, Upload, Widget
+from tests.testapp.models import DataExport, EmailUser, Parcel, Upload, Widget
 
 
 pytestmark = pytest.mark.django_db
@@ -239,7 +239,7 @@ class TestRefused:
             request_export(alice)
 
     def test_staffs_within_every_of_staffs(self, alice, bob):
-        DataExport.objects.create(user=alice, asked_by=bob, status=ExportStatus.READY)
+        DataExport.objects.create(user=alice, asked_by=bob, by_staff=True, status=ExportStatus.READY)
 
         with pytest.raises(ExportRefused) as refused:
             request_export(alice, asked_by=bob)
@@ -260,7 +260,7 @@ class TestAllowed:
         assert request_export(alice).status == ExportStatus.QUEUED
 
     def test_the_person_after_staff(self, alice, bob):
-        DataExport.objects.create(user=alice, asked_by=bob, status=ExportStatus.READY)
+        DataExport.objects.create(user=alice, asked_by=bob, by_staff=True, status=ExportStatus.READY)
 
         assert request_export(alice).asked_by is None
 
@@ -363,7 +363,7 @@ class TestSwept:
         running.refresh_from_db()
         assert (stuck.status, stuck.error) == (
             ExportStatus.FAILED,
-            "TimeoutError: It was still being written after GIVE_UP_AFTER.",
+            "TimeoutError: It wasn't written within GIVE_UP_AFTER.",
         )
         assert running.status == ExportStatus.BUILDING
         assert heard == [(export_failed, DataExport, ExportStatus.FAILED)]
@@ -526,7 +526,83 @@ class TestEdges:
             DataExport.objects.create(user=user, status=ExportStatus.BUILDING, started_at=long_ago)
         # A ready one, begun long ago, isn't a build: none of its queries are made.
         done = DataExport.objects.create(user=alice, status=ExportStatus.READY, started_at=long_ago)
-        done.refresh_from_db()
+        DataExport.objects.filter(pk=done.pk).update(created_at=long_ago)
 
         with django_assert_num_queries(8):
             assert sweep_exports() == (0, 2)
+
+
+class TestFindings:
+    def test_one_never_picked_up_given_up_on(self, alice, bob, settings, heard, django_capture_on_commit_callbacks):
+        exports_setting(settings, GIVE_UP_AFTER=timedelta(hours=1))
+        now = timezone.now()
+        lost = DataExport.objects.create(user=alice)
+        waiting = DataExport.objects.create(user=bob)
+        DataExport.objects.filter(pk=lost.pk).update(created_at=now - timedelta(hours=1))
+        DataExport.objects.filter(pk=waiting.pk).update(created_at=now - timedelta(minutes=59))
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert sweep_exports(now) == (0, 1)
+
+        lost.refresh_from_db()
+        waiting.refresh_from_db()
+        assert (lost.status, lost.error) == (
+            ExportStatus.FAILED,
+            "TimeoutError: It wasn't written within GIVE_UP_AFTER.",
+        )
+        assert waiting.status == ExportStatus.QUEUED
+        assert heard == [(export_failed, DataExport, ExportStatus.FAILED)]
+        assert request_export(alice).status == ExportStatus.QUEUED
+
+    def test_staffs_stays_staffs_once_their_account_is_gone(self, alice, bob):
+        carol = EmailUser.objects.create_user(username="carol", email="carol@example.com", password="pw")
+        staffs = request_export(alice, asked_by=bob)
+        DataExport.objects.filter(pk=staffs.pk).update(status=ExportStatus.READY)
+        bob.delete()
+        staffs.refresh_from_db()
+
+        assert (staffs.asked_by, staffs.by_staff) == (None, True)
+        assert request_export(alice).by_staff is False
+        DataExport.objects.filter(user=alice, by_staff=False).update(status=ExportStatus.READY)
+        with pytest.raises(ExportRefused) as refused:
+            request_export(alice, asked_by=carol)
+        assert refused.value.reason == "too_soon"
+
+    def test_a_zip_that_cant_be_deleted_holds_back_no_other(self, alice, bob, monkeypatch, caplog):
+        now = timezone.now()
+        # The one that can't be deleted comes first - those after it are deleted all the same.
+        stuck, due = TestSwept.ready(None, alice, now - timedelta(seconds=1)), TestSwept.ready(None, bob, now)
+        storage = DataExport._meta.get_field("file").storage
+        delete = storage.delete
+
+        def refuse_one(name):
+            if name == stuck.file.name:
+                raise OSError("the bucket refused")
+            delete(name)
+
+        monkeypatch.setattr(storage, "delete", refuse_one)
+
+        with caplog.at_level(logging.ERROR, logger="isik.django.apps.exports.exporting"):
+            assert sweep_exports(now) == (1, 0)
+
+        stuck.refresh_from_db()
+        due.refresh_from_db()
+        assert (stuck.status, stuck.file.name) == (ExportStatus.READY, f"exports/{stuck.pk}.zip")
+        assert due.status == ExportStatus.EXPIRED
+        assert caplog.records[0].getMessage() == f"The export {stuck.pk}'s zip couldn't be deleted."
+        assert caplog.records[0].exc_info[0] is OSError
+
+
+def test_building_while_its_zip_is_written(alice, monkeypatch, django_capture_on_commit_callbacks):
+    written = exporting.conf.backend().write
+    seen = []
+
+    def write(self, export, out):
+        seen.append(DataExport.objects.get(pk=export.pk).status)
+        written(export, out)
+
+    monkeypatch.setattr("isik.django.apps.exports.backends.Zip.write", write)
+
+    asked(alice, capture=django_capture_on_commit_callbacks)
+
+    assert seen == [ExportStatus.BUILDING]

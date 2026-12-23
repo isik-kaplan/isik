@@ -30,7 +30,8 @@ ISIK["DJANGO"]["EXPORTS"] = {
 - `EVERY`: the shortest time between one asker's exports of a person. The person's own exports and staff's exports
   for them are counted apart.
 - `KEEP_FOR`: how long a ready zip is kept before the sweep deletes it.
-- `GIVE_UP_AFTER`: how long a build may run before the sweep marks it failed. Leave it unset to never give up.
+- `GIVE_UP_AFTER`: how long an export may stay queued or building before the sweep marks it failed, so a lost task
+  or a stopped worker doesn't block the person for good. Leave it unset to never give up.
 - `BACKEND`: what writes a zip, as a class or its dotted path. `backends.Zip` unless set, or a subclass of it.
 - `EXPORTED`: the module registering the project's models, imported when the app is ready.
 - `SECRET_FIELDS`: field classes, or their dotted paths, whose values are secrets.
@@ -55,7 +56,10 @@ class DataExport(AbstractDataExport):
 Each row is one export:
 
 - `user`: whose data it is.
-- `asked_by`: the staff member who asked for it, or null when the person asked themselves.
+- `asked_by`: the staff member who asked for it. It's null when the person asked, or once that staff member's
+  account is deleted.
+- `by_staff`: whether staff asked for it. It's kept when `asked_by`'s account goes, so a staff export never turns
+  into the person's own.
 - `status`: `queued`, `building`, `ready`, `failed` or `expired`.
 - `file`: the zip, on `STORAGE`, while it's ready.
 - `error`: the failure's class and the start of its text. The traceback goes to the log, never here.
@@ -83,8 +87,9 @@ export = request_export(person, asked_by=request.user)  # staff's, for them
   `KEEP_FOR`, and sends `export_ready`. If writing fails, it marks the export failed and sends `export_failed`. An
   export given up on while it was being written stays failed, and its zip is deleted.
 - `sweep_exports(now=None)` runs as the scheduled task `isik.exports.sweep`, which the project gives a schedule. It
-  deletes the zip of each ready export past `expires_at` and marks it expired. It also fails each build running longer
-  than `GIVE_UP_AFTER`. It returns `(expired, given up)`.
+  deletes the zip of each ready export past `expires_at` and marks it expired. A zip that can't be deleted is logged,
+  and its export stays ready for the next sweep without holding back the others. The sweep also fails each export
+  queued or building longer than `GIVE_UP_AFTER`. It returns `(expired, given up)`.
 
 ## Telling the person, and the download
 

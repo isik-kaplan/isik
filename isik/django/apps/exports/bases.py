@@ -48,9 +48,16 @@ class AbstractDataExport(UUIDPrimaryKeyModel):
         null=True,
         blank=True,
         related_name="+",
-        help_text=gettext_lazy("The staff member who asked for it, or none when the person did."),
-        db_comment="The staff member who asked for it for the person. Null when the person asked themselves.",
+        help_text=gettext_lazy("The staff member who asked for it, or none."),
+        db_comment="The staff member who asked for it for the person - null when the person asked, or once that "
+        "staff member's account is deleted. by_staff says which.",
         verbose_name=gettext_lazy("asked by"),
+    )
+    by_staff = models.BooleanField(
+        default=False,
+        help_text=gettext_lazy("Whether staff asked for it, not the person."),
+        db_comment="Whether staff asked for it for the person - kept when asked_by's account is deleted.",
+        verbose_name=gettext_lazy("by staff"),
     )
     status = models.CharField(
         max_length=16,

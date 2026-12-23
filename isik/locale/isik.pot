@@ -2437,12 +2437,12 @@ msgstr ""
 msgid "An effect's column takes its baseline as baseline=, not as a default."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:113
-#: isik/django/apps/exports/exporting.py:40
+#: isik/django/apps/exports/bases.py:120
+#: isik/django/apps/exports/exporting.py:41
 msgid "An export of this person is already on its way."
 msgstr ""
 
-#: isik/django/apps/exports/exporting.py:41
+#: isik/django/apps/exports/exporting.py:42
 msgid "An export was made too recently - ask again later."
 msgstr ""
 
@@ -3131,8 +3131,8 @@ msgstr ""
 msgid "It shows attachments that don't exist: %(ids)s."
 msgstr ""
 
-#: isik/django/apps/exports/exporting.py:175
-msgid "It was still being written after GIVE_UP_AFTER."
+#: isik/django/apps/exports/exporting.py:182
+msgid "It wasn't written within GIVE_UP_AFTER."
 msgstr ""
 
 #: isik/django/apps/attachments/drf.py:76
@@ -4476,7 +4476,7 @@ msgid "The source's reference, where shown."
 msgstr ""
 
 #: isik/django/apps/exports/bases.py:51
-msgid "The staff member who asked for it, or none when the person did."
+msgid "The staff member who asked for it, or none."
 msgstr ""
 
 #: isik/django/apps/idempotency/claims.py:80
@@ -4579,7 +4579,7 @@ msgstr ""
 msgid "The webhook channel signs with X-<PROJECT_NAME>-Signature - set ISIK['DJANGO']['NOTIFICATIONS']['PROJECT_NAME'], or name the header in SIGNATURE['header']."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:66
+#: isik/django/apps/exports/bases.py:73
 msgid "The zip, while it's kept."
 msgstr ""
 
@@ -4939,7 +4939,7 @@ msgstr ""
 msgid "What's stored."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:87
+#: isik/django/apps/exports/bases.py:94
 msgid "When a worker began writing it."
 msgstr ""
 
@@ -4987,7 +4987,7 @@ msgstr ""
 msgid "When it landed."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:80
+#: isik/django/apps/exports/bases.py:87
 msgid "When it was asked for."
 msgstr ""
 
@@ -5056,11 +5056,11 @@ msgstr ""
 msgid "When its value froze."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:101
+#: isik/django/apps/exports/bases.py:108
 msgid "When its zip is deleted."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:94
+#: isik/django/apps/exports/bases.py:101
 msgid "When its zip was written."
 msgstr ""
 
@@ -5193,6 +5193,10 @@ msgstr ""
 msgid "Whether pushes are sent to it."
 msgstr ""
 
+#: isik/django/apps/exports/bases.py:58
+msgid "Whether staff asked for it, not the person."
+msgstr ""
+
 #: isik/django/apps/notifications/drf.py:550
 msgid "Whether staff forced it for you here, every variant."
 msgstr ""
@@ -5322,7 +5326,7 @@ msgstr ""
 msgid "Whose subscription it is."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:74
+#: isik/django/apps/exports/bases.py:81
 msgid "Why it failed, briefly."
 msgstr ""
 
@@ -5487,7 +5491,7 @@ msgstr ""
 msgid "append_only takes EditableHistory(reason=...) - a history is append-only unless it says why it isn't."
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:53
+#: isik/django/apps/exports/bases.py:54
 msgid "asked by"
 msgstr ""
 
@@ -5561,6 +5565,10 @@ msgstr ""
 msgid "building"
 msgstr ""
 
+#: isik/django/apps/exports/bases.py:60
+msgid "by staff"
+msgstr ""
+
 #: isik/django/apps/billing/backends.py:22
 msgid "cancelled"
 msgstr ""
@@ -5616,7 +5624,7 @@ msgid "context_rows() takes one column and its value."
 msgstr ""
 
 #: isik/django/apps/common/_model_makers.py:28
-#: isik/django/apps/exports/bases.py:82
+#: isik/django/apps/exports/bases.py:89
 #: isik/django/apps/features/bases.py:58
 #: isik/django/apps/features/bases.py:143
 #: isik/django/apps/notifications/audience/bases.py:180
@@ -5760,7 +5768,7 @@ msgstr ""
 msgid "environment"
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:76
+#: isik/django/apps/exports/bases.py:83
 #: isik/django/apps/notifications/bases.py:564
 msgid "error"
 msgstr ""
@@ -5811,7 +5819,7 @@ msgid "expired"
 msgstr ""
 
 #: isik/django/apps/billing/bases.py:64
-#: isik/django/apps/exports/bases.py:103
+#: isik/django/apps/exports/bases.py:110
 #: isik/django/apps/features/bases.py:127
 msgid "expires at"
 msgstr ""
@@ -5863,7 +5871,7 @@ msgstr ""
 msgid "field"
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:68
+#: isik/django/apps/exports/bases.py:75
 msgid "file"
 msgstr ""
 
@@ -6356,7 +6364,7 @@ msgstr ""
 msgid "queued"
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:59
+#: isik/django/apps/exports/bases.py:66
 msgid "queued, building, ready, failed or expired."
 msgstr ""
 
@@ -6383,7 +6391,7 @@ msgstr ""
 msgid "ready"
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:96
+#: isik/django/apps/exports/bases.py:103
 msgid "ready at"
 msgstr ""
 
@@ -6597,7 +6605,7 @@ msgstr ""
 msgid "started"
 msgstr ""
 
-#: isik/django/apps/exports/bases.py:89
+#: isik/django/apps/exports/bases.py:96
 #: isik/django/apps/notifications/bases.py:572
 msgid "started at"
 msgstr ""
@@ -6613,7 +6621,7 @@ msgid "state"
 msgstr ""
 
 #: isik/django/apps/documents/bases.py:141
-#: isik/django/apps/exports/bases.py:61
+#: isik/django/apps/exports/bases.py:68
 #: isik/django/apps/features/bases.py:136
 #: isik/django/apps/idempotency/claims.py:82
 #: isik/django/apps/notifications/bases.py:99
