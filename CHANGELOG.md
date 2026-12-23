@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-23
+
+### Added
+
+- Exports (`isik.django.apps.exports`): a person's data exported for them, as a zip of one JSON file per registered
+  model, their files, and an HTML page they read.
+  - Asked by them or by staff (`request_export(user, asked_by=)`). `ExportRefused` says `"in_progress"` or
+    `"too_soon"` and when to ask again.
+  - Written by the task `isik.exports.build`, then announced by `export_ready` or `export_failed`.
+  - Downloaded by the person alone, through `views.download` or `may_download()`.
+  - Swept by the scheduled task `isik.exports.sweep`, which the project gives a schedule.
+  - Models are registered with `exported()`. Secrets are left out unless named, and other people are never named.
+  - The backend is `backends.Zip`, or a subclass adding `extra_files()` and its own page.
+  - Configured in `ISIK['DJANGO']['EXPORTS']`: `MODEL`, `STORAGE`, `EVERY`, `KEEP_FOR`, `GIVE_UP_AFTER`, `BACKEND`,
+    `EXPORTED` and `SECRET_FIELDS`. The periods may be callables or their dotted paths.
+  - `isik.E036` (`Check.EXPORTS`) holds every model keyed to the user model to be registered.
+- `erasure(..., rows=f(user))` finds a person's rows without a key to them.
+
+### Changed
+
+- Deleting an account deletes the person's notification deliveries, under `Erase` and `Anonymize` alike:
+  - those whose email, inbox or push row names them by id;
+  - emails to their address that name nobody.
+
+  Each goes whole, with its attempts. The person's exports go with their zips. A row a protection refuses to delete,
+  such as an append-only delivery attempt, is deleted anyway.
+
 ## [0.78.0] - 2026-12-23
 
 ### Added

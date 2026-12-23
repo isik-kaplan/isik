@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "isik.django.apps.attachments",
     "isik.django.apps.documents",
     "isik.django.apps.billing",
+    "isik.django.apps.exports",
     "tests.testapp",
 ]
 
@@ -111,6 +112,12 @@ REST_FRAMEWORK = {
 TIPTAP_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "tiptap_schema.json")
 RICHTEXT_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "richtext_tiptap_schema.json")
 
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "exports": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+}
+
 ISIK = {
     "DJANGO": {
         "FEEDBACK": {"COMMENTS_TIPTAP_SCHEMA_PATH": TIPTAP_SCHEMA_PATH},
@@ -136,6 +143,13 @@ ISIK = {
             "SETTINGS": "tests.testapp.feature_settings",
             "GRANT_SOURCES": ("manual", "trial", "subscription", "revenuecat"),
             "OVERRIDES_MODEL": "testapp.UserOverrides",
+        },
+        "EXPORTS": {
+            "MODEL": "testapp.DataExport",
+            "STORAGE": "exports",
+            "EVERY": timedelta(days=1),
+            "KEEP_FOR": timedelta(days=7),
+            "EXPORTED": "tests.testapp.exported",
         },
         "BILLING": {
             "BACKEND": "isik.django.apps.billing.revenuecat.RevenueCat",

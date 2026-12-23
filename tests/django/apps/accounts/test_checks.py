@@ -42,15 +42,38 @@ class TestRegistering:
 
         assert (found.delete, found.anonymize) == (False, {"name": ""})
 
+    def test_by_via_or_by_rows_not_both(self, registered):
+        with pytest.raises(ImproperlyConfigured) as refused:
+            erasure("testapp.Widget", via="owner", rows=lambda user: [], delete=True)
+
+        assert str(refused.value) == "testapp.Widget's rows are found by via or by rows, not both."
+
+    def test_by_rows_its_lookup_unasked(self, registered):
+        found = erasure("testapp.Parcel", rows=lambda user: ["theirs"], delete=True)
+
+        assert found.rows_of(None) == ["theirs"]
+        assert account_problems() == []
+
+    def test_isiks_own_without_an_export_model(self, registered, monkeypatch):
+        registered.clear()
+        monkeypatch.setattr("isik.django.apps.exports.swapping.get_export_model", lambda: None)
+
+        register_isiks_own()
+
+        assert "testapp.DataExport" not in registered
+
     def test_isiks_own_with_every_app_installed(self, registered):
         registered.clear()
 
         register_isiks_own()
 
+        assert registered["isik_notifications.Delivery"].rows is erasures.deliveries_of
         assert {label: (entry.via, entry.delete) for label, entry in registered.items()} == {
             "isik_notifications_audience.Subscription": (None, True),
             "isik_notifications_audience.InboxItem": (None, True),
             "isik_notifications_audience.Device": (None, True),
+            "isik_notifications.Delivery": (None, True),
+            "testapp.DataExport": ("user", True),
             "idempotency_by_reference.IdempotencyClaim": ("claimed_by", True),
             "idempotency_with_body.IdempotencyClaimWithBody": ("claimed_by", True),
         }

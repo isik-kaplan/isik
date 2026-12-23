@@ -64,6 +64,8 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
 - [django/apps/billing/](django/apps/billing/README.md) - store subscriptions as feature grants: a provider's
   webhooks (RevenueCat's, or a backend's own) applied in order, and each subscription as the store last told of it
   (`billing` extra)
+- [django/apps/exports/](django/apps/exports/README.md) - a person's data exported for them: a zip of one JSON file
+  per registered model, their files, and a page they read - asked by them or staff, downloaded by them alone
 - [django/apps/scheduling/](django/apps/scheduling/README.md) - scheduled tasks declared in code
   (`isik.django.scheduling`, merged into beat), and staff controls over them: isik's beat scheduler, each task's
   state in a row, and an API pausing, running and rescheduling as each declaration allows (`scheduling` extra)

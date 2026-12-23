@@ -14,6 +14,7 @@ def cleanup(days=30):
 
 override_scheduled_task("isik.accounts.sweep_deletions", every=timedelta(hours=1))
 override_scheduled_task("isik.inbound.work", every=timedelta(minutes=1))
+override_scheduled_task("isik.exports.sweep", every=timedelta(hours=1))
 scheduled_task(
     "testapp.cleanup",
     task="testapp.cleanup",

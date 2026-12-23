@@ -89,16 +89,23 @@ erasure(User, anonymize={"email": lambda user: f"deleted-{user.pk}@invalid", "fi
 erasure(EmailAddress, delete=True)           # allauth's - the tombstone needs none of them
 erasure(SocialAccount, delete=True)
 erasure(Invoice, via="account__owner", anonymize={"billing_name": ""})
+erasure(Message, rows=lambda user: Message.objects.filter(sent_to=user.email), delete=True)
 ```
 
 - A model is a class or `"app_label.Model"` - any model, a library's included.
-- Its rows of the person are found by its one key to the user model, or by the lookup `via` names.
+- Its rows of the person are found by its one key to the user model, by the lookup `via` names, or by `rows(user)` -
+  a queryset of them, for rows that name the person without a key. `via` or `rows`, not both.
 - `delete=True` deletes them in either mode; `anonymize` - each field a value, or f(row) - sets them when the account
   is anonymized. Erased, every registered model's rows of the person are deleted.
 - The user model itself is registered with what anonymizing sets on it - `isik.E029` asks for it with `Anonymize`.
 
-isik registers its own tables itself, for each app installed: subscriptions, inbox items and devices, and
-idempotency claims, deleted in either mode. Features' grants and overrides go with the holder (`ERASE`).
+isik registers its own tables itself, for each app installed, each deleted in either mode: subscriptions, inbox items
+and devices; idempotency claims; the person's exports, with their zips; and the person's notification deliveries -
+those whose email, inbox or push row names them by id, and emails to their address that name nobody - whole, with
+their attempts and the errors that may quote the address. An email to their address naming someone else stays: the
+address was that person's then. Features' grants and overrides go with the holder (`ERASE`).
+
+A row deleted goes even where a protection refuses deletes - an append-only log's, as delivery attempts are.
 
 ## What the check holds you to
 

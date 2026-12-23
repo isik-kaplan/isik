@@ -83,6 +83,8 @@ def account_problems():
             _("%(model)s isn't a DeletableAccount - add it to the user model's bases.") % {"model": user._meta.label}
         )
     for registered in erasures.values():
+        if registered.rows is not None:
+            continue
         try:
             registered.lookup()
         except (LookupError, ImproperlyConfigured) as unusable:

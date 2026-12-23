@@ -11,6 +11,7 @@ A backend of the project's own is a class with `delete(user)`, called inside the
 """
 
 import uuid
+from contextlib import nullcontext
 
 import pgtrigger
 from django.contrib.auth import get_user_model
@@ -47,10 +48,23 @@ def _erase_history(doomed):
                 event_model._default_manager.filter(pgh_obj_id__in=pks).delete()
 
 
+def _protections(doomed):
+    """The protections refusing a delete of `doomed`'s rows - an append-only log's, say: a person's rows go anyway."""
+    return [
+        f"{model._meta.label}:{trigger.name}"
+        for model in doomed
+        for trigger in getattr(model._meta, "triggers", ())
+        if isinstance(trigger, pgtrigger.Protect)
+    ]
+
+
 def _delete(rows):
     """Deletes `rows`, what cascades from them, and the history of all of it."""
     doomed = _doomed(list(rows))
-    rows.delete()
+    protections = _protections(doomed)
+    # pgtrigger.ignore() naming nothing ignores every trigger - a delete's own included.
+    with pgtrigger.ignore(*protections) if protections else nullcontext():
+        rows.delete()
     _erase_history(doomed)
 
 

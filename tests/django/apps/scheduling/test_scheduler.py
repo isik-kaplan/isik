@@ -27,6 +27,7 @@ SWEEP = "isik.features.sweep"
 def isiks_tasks():
     """isik's apps' task modules - a project's Celery app finds them with autodiscover_tasks()."""
     from isik.django.apps.accounts import tasks as accounts  # noqa: F401
+    from isik.django.apps.exports import tasks as exports  # noqa: F401
     from isik.django.apps.features import tasks as features  # noqa: F401
     from isik.django.apps.inbound import tasks as inbound  # noqa: F401
     from isik.django.apps.notifications import tasks as notifications  # noqa: F401

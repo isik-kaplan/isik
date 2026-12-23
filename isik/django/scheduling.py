@@ -189,6 +189,16 @@ ISIK_TASKS = {
             description=gettext_lazy("Deletes each account whose requested deletion has come due."),
         ),
     ),
+    "isik.django.apps.exports": (
+        _isik_task(
+            "isik.exports.sweep",
+            title=gettext_lazy("Sweep data exports"),
+            description=gettext_lazy(
+                "Deletes each export's zip once it's kept as long as KEEP_FOR says, and fails builds stuck past "
+                "GIVE_UP_AFTER."
+            ),
+        ),
+    ),
     "isik.django.apps.inbound": (
         _isik_task(
             "isik.inbound.work",

@@ -55,6 +55,7 @@ else in `ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - i
 | Check.SCHEDULED_TASK_DESCRIPTIONS | isik.E033 (off) | a scheduled task without a title or a description            |
 | Check.PERMISSIONS          | isik.E034              | declared permissions that can't be a vocabulary              |
 | Check.BILLING              | isik.E035              | a billing setting the app can't work with                    |
+| Check.EXPORTS              | isik.E036              | an export that can't be written or leaves data out or in     |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -114,6 +115,7 @@ class Check(Enum):
     SCHEDULED_TASK_DESCRIPTIONS = "scheduled_task_descriptions"
     PERMISSIONS = "permissions"
     BILLING = "billing"
+    EXPORTS = "exports"
 
 
 class CheckOption(Enum):

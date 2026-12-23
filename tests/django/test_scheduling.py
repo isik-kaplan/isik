@@ -200,6 +200,7 @@ class TestTheDeclaredTasks:
             ],
             FEATURES: [("isik.features.sweep", timedelta(minutes=1))],
             ACCOUNTS: [("isik.accounts.sweep_deletions", None)],
+            "isik.django.apps.exports": [("isik.exports.sweep", None)],
             "isik.django.apps.inbound": [("isik.inbound.work", None)],
         }
         assert all(task.task == task.name for own in ISIK_TASKS.values() for task in own)

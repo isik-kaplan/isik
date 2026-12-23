@@ -16,9 +16,17 @@ from isik.django.apps.accounts.signals import account_deleted, account_deletion_
 from isik.django.apps.features.operations import set_setting
 from isik.django.apps.notifications.audience.helpers import subscribe
 from isik.django.apps.notifications.audience.models import Subscription
+from isik.django.apps.notifications.models import (
+    Delivery,
+    DeliveryAttempt,
+    EmailDelivery,
+    InboxDelivery,
+    Notice,
+    PushDelivery,
+)
 from isik.django.conf import isik_areas
 from tests.django.apps.notifications import kind_named
-from tests.testapp.models import EmailUser, ForceableSubscription, UserOverrides, Widget, WidgetEvent
+from tests.testapp.models import EmailUser, ForceableSubscription, Upload, UserOverrides, Widget, WidgetEvent
 
 
 pytestmark = pytest.mark.django_db
@@ -212,6 +220,69 @@ class TestErased:
         assert WidgetEvent.objects.filter(pgh_obj_id=others.pk).exists()
 
 
+def deliveries(alice):
+    """One delivery of each kind naming alice - by id on each channel, by address alone - and one naming bob."""
+    notice = Notice.objects.create(kind=kind_named("parcel_reminder"), variant="daily", snapshot={})
+
+    made_count = iter(range(100))
+
+    def delivery(channel, child, **fields):
+        made = Delivery.objects.create(notice=notice, channel=channel, target_key=f"{channel}:{next(made_count)}")
+        child.objects.create(delivery=made, **fields)
+        return made
+
+    theirs = [
+        delivery("email", EmailDelivery, address="other@example.com", user_id=str(alice.pk)),
+        delivery("email", EmailDelivery, address="ALICE@example.com"),
+        delivery("inbox", InboxDelivery, user_id=str(alice.pk)),
+        delivery("push", PushDelivery, device_id="d1", user_id=str(alice.pk)),
+    ]
+    DeliveryAttempt.objects.create(
+        delivery=theirs[1],
+        attempt_no=1,
+        error="550 alice@example.com unknown",
+        succeeded=False,
+        started_at=timezone.now(),
+        duration_ms=1,
+    )
+    # Another address, naming nobody - someone else's.
+    delivery("email", EmailDelivery, address="carol@example.com")
+    # The address was bob's before it was alice's - his row, though it's her address now.
+    others = delivery("email", EmailDelivery, address="alice@example.com", user_id="bob")
+    return notice, others
+
+
+class TestTheirDeliveries:
+    @pytest.mark.parametrize("anonymized", [False, True])
+    def test_go_whole_in_either_mode(self, alice, settings, anonymized):
+        if anonymized:
+            anonymizing(settings)
+        notice, others = deliveries(alice)
+
+        deletion.delete_account(alice)
+
+        assert set(EmailDelivery.objects.values_list("address", "user_id")) == {
+            ("carol@example.com", None),
+            ("alice@example.com", "bob"),
+        }
+        assert others in Delivery.objects.all()
+        assert not InboxDelivery.objects.exists()
+        assert not PushDelivery.objects.exists()
+        assert not DeliveryAttempt.objects.exists()
+        assert Notice.objects.get() == notice
+
+    def test_with_no_address_only_by_id(self, alice):
+        EmailUser.objects.filter(pk=alice.pk).update(email="")
+        alice.email = ""
+        notice = Notice.objects.create(kind=kind_named("parcel_reminder"), variant="daily", snapshot={})
+        blank = Delivery.objects.create(notice=notice, channel="email", target_key="email:blank")
+        EmailDelivery.objects.create(delivery=blank, address="")
+
+        deletion.delete_account(alice)
+
+        assert list(Delivery.objects.all()) == [blank]
+
+
 class TestAnonymized:
     def test_a_tombstone_left(self, alice, settings):
         anonymizing(settings)
@@ -316,3 +387,25 @@ def test_the_user_rows_own_history_is_scrubbed_with_what_was_set(alice, settings
             },
         )
     ]
+
+
+def test_a_delete_nothing_protects_ignores_no_trigger(alice, monkeypatch):
+    """pgtrigger.ignore() naming nothing would ignore every trigger - a delete with no protection to pass names none."""
+    import pgtrigger
+
+    from isik.django.apps.accounts import backends
+
+    ignored = []
+    real = pgtrigger.ignore
+
+    def ignore(*names):
+        ignored.append(names)
+        return real(*names)
+
+    monkeypatch.setattr(backends.pgtrigger, "ignore", ignore)
+    upload = Upload.objects.create(owner=alice, file="uploads/a.txt")
+
+    backends._delete(Upload.objects.filter(pk=upload.pk))
+
+    # _erase_history's own, which stands every trigger aside on the history tables alone.
+    assert ignored == [()]

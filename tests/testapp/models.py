@@ -46,6 +46,7 @@ from isik.django.apps.common.db.richtext import RichTextField, Variable
 from isik.django.apps.common.db.scopes import ScopedForeignKey, ScopedModel
 from isik.django.apps.common.fields.generic_foreign_key import AutoGenericForeignKey
 from isik.django.apps.common.forcing import declare_force_source
+from isik.django.apps.exports.bases import AbstractDataExport
 from isik.django.apps.features.bases import ERASE, AbstractOverrides
 from isik.django.apps.features.effects import AbstractFeatureEffect, Combine, effect_field
 from isik.django.apps.feedback.bookmarks import UserBookmarkMixin, bookmarks
@@ -1103,5 +1104,28 @@ class Notice(UUIDPrimaryKeyModel):
     )
 
 
+def export_test_storage():
+    """Where the test project keeps uploads - the exports' storage, in memory."""
+    from django.core.files.storage import storages
+
+    return storages["exports"]
+
+
 class Subscription(AbstractSubscription):
     """A store subscription - the subscription model a project owns."""
+
+
+class DataExport(AbstractDataExport):
+    """An export of a person's data - the export model a project owns."""
+
+
+class Upload(UUIDPrimaryKeyModel):
+    """A file a person uploaded, and a secret of theirs an export leaves out."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, help_text="Who uploaded it.", db_comment="Its uploader."
+    )
+    file = models.FileField(
+        upload_to="uploads", storage=export_test_storage, help_text="The file.", db_comment="Its file."
+    )
+    api_password = models.CharField(max_length=64, default="", help_text="A secret.", db_comment="A secret.")
