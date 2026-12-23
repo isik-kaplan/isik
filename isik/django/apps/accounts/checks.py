@@ -29,11 +29,26 @@ def setting_problems():
     unknown = sorted(set(conf.configured()) - set(conf.DEFAULTS))
     if unknown:
         problems.append(_("%(area)s has keys it doesn't know: %(keys)s.") % {"area": AREA, "keys": ", ".join(unknown)})
-    after = conf.setting("DELETION_AFTER")
-    if not isinstance(after, timedelta) or after < timedelta(0):
-        problems.append(
-            _("%(area)s['DELETION_AFTER'] is how long a person has to change their mind, a timedelta.") % {"area": AREA}
+    try:
+        after = conf.deletion_after_hook()
+    except ImportError as missing:
+        after, problems = (
+            None,
+            [
+                *problems,
+                _("%(area)s['DELETION_AFTER'] can't be imported: %(error)s") % {"area": AREA, "error": missing},
+            ],
         )
+    else:
+        # A callable is asked at each request_deletion(), never here: it may read a row not there yet.
+        if not callable(after) and (not isinstance(after, timedelta) or after < timedelta(0)):
+            problems.append(
+                _(
+                    "%(area)s['DELETION_AFTER'] is how long a person has to change their mind, a timedelta - or a "
+                    "callable answering one, or its dotted path."
+                )
+                % {"area": AREA}
+            )
     try:
         backend = conf.deletion_backend()
     except (ImportError, TypeError) as missing:

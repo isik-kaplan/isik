@@ -36,7 +36,7 @@ msgstr ""
 msgid "%(alone)s is installed without %(missing)s."
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:48
+#: isik/django/apps/accounts/checks.py:63
 #, python-format
 msgid "%(area)s anonymizes an account, and nothing says what of %(model)s's to set - register it with erasure(%(model)s, anonymize={...})."
 msgstr ""
@@ -95,17 +95,22 @@ msgstr ""
 msgid "%(area)s['BACKOFF'] is the seconds to wait after each failed attempt, such as (60, 300, 1800)."
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:35
+#: isik/django/apps/accounts/checks.py:39
 #, python-format
-msgid "%(area)s['DELETION_AFTER'] is how long a person has to change their mind, a timedelta."
+msgid "%(area)s['DELETION_AFTER'] can't be imported: %(error)s"
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:42
+#: isik/django/apps/accounts/checks.py:46
+#, python-format
+msgid "%(area)s['DELETION_AFTER'] is how long a person has to change their mind, a timedelta - or a callable answering one, or its dotted path."
+msgstr ""
+
+#: isik/django/apps/accounts/checks.py:57
 #, python-format
 msgid "%(area)s['DELETION_BACKEND'] can't be made: %(error)s"
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:45
+#: isik/django/apps/accounts/checks.py:60
 #, python-format
 msgid "%(area)s['DELETION_BACKEND'] has no delete(user)."
 msgstr ""
@@ -834,7 +839,7 @@ msgstr ""
 msgid "%(model)s is synced, and no viewset serves it - register one, or name it: syncs(viewset=...)."
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:68
+#: isik/django/apps/accounts/checks.py:83
 #, python-format
 msgid "%(model)s isn't a DeletableAccount - add it to the user model's bases."
 msgstr ""
@@ -1114,7 +1119,7 @@ msgstr ""
 msgid "%(model)s.%(field)s's verbose_name is Django's, %(value)r - declare it."
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:85
+#: isik/django/apps/accounts/checks.py:100
 #, python-format
 msgid "%(model)s.%(key)s keys to the user model with %(on_delete)s - a person's rows there would block their deletion or outlive it. CASCADE, SET_NULL, or register %(model)s with erasure()."
 msgstr ""
@@ -2814,6 +2819,11 @@ msgstr ""
 msgid "ISIK['DJANGO'] is %(value)r, not a dict."
 msgstr ""
 
+#: isik/django/apps/accounts/conf.py:63
+#, python-format
+msgid "ISIK['DJANGO']['ACCOUNTS']['DELETION_AFTER'] answered %(after)r - it answers a timedelta of none or more."
+msgstr ""
+
 #: isik/django/apps/common/checks.py:342
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'] is %(value)r, not a dict."
@@ -3525,7 +3535,7 @@ msgstr ""
 msgid "See fitted_name() (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/apps/accounts/checks.py:97
+#: isik/django/apps/accounts/checks.py:112
 msgid "See isik.django.apps.accounts."
 msgstr ""
 

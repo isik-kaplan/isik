@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from django.contrib.auth import get_user
 from django.contrib.auth.base_user import AbstractBaseUser
+from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 from django.test import Client, TestCase
 from django.utils import timezone
@@ -48,6 +49,55 @@ def anonymizing(settings):
         **isik_areas(settings).ACCOUNTS,
         "DELETION_BACKEND": "isik.django.apps.accounts.backends.Anonymize",
     }
+
+
+def three_days():
+    """A DELETION_AFTER a project keeps where it can change it - by its dotted path."""
+    return timedelta(days=3)
+
+
+def after(settings, value):
+    isik_areas(settings).ACCOUNTS = {**isik_areas(settings).ACCOUNTS, "DELETION_AFTER": value}
+
+
+class TestAskedOfACallable:
+    @pytest.mark.parametrize("given", [three_days, "tests.django.apps.accounts.test_deletion.three_days"])
+    def test_deleted_after_what_it_answers(self, alice, settings, given):
+        after(settings, given)
+        before = timezone.now()
+
+        deletes_at = request_deletion(alice)
+
+        assert before + timedelta(days=3) <= deletes_at <= timezone.now() + timedelta(days=3)
+
+    def test_asked_at_each_request(self, alice, settings):
+        days = iter([1, 2])
+        after(settings, lambda: timedelta(days=next(days)))
+        bob = EmailUser.objects.create_user(username="bob", email="bob@example.com", password="pw")
+
+        first, second = request_deletion(alice), request_deletion(bob)
+
+        # Asked twice, a day apart in what it answered - so the second deletes a day after the first.
+        assert timedelta(hours=23) < second - first < timedelta(hours=25)
+
+    @pytest.mark.parametrize("answer", [14, None, timedelta(seconds=-1)])
+    def test_an_answer_that_isnt_a_period_deletes_nothing(self, alice, settings, answer):
+        after(settings, lambda: answer)
+
+        with pytest.raises(ImproperlyConfigured) as refused:
+            request_deletion(alice)
+
+        assert str(refused.value) == (
+            f"ISIK['DJANGO']['ACCOUNTS']['DELETION_AFTER'] answered {answer!r} - it answers a timedelta of none "
+            "or more."
+        )
+        alice.refresh_from_db()
+        assert alice.deletes_at is None
+
+    def test_none_is_at_once(self, alice, settings):
+        after(settings, lambda: timedelta(0))
+
+        assert request_deletion(alice) <= timezone.now()
 
 
 class TestAsked:

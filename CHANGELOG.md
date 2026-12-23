@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-23
+
+### Added
+
+- `ISIK['DJANGO']['ACCOUNTS']['DELETION_AFTER']` may be a callable taking nothing and answering a timedelta, or its
+  dotted path, asked at each `request_deletion()` - for a grace period kept where staff can change it. An answer
+  that isn't a timedelta of none or more raises `ImproperlyConfigured` and asks for nothing. `isik.E029` checks the
+  path imports and never calls it.
+
 ## [0.77.0] - 2026-12-22
 
 ### Added

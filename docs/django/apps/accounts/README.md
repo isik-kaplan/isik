@@ -28,7 +28,18 @@ merge_beat_schedule(app)
 
 `DeletableAccount` adds two columns to the user model, `deletes_at` and `session_epoch`. `DELETION_AFTER` has no
 default - how long a person has is the project's to say - and `isik.E029` asks for it; `timedelta(0)` deletes at
-the next sweep.
+the next sweep. It may also be a callable taking nothing and answering a timedelta, or its dotted path, asked at each
+`request_deletion()` - for a period kept where staff can change it, a site setting's row, say:
+
+```python
+def deletion_grace():
+    return SiteSettings.objects.get().deletion_grace       # a DurationField
+
+ISIK = {"DJANGO": {"ACCOUNTS": {"DELETION_AFTER": "users.settings.deletion_grace", ...}}}
+```
+
+`isik.E029` checks the path imports, and never calls it: it may read a row that isn't there yet. An answer that
+isn't a timedelta of none or more is refused with `ImproperlyConfigured`, and nothing is asked for.
 
 ## Asking, cancelling, deleting
 

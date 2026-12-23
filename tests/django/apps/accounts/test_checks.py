@@ -126,8 +126,27 @@ class TestTheSettings:
         accounts(settings, DELETION_AFTER=after)
 
         assert setting_problems() == [
-            f"{AREA}['DELETION_AFTER'] is how long a person has to change their mind, a timedelta."
+            f"{AREA}['DELETION_AFTER'] is how long a person has to change their mind, a timedelta - or a callable "
+            "answering one, or its dotted path."
         ]
+
+    def test_a_deletion_after_asked_of_a_callable_isnt_asked_here(self, settings):
+        def unreadable_yet():
+            raise AssertionError("asked while checking")
+
+        accounts(settings, DELETION_AFTER=unreadable_yet)
+
+        assert setting_problems() == []
+
+    def test_a_deletion_after_given_by_its_dotted_path(self, settings):
+        accounts(settings, DELETION_AFTER="tests.django.apps.accounts.test_deletion.three_days")
+
+        assert setting_problems() == []
+
+    def test_a_deletion_after_whose_path_imports_nothing(self, settings):
+        accounts(settings, DELETION_AFTER="tests.nowhere.three_days")
+
+        assert setting_problems() == [f"{AREA}['DELETION_AFTER'] can't be imported: No module named 'tests.nowhere'"]
 
     def test_at_once(self, settings):
         accounts(settings, DELETION_AFTER=timedelta(0))

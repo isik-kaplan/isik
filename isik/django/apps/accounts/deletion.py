@@ -26,7 +26,7 @@ def request_deletion(user):
     with transaction.atomic():
         first = user.deletes_at is None
         if first:
-            user.deletes_at = timezone.now() + conf.setting("DELETION_AFTER")
+            user.deletes_at = timezone.now() + conf.deletion_after()
         user.session_epoch = uuid.uuid4()
         user.save(update_fields=["deletes_at", "session_epoch"])
         account_deletion_requested.send(sender=type(user), user=user, deletes_at=user.deletes_at, first=first)
