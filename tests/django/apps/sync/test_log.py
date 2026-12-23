@@ -79,6 +79,22 @@ class TestTheWatermark:
         other.commit()
         assert sorted(entries_below(watermark())) == [task(1)["id"], task(2)["id"]]
 
+    def test_waits_for_the_oldest_of_two_still_open(self, other):
+        second = connection.copy()
+        second.ensure_connection()
+        second.set_autocommit(False)
+        try:
+            first = open_write(other, 1)
+            open_write(second, 2)
+            # One ending after both began puts both in the snapshot's list of those in progress.
+            support.create("tasks", task(3))
+
+            assert watermark() == first
+            assert entries_below(watermark()) == []
+        finally:
+            second.rollback()
+            second.close()
+
     def test_a_transaction_that_ends_lets_every_entry_through(self, other):
         open_write(other, 1)
         other.rollback()
