@@ -225,6 +225,11 @@ def register_isiks_own():
             exported(get_grant_model(), via="holder", label=gettext_lazy("Features granted"))
             if get_overrides_model() is not None:
                 exported(get_overrides_model(), via="holder", label=gettext_lazy("Settings"))
+    if apps.is_installed("isik.django.apps.references"):
+        from isik.django.apps.references.swapping import get_reference_use_model
+
+        # Who last saved a text naming a row - the text is its own model's, exported as the project registers it.
+        exported(get_reference_use_model(), nothing=True)
     claims = {
         "isik.django.apps.idempotency.by_reference": "idempotency_by_reference.IdempotencyClaim",
         "isik.django.apps.idempotency.with_body": "idempotency_with_body.IdempotencyClaimWithBody",

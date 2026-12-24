@@ -214,8 +214,8 @@ class TestTheSerializerField:
         assert MemoSerializer(memo, data={"body": value}, context={"request": request}).is_valid()
 
         assert asked == [
-            (alice, {"stored": None, "auth": "token", "base": http}),
-            (alice, {"stored": value, "auth": "token", "base": http}),
+            (alice, {"stored": None, "auth": "token", "base": http, "row": None}),
+            (alice, {"stored": value, "auth": "token", "base": http, "row": memo}),
         ]
 
     def test_a_frozen_row_reads_as_it_froze(self, alice, gadget):
@@ -591,6 +591,37 @@ class TestTheEndpoints:
         answer = self.client(alice).get(f"/references/widget/{asked.pk}/", {"field": "testapp.Memo.body"})
 
         assert answer.json()["shows"][0]["text"] == asked.name
+
+
+@pytest.mark.django_db
+def test_a_refusal_through_a_view_with_isik_s_exception_handler(settings, alice):
+    from rest_framework import settings as drf_settings
+    from rest_framework import viewsets
+    from rest_framework.test import force_authenticate
+
+    class MemoViewSet(viewsets.ModelViewSet):
+        queryset = Memo.objects.all()
+        serializer_class = MemoSerializer
+
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "EXCEPTION_HANDLER": "isik.django.drf.error_handling.exception_handler",
+    }
+    drf_settings.api_settings.reload()
+    try:
+        request = APIRequestFactory().post("/memos/", {"body": body(reference("widget", "50%", "link"))}, format="json")
+        force_authenticate(request, alice)
+        answer = MemoViewSet.as_view({"post": "create"})(request)
+    finally:
+        settings.REST_FRAMEWORK = {k: v for k, v in settings.REST_FRAMEWORK.items() if k != "EXCEPTION_HANDLER"}
+        drf_settings.api_settings.reload()
+
+    assert answer.status_code == 400
+    assert answer.data == {
+        "body": [
+            {"message": "There's no widget 50% to name.", "code": "reference_not_found", "kind": "widget", "id": "50%"}
+        ]
+    }
 
 
 def test_its_schema_names_each_endpoint_without_a_warning(capsys):

@@ -38,16 +38,23 @@ ready.
 
 import base64
 import binascii
+import inspect
 import re
 import unicodedata
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
+from enum import Enum
 from urllib.parse import urlsplit
 
+from django.apps import apps
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured, ValidationError
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import models
+from django.dispatch import Signal
 from django.http import Http404, HttpRequest, QueryDict
+from django.utils import translation
 
 from isik._internal.translation import gettext as _
 
@@ -61,6 +68,51 @@ EVERY_REFERENCE = "__every__"
 
 # kind: the Reference declaring it.
 references = {}
+
+# Sent beside a reference's actions, as each runs - `sender` its `Reference`, with `target` and `by`.
+referenced = Signal()
+no_longer_referenced = Signal()
+
+
+class Moment(Enum):
+    """When a reference's actions run for a row: as it's saved, or once its field has frozen."""
+
+    SAVE = "save"
+    SNAPSHOT = "snapshot"
+
+
+class OnDelete(Enum):
+    """What deleting a row a text names does: nothing - the text keeps its last known text - or refused."""
+
+    KEEP = "keep"
+    REFUSE = "refuse"
+
+
+@dataclass(frozen=True)
+class By:
+    """Who an action is for: the `row` whose rich text `field` names the target, saved by `user` - None for none."""
+
+    row: object
+    field: object
+    user: object
+
+
+_acting = ContextVar("isik_references_acting", default=None)
+
+
+@contextmanager
+def acting(user):
+    """Saves inside it are `user`'s - the `by.user` of the actions they set off, and their uses' `named_by`."""
+    token = _acting.set(user)
+    try:
+        yield user
+    finally:
+        _acting.reset(token)
+
+
+def acting_user():
+    """The user saves are being made by - see `acting()` - None outside it."""
+    return _acting.get()
 
 
 @dataclass(frozen=True)
@@ -132,9 +184,49 @@ class Reference:
     shows = {}
     mention = "@"
     hidden_text = None
+    when = None
+    act_again = False
+    on_delete = OnDelete.KEEP
 
     def __repr__(self):
         return f"<Reference {self.kind}>"
+
+    def when_referenced(self, target, by):
+        """Runs once a row's text names `target` - see `when` and `act_again` - after the save commits."""
+
+    def when_no_longer_referenced(self, target, by):
+        """Runs once a row's text stops naming `target` it had acted on, after the save commits."""
+
+    def acts(self):
+        """Whether it declares what only kept uses do - actions, when they run, or what deleting a target does."""
+        return (
+            type(self).when_referenced is not Reference.when_referenced
+            or type(self).when_no_longer_referenced is not Reference.when_no_longer_referenced
+            or self.when is not None
+            or self.act_again
+            or self.on_delete is not OnDelete.KEEP
+        )
+
+    def declared(self, name):
+        """Its `name` as declared - a function given as `when` or `on_delete` is one of the row, not a method."""
+        value = inspect.getattr_static(self, name)
+        return value.__func__ if isinstance(value, staticmethod) else value
+
+    def moment(self, field):
+        """When its actions run for `field`'s rows - its `when`, else the field's snapshot where it has one."""
+        when = self.declared("when")
+        if when is not None:
+            return when
+        return Moment.SNAPSHOT if field.snapshot_when is not None else Moment.SAVE
+
+    def due(self, field, row):
+        """Whether its "referenced" action runs for `row`'s `field` now."""
+        moment = self.moment(field)
+        if moment is Moment.SAVE:
+            return True
+        if moment is Moment.SNAPSHOT:
+            return getattr(row, field.snapshot_name, None) is not None
+        return bool(moment(row))
 
     @property
     def target_model(self):
@@ -157,6 +249,17 @@ class Reference:
 
     def mentions(self):
         return mentions_of(self.mention)
+
+    def matching(self, rows, q):
+        """`rows` that a search for `q` finds - by default, those holding it in one of `search`'s fields."""
+        matched = models.Q()
+        for name in self.search or ():
+            matched |= models.Q(**{f"{name}__icontains": q})
+        return rows.filter(matched)
+
+    def searches_itself(self):
+        """Whether it searches its rows itself - given `search`, or its own `matching()` - rather than its viewset."""
+        return self.search is not None or type(self).matching is not Reference.matching
 
     def resolve(self, ids):
         """{str(pk): row} of the rows of `ids` that exist."""
@@ -411,12 +514,12 @@ def findable(reference, user, *, terms=None, q=None, filters=None, ids=None, aut
     the writer's `filters` and to `ids` where given. None of them where its viewset refuses the user.
     """
     user = user if user is not None else AnonymousUser()
-    search = reference.search
+    itself = reference.searches_itself()
     if reference.finds_by_queryset():
         rows = reference.queryset(user)
     elif reference.viewset is not None:
         params = {**(filters or {}), **fixed_filters(reference, terms)}
-        if q and search is None:
+        if q and not itself:
             params[search_backend(reference.viewset).search_param] = q
         try:
             _view, rows = _viewset_rows(reference, user, auth=auth, params=params, base=base)
@@ -424,8 +527,8 @@ def findable(reference, user, *, terms=None, q=None, filters=None, ids=None, aut
             return reference.target_model._default_manager.none()
     else:
         return reference.target_model._default_manager.none()
-    if q and search is not None:
-        rows = rows.filter(_searched(search, q))
+    if q and itself:
+        rows = reference.matching(rows, q)
     if terms is not None and terms.narrow is not None:
         rows = terms.narrow(rows, user)
     if ids is not None:
@@ -438,13 +541,6 @@ def findable(reference, user, *, terms=None, q=None, filters=None, ids=None, aut
                 continue
         rows = rows.filter(pk__in=valid)
     return rows
-
-
-def _searched(fields, q):
-    matched = models.Q()
-    for name in fields:
-        matched |= models.Q(**{f"{name}__icontains": q})
-    return matched
 
 
 def writer_filters(reference, user, terms=None, *, auth=None, base=None):
@@ -490,12 +586,25 @@ def after_cursor(cursor):
 # Saving.
 
 
-def prepared_value(field, value, user, *, stored=None, auth=None, base=None):
+def in_language(field, row):
+    """Where `row`'s shows are worked out: `field`'s `language` of the row, else the active one."""
+    if row is None or field.language is None:
+        return nullcontext()
+    return translation.override(field.language(row))
+
+
+def prepared_value(field, value, user, *, stored=None, auth=None, base=None, row=None):
     """
     `value` - a rich text value of `field` - with each reference's text the row's, as `user` saves it over `stored`
-    (the row's value before, None for a new row). Raises `ValidationError` for each reference new to it - a (kind,
-    id, show) `stored` hasn't - that `user` may not find. One `user` may not find, already in `stored`, keeps its text.
+    (the row's value before, None for a new row) in `row`'s language - see `in_language()`. Raises `ValidationError`
+    for each reference new to it - a (kind, id, show) `stored` hasn't - that `user` may not find. One `user` may not
+    find, already in `stored`, keeps its text.
     """
+    with in_language(field, row):
+        return _prepared(field, value, user, stored=stored, auth=auth, base=base)
+
+
+def _prepared(field, value, user, *, stored, auth, base):
     if value is None or not field.takes_references:
         return value
     name = node_name(field)
@@ -519,7 +628,7 @@ def prepared_value(field, value, user, *, stored=None, auth=None, base=None):
         key = kind, id, show = key_of(node)
         if key in texts:
             continue
-        target = found[kind].get(str(_normalized(references[kind], id)))
+        target = found[kind].get(str(normalized_id(references[kind], id)))
         if target is None:
             if key not in before:
                 problems.append(refusal(_("There's no %(kind)s %(id)s to name."), "reference_not_found", kind, id))
@@ -532,7 +641,8 @@ def prepared_value(field, value, user, *, stored=None, auth=None, base=None):
     return field.wrap(with_texts(doc, texts.__getitem__, name))
 
 
-def _normalized(reference, id):
+def normalized_id(reference, id):
+    """`id` as `reference`'s model's key writes it - as given where it's none."""
     try:
         return reference.target_model._meta.pk.to_python(id)
     except ValidationError:
@@ -541,9 +651,14 @@ def _normalized(reference, id):
 
 def frozen_references(field, row):
     """
-    `row`'s frozen shows, as they'd freeze now - `[{kind, id, show, text, href}]` - refused with
+    `row`'s frozen shows, as they'd freeze now in its language - `[{kind, id, show, text, href}]` - refused with
     `nothing_to_freeze` for one with nothing to show yet.
     """
+    with in_language(field, row):
+        return _frozen(field, row)
+
+
+def _frozen(field, row):
     name = node_name(field)
     value = getattr(row, field.attname)
     if value is None:
@@ -560,7 +675,7 @@ def frozen_references(field, row):
         targets[kind] = references[kind].resolve(sorted({key[1] for key in keys if key[0] == kind}))
     frozen, problems = [], []
     for kind, id, show in keys:
-        target = targets[kind].get(str(_normalized(references[kind], id)))
+        target = targets[kind].get(str(normalized_id(references[kind], id)))
         try:
             seen = None if target is None else shown(references[kind], show, target)
         except ImproperlyConfigured:
@@ -584,14 +699,32 @@ def frozen_references(field, row):
     return frozen
 
 
+def named(field, row):
+    """{(kind, target id as its key writes it)} of the rows `row`'s `field` names - of kinds the field takes."""
+    value = getattr(row, field.attname)
+    if value is None:
+        return set()
+    terms = taken(field)
+    return {
+        (kind, str(normalized_id(references[kind], id)))
+        for kind, id, _show in map(key_of, nodes_of(field.doc(value), node_name(field)))
+        if kind in terms
+    }
+
+
 # Reading.
 
 
 def resolved_references(field, row, reader, value=None):
     """
-    Each reference of `row`'s `field` - or of `value` - as `reader` sees it: `[{kind, id, show, text, href, hidden}]`,
-    one per distinct (kind, id, show).
+    Each reference of `row`'s `field` - or of `value` - as `reader` sees it, in `row`'s language:
+    `[{kind, id, show, text, href, hidden}]`, one per distinct (kind, id, show).
     """
+    with in_language(field, row):
+        return _resolved(field, row, reader, value)
+
+
+def _resolved(field, row, reader, value):
     value = getattr(row, field.attname) if value is None and row is not None else value
     if value is None:
         return []
@@ -616,14 +749,15 @@ def resolved_references(field, row, reader, value=None):
     for key in keys:
         kind, id, show = key
         reference = references.get(kind)
-        target = targets[kind].get(str(_normalized(reference, id))) if reference is not None else None
+        target = targets[kind].get(str(normalized_id(reference, id))) if reference is not None else None
         entry = {"kind": kind, "id": id, "show": show, "text": stored[key], "href": None, "hidden": False}
-        if target is None or str(target.pk) not in visible[kind]:
-            if reference is not None and reference.hidden_text is not None:
-                entry.update(text=str(reference.hidden_text), hidden=True)
+        seen = target is not None and str(target.pk) in visible[kind]
+        if not seen and reference is not None and reference.hidden_text is not None:
+            entry.update(text=str(reference.hidden_text), hidden=True)
         elif key in frozen:
-            entry.update(text=frozen[key]["text"], href=frozen[key]["href"])
-        elif show in reference.declared_shows():
+            # Its words as they froze, gone target or not - its address only while the reader may follow it.
+            entry.update(text=frozen[key]["text"], href=frozen[key]["href"] if seen else None)
+        elif seen and show in reference.declared_shows():
             seen = shown(reference, show, target)
             if seen is not None:
                 entry.update(seen)
@@ -724,11 +858,11 @@ def declaration_problems():
                 _("%(where)s's viewset %(viewset)s has no list.")
                 % {"where": where, "viewset": reference.viewset.__name__}
             )
-        elif reference.search is None and reference.finds_by_queryset():
+        elif not reference.searches_itself() and reference.finds_by_queryset():
             problems.append(
                 _("%(where)s finds rows by queryset(user) and searches nothing - give it search.") % {"where": where}
             )
-        elif reference.search is None and reference.viewset is not None:
+        elif not reference.searches_itself() and reference.viewset is not None:
             if not getattr(reference.viewset, "search_fields", None) or search_backend(reference.viewset) is None:
                 problems.append(
                     _(
@@ -738,6 +872,27 @@ def declaration_problems():
                     % {"where": where}
                 )
         problems.extend(_filter_problems(where, reference, reference.filters))
+        problems.extend(_action_problems(where, reference))
+    return problems
+
+
+def _action_problems(where, reference):
+    problems = []
+    when, on_delete = reference.declared("when"), reference.declared("on_delete")
+    if not (when is None or isinstance(when, Moment) or callable(when)):
+        problems.append(
+            _("%(where)s acts when %(when)r - a Moment, or a function of the row.") % {"where": where, "when": when}
+        )
+    if not (isinstance(on_delete, OnDelete) or callable(on_delete)):
+        problems.append(
+            _("%(where)s's on_delete is %(on_delete)r - an OnDelete, or a function of the target and its uses.")
+            % {"where": where, "on_delete": on_delete}
+        )
+    if reference.acts() and not apps.is_installed("isik.django.apps.references"):
+        problems.append(
+            _("%(where)s acts on its uses, which only isik.django.apps.references in INSTALLED_APPS keeps.")
+            % {"where": where}
+        )
     return problems
 
 
@@ -760,6 +915,11 @@ def field_problems(where, field):
         if each.mention is not None:
             problems.extend(mention_problems(f"{where} ({kind})", mentions))
         problems.extend(_filter_problems(f"{where} ({kind})", references[kind], each.filters))
+        if references[kind].moment(field) is Moment.SNAPSHOT and field.snapshot_when is None:
+            problems.append(
+                _("%(field)s (%(kind)s) acts once the field freezes, and it never freezes - give it snapshot_when.")
+                % {"field": where, "kind": kind}
+            )
         every.extend(mentions)
     openings = {mention.opens for mention in every if isinstance(mention.opens, str) and mention.opens}
     for mention in every:

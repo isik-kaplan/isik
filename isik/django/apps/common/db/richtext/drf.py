@@ -107,8 +107,12 @@ class RichTextSerializerField(serializers.JSONField):
             if self.model_field.takes_references:
                 user, auth, base = _asking(self.context)
                 # A list's update - or a field with no serializer - has no stored value of its own.
-                stored = getattr(getattr(self.parent, "instance", None), self.model_field.attname, None)
-                value = referencing.prepared_value(self.model_field, value, user, stored=stored, auth=auth, base=base)
+                instance = getattr(self.parent, "instance", None)
+                row = instance if isinstance(instance, models.Model) else None
+                stored = getattr(row, self.model_field.attname, None)
+                value = referencing.prepared_value(
+                    self.model_field, value, user, stored=stored, auth=auth, base=base, row=row
+                )
         except DjangoValidationError as refused:
             raise serializers.ValidationError(refused_items(refused)) from refused
         return value
@@ -119,6 +123,11 @@ class RichTextModelSerializerMixin:
     model is a `RichTextSerializerField`."""
 
     serializer_field_mapping = {**ModelSerializer.serializer_field_mapping, RichTextField: RichTextSerializerField}
+
+    def save(self, **kwargs):
+        # The asking user names what the save's texts name - the actions it sets off are theirs.
+        with referencing.acting(_asking(self.context)[0]):
+            return super().save(**kwargs)
 
 
 class RichTextVariableSerializer(serializers.Serializer):

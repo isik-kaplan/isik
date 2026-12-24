@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "isik.django.apps.scheduling",
     "isik.django.apps.attachments",
     "isik.django.apps.documents",
+    "isik.django.apps.references",
     "isik.django.apps.permissions",
     "tests_swapped.owned",
 ]
@@ -91,6 +92,7 @@ ISIK = {
             "VERSION_MODEL": "owned.LegalVersion",
             "TEXT_MODEL": "owned.LegalText",
         },
+        "REFERENCES": {"USE_MODEL": "owned.ReferenceUse"},
         "PERMISSIONS": {"DECLARATIONS": "tests_swapped.owned.permissions.Permission"},
         "RICHTEXT": {
             "SCHEMA_PATH": os.path.join(

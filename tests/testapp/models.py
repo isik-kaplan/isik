@@ -1101,6 +1101,23 @@ class Memo(UUIDPrimaryKeyModel):
     )
 
 
+class WidgetNote(UUIDPrimaryKeyModel):
+    """A note on a widget, gone with it - whose rich text names widgets, its own too, in its own language."""
+
+    widget = models.ForeignKey(
+        Widget, on_delete=models.CASCADE, related_name="notes", help_text="Its widget.", db_comment="Its widget."
+    )
+    language = models.CharField(max_length=8, default="en", help_text="Its language.", db_comment="Its language.")
+    body = RichTextField(
+        references=["widget"],
+        language=lambda note: note.language,
+        null=True,
+        blank=True,
+        help_text="Its text.",
+        db_comment="Its text, as the editor's JSON.",
+    )
+
+
 class Notice(UUIDPrimaryKeyModel):
     """A row whose rich text shows variables - its company's name frozen as it's published, its help line live."""
 

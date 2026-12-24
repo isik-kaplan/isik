@@ -78,6 +78,8 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
 - [django/apps/common/db/richtext.md](django/apps/common/db/richtext.md) - `RichTextField`: an editor's document in a
   JSON column, checked against its schema - Tiptap, ProseMirror - and written to and read from Markdown, its variables
   and the rows it names by reference, with the picker's endpoints (`richtext` extra)
+- [django/apps/references/](django/apps/references/README.md) - which rows' rich text names which rows, and what
+  naming one does: actions run once, refusing or acting on deleting what's named, drift (`richtext` extra)
 - [django/apps/attachments/](django/apps/attachments/README.md) - files a rich text's images show, stored once, which
   rows show which, and a sweep of the unused (`richtext` extra)
 - [django/apps/documents/](django/apps/documents/README.md) - documents edited in the database: numbered versions,

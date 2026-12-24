@@ -136,17 +136,24 @@ registering its kinds. A `Reference`'s parts are each a default a subclass repla
 | `viewset` | none | a viewset of the project's whose `list` decides who finds what (below) |
 | `filters` | none | that viewset's filters, fixed - a writer can't lift them |
 | `search` | the viewset's `search_fields` | field names searched (`icontains`) for what's typed |
+| `matching(rows, q)` | `search`'s fields | the rows a search for `q` finds - a reference with it searches its rows itself |
 | `shows` | - | each way a row is shown, by key: a `Show` of a function of the row giving its text, a `Link(text, href)`, or None for nothing yet; a bare function is a `Show` labelled by its name. The first is the default |
 | `mention` | `"@"` | how a writer types one: a string, `Mention(opens, closes=None)`, or a list |
 | `hidden_text` | none | the text a reader who may not see the row gets instead of its last known one |
 | `visible(reader, targets)` | the rows `reader` may find | which rows a reader sees shown - or override `visible_to(reader, target)` for one at a time |
 | `resolve(ids)` | one query | `{str(pk): row}` of the rows that exist |
 | `text(target)`, `hint(target)` | its first show's text; none | a row's line in a search, and a second one telling two apart |
+| `when_referenced(target, by)`, `when_no_longer_referenced(target, by)` | nothing | its actions - see [references](../../references/README.md) |
+| `when` | the field's snapshot, else each save | when its "referenced" action runs: `Moment.SAVE`, `Moment.SNAPSHOT`, or a function of the row |
+| `act_again` | `False` | whether naming a row anew runs its actions again |
+| `on_delete` | `OnDelete.KEEP` | deleting a row a text names: kept, `OnDelete.REFUSE`d, or a function of the target and its uses |
 
 `RichTextField(references=...)` names the kinds a field takes - kinds, `Referenced(kind, mention=, filters=,
 narrow=)` for a field's own terms (its own mentions, more fixed filters, `narrow(queryset, user)`), or
 `EVERY_REFERENCE`. A `Show(..., frozen=False)` is always the row's as it is now; any other show of a field with
-`snapshot_when` freezes.
+`snapshot_when` freezes. `RichTextField(language=lambda text: text.language)` - a function of the row giving a
+language code - works its shows out in the row's language as it saves, freezes and is read, a text per language
+showing a translated title in its own; unset, the active language.
 
 ### Who finds what
 
@@ -172,7 +179,8 @@ row would freeze refuses the save, and `full_clean()`, with `nothing_to_freeze` 
 
 `field.resolved_references(row, reader=None)` - each distinct (kind, id, show), `{kind, id, show, text, href,
 hidden}`, as `reader` (unset, anonymous) sees it. A row the reader may see is its show now, or as it froze. One they
-may not - or that's gone - is its last known text, unlinked, or `hidden_text` with `hidden: true`. An address is an
+may not - or that's gone - is its last known text, unlinked, or `hidden_text` with `hidden: true`; a frozen show keeps
+its frozen words either way, linked only while the reader may follow it. An address is an
 http(s) one or a path of this site, refused otherwise when a show gives one. `field.render_markdown(row, reader)` and
 `field.render_text(row, reader)` read the same way.
 
@@ -186,6 +194,8 @@ http(s) one or a path of this site, refused otherwise when a show gives one. `fi
   refusal `{"message", "code", "kind", "id"}` (and `"show"`); it gives each reader a document whose references read as
   they see them - a hidden one's stored text never leaves the server.
 - `RichTextReferencesField(field_name)` - a read-only serializer field giving `resolved_references(row, reader)`.
+- `RichTextModelSerializerMixin.save()` saves inside `acting(request.user)`, so its actions' `by.user` is the asking
+  user. isik's `exception_handler` gives a refusal's items as they are.
 - `ReferenceViewSet` (`isik.django.apps.common.db.richtext.references_drf`) - the picker's endpoints, routed by the
   project (`router.register("references", ReferenceViewSet, basename="reference")`); `permission_classes` a signed-in
   user, `page_size` DRF's `PAGE_SIZE` unless set:
@@ -199,13 +209,17 @@ GET references/<kind>/<id>/?field=
     {"shows": [{"key", "label", "text", "href"}]}
 ```
 
-A kind the writer may not list is left out of the kinds, and searched by hand gives an empty group. `filters` are the
+Each answer is typed in the OpenAPI schema - `ReferenceKind`, `ReferenceMention`, `ReferenceShow`, `ReferenceFilter`,
+`ReferenceSearch`, `ReferenceGroup`, `ReferenceOption`, `ReferenceTarget`, `ReferenceShown`. A kind the writer may not
+list is left out of the kinds, and searched by hand gives an empty group. `filters` are the
 viewset's filterset's, less those fixed; a name a kind doesn't list is a 400. A cursor pages one kind.
 
 `isik.E037` refuses a reference that names no model, shows nothing, searches nothing or a field its model hasn't,
 fixes a filter its viewset doesn't declare, or names a viewset with no `list` or another model; a mention opening or
 closing with nothing, a space, `{{` or `}}`; a field taking a kind not registered, closing a mention with what opens
-one, or whose schema has no `reference` node. `isik.W011` warns of a reference nobody can find a row of.
+one, or whose schema has no `reference` node; a `when` or `on_delete` that's neither its enum nor a function, a
+reference acting on uses without `isik.django.apps.references` installed, and one acting once a field freezes that never
+does. `isik.W011` warns of a reference nobody can find a row of.
 
 ## Formats
 

@@ -137,6 +137,7 @@ class TestIsiksOwn:
 
         assert {label: (entry.via, entry.nothing, entry.secret) for label, entry in registered.items()} == {
             "testapp.DataExport": (None, True, ()),
+            "isik_references.ReferenceUse": (None, True, ()),
             "isik_notifications_audience.Subscription": (None, False, ()),
             "isik_notifications_audience.InboxItem": (None, False, ()),
             "isik_notifications_audience.Device": (None, False, ("token", "p256dh", "auth")),

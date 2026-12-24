@@ -36,6 +36,7 @@ def test_a_format_setting_that_doesnt_import(settings):
         "isik_documents.DocumentText.body's",
         "testapp.Memo.body's",
         "testapp.Notice.body's",
+        "testapp.WidgetNote.body's",
     ]
     assert all(" format doesn't import: " in problem for problem in problems)
 

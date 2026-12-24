@@ -124,6 +124,25 @@ class TestTheExceptionHandler:
             "items": [{}, {"qty": [{"message": "Too many.", "code": "max_value"}]}],
         }
 
+    def test_an_item_a_field_coded_itself_is_given_as_it_is(self):
+        raised = DRFValidationError(
+            {
+                "body": [{"message": "There's no widget 7 to name.", "code": "reference_not_found", "kind": "widget"}],
+                "nested": {
+                    "message": [ErrorDetail("Too long.", code="max_length")],
+                    "code": [ErrorDetail("Bad.", code="invalid")],
+                },
+            }
+        )
+
+        assert exception_handler(raised, {}).data == {
+            "body": [{"message": "There's no widget 7 to name.", "code": "reference_not_found", "kind": "widget"}],
+            "nested": {
+                "message": [{"message": "Too long.", "code": "max_length"}],
+                "code": [{"message": "Bad.", "code": "invalid"}],
+            },
+        }
+
     def test_a_validation_error_raised_as_one_message_is_answered_as_one(self):
         raised = DRFValidationError({"detail": "Disable it first."}, code="disable_first")
 

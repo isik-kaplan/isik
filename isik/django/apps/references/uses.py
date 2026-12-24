@@ -1,0 +1,311 @@
+"""
+Which rows' rich text names which rows - each `RichTextField(references=...)` writing its row's `ReferenceUse` rows
+as the row is saved - and what naming one does: a reference's actions and what deleting what it names does.
+
+- A save adds a use for each row the text names anew, marks one it no longer names removed, and clears that mark
+  from one it names again. Uses go only with the row holding them - its delete, a cascade's included.
+- After the save commits, each use due its "referenced" action - see `Reference.when` - has it run, and each one the
+  text stopped naming its "no longer referenced" one, where the first ran. Each claims its use in the transaction
+  it runs in, so it runs once however often the row is saved or the hook is retried; a failing one rolls its claim
+  back, the others still run, and `reference_use_drift(repair=True)` runs it again. Without `act_again`, each runs
+  once for a row, a field and a target, ever; with it, naming one anew runs both again.
+- Deleting a row some text names, a cascade's or a queryset's delete included, does as its kind's `on_delete` says,
+  once the delete's own rows are gone - a text deleted with it doesn't count.
+
+A queryset's `update()`, and SQL of a project's own, write no uses: `reference_use_drift()` says where the uses and
+the texts disagree, and `repair=True` sets them right.
+"""
+
+import logging
+from collections import defaultdict
+
+from django.apps import apps
+from django.db import models, transaction
+from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Cast, Now
+from django.db.models.signals import post_delete, post_save
+
+from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.richtext import references as referencing
+from isik.django.apps.references.swapping import get_reference_use_model
+
+
+logger = logging.getLogger(__name__)
+
+APP = "isik.django.apps.references"
+
+# (model, field) for each concrete model's rich text field taking references.
+FOLLOWED = []
+
+
+def follow(model, field):
+    """Writes `model`'s uses of references as its rows are saved and deleted - `field` being one taking them."""
+    FOLLOWED.append((model, field))
+    post_save.connect(_saved, sender=model)
+    post_delete.connect(_deleted, sender=model)
+
+
+def keeps_uses():
+    """Whether the project keeps uses - `isik.django.apps.references` installed."""
+    return apps.is_installed(APP)
+
+
+def _saved(sender, instance, raw=False, **kwargs):
+    # A fixture's rows are loaded as they were - their uses are repaired, not written.
+    if keeps_uses() and not raw:
+        for model, field in FOLLOWED:
+            if model is sender:
+                sync_uses(instance, field, referencing.acting_user())
+
+
+def _deleted(sender, instance, **kwargs):
+    if keeps_uses():
+        uses_in(instance).delete()
+
+
+def _type_of(model_or_row):
+    # Here rather than at import: a model declaring a field taking references imports this module as it's built.
+    from django.contrib.contenttypes.models import ContentType
+
+    return ContentType.objects.get_for_model(model_or_row)
+
+
+def _type_by_id(type_id):
+    from django.contrib.contenttypes.models import ContentType
+
+    return ContentType.objects.get_for_id(type_id)
+
+
+def _uses():
+    return get_reference_use_model()._default_manager
+
+
+def uses_in(row, field_name=None):
+    """The uses `row` holds, removed ones too - `field_name`'s alone, when given."""
+    uses = _uses().filter(holder_type=_type_of(row), holder_id=str(row.pk))
+    return uses if field_name is None else uses.filter(field=field_name)
+
+
+def _kinds_of(model):
+    return [
+        kind
+        for kind, reference in referencing.references.items()
+        if reference.target_model is not None and issubclass(model, reference.target_model)
+    ]
+
+
+def uses_of(target):
+    """The uses naming `target` - of any kind naming its model - that its texts still name."""
+    return _uses().filter(kind__in=_kinds_of(type(target)), target_id=str(target.pk), removed_at__isnull=True)
+
+
+def holders_of(uses):
+    """
+    [(use, the row holding it)] for each of `uses` whose row is there - one query for each model holding them. Who may
+    see a row stays the project's to say.
+    """
+    uses = list(uses)
+    wanted = defaultdict(set)
+    for use in uses:
+        wanted[use.holder_type_id].add(use.holder_id)
+    rows = {}
+    for type_id, ids in wanted.items():
+        model = _type_by_id(type_id).model_class()
+        if model is None:
+            continue
+        key = model._meta.pk
+        found = model._default_manager.filter(pk__in=[key.to_python(each) for each in ids])
+        rows.update({(type_id, str(row.pk)): row for row in found})
+    return [
+        (use, rows[use.holder_type_id, use.holder_id]) for use in uses if (use.holder_type_id, use.holder_id) in rows
+    ]
+
+
+def _signed_in(user):
+    return user if getattr(user, "is_authenticated", False) else None
+
+
+def sync_uses(row, field, user):
+    """
+    Writes the uses of `row`'s `field` - `user` naming what's new - and, once the save commits, runs the actions due.
+    """
+    holder = {"holder_type": _type_of(row), "holder_id": str(row.pk), "field": field.name}
+    names = referencing.named(field, row)
+    held = {(use.kind, use.target_id): use for use in _uses().filter(**holder)}
+    use = get_reference_use_model()
+    named_by = _signed_in(user)
+    _uses().bulk_create(
+        [use(**holder, kind=kind, target_id=target, named_by=named_by) for kind, target in sorted(names - set(held))],
+        ignore_conflicts=True,
+    )
+    for (kind, _target), each in held.items():
+        if (kind, _target) in names and each.removed_at is not None:
+            again = {"acted_at": None, "unacted_at": None} if _acts_again(kind) else {}
+            _uses().filter(pk=each.pk).update(removed_at=None, named_by=named_by, **again)
+    gone = [each.pk for key, each in held.items() if key not in names and each.removed_at is None]
+    _uses().filter(pk__in=gone).update(removed_at=Now())
+    model, pk = type(row), row.pk
+
+    def run_actions():
+        act(model, pk, field.name, user)
+
+    transaction.on_commit(run_actions, robust=True)
+
+
+def _acts_again(kind):
+    reference = referencing.references.get(kind)
+    return reference is not None and reference.act_again
+
+
+def _due(use, reference, field, row):
+    """The action `use` is due - "referenced", "no longer", or None."""
+    if use.removed_at is None and use.acted_at is None and reference.due(field, row):
+        return "referenced"
+    if use.removed_at is not None and use.acted_at is not None and use.unacted_at is None:
+        return "no longer"
+    return None
+
+
+def act(model, pk, field_name, user):
+    """Runs the actions due for the row `pk` of `model`'s `field_name` - each once, each on its own."""
+    row = model._default_manager.filter(pk=pk).first()
+    if row is None:
+        return []
+    field = model._meta.get_field(field_name)
+    ran = []
+    for use in uses_in(row, field_name).order_by("kind", "target_id"):
+        reference = referencing.references.get(use.kind)
+        if reference is None:
+            continue
+        due = _due(use, reference, field, row)
+        if due is not None and _run(use, due, reference, referencing.By(row, field, user)):
+            ran.append((due, use.kind, use.target_id))
+    return ran
+
+
+def _run(use, due, reference, by):
+    """Claims `use` for its `due` action and runs it, in one transaction - False where it wasn't due or it failed."""
+    target = reference.resolve([use.target_id]).get(use.target_id)
+    if target is None:
+        return False
+    if due == "referenced":
+        claim, method, signal = (
+            {"acted_at__isnull": True, "removed_at__isnull": True},
+            "acted_at",
+            (
+                reference.when_referenced,
+                referencing.referenced,
+            ),
+        )
+    else:
+        claim, method, signal = (
+            {"unacted_at__isnull": True, "removed_at__isnull": False},
+            "unacted_at",
+            (
+                reference.when_no_longer_referenced,
+                referencing.no_longer_referenced,
+            ),
+        )
+    action, sent = signal
+    try:
+        with transaction.atomic():
+            if not _uses().filter(pk=use.pk, **claim).update(**{method: Now()}):
+                return False
+            action(target, by)
+            sent.send(sender=type(reference), target=target, by=by)
+    except Exception:
+        logger.exception("The %s action of %s for %s %s failed.", due, use.kind, use.holder_type_id, use.holder_id)
+        return False
+    return True
+
+
+# Deleting what's named.
+
+
+def watch_targets():
+    """Has deleting a row of each kind's model do as its `on_delete` says - asked again as kinds are registered."""
+    for reference in referencing.references.values():
+        if reference.target_model is not None and reference.on_delete is not referencing.OnDelete.KEEP:
+            post_delete.connect(
+                _target_deleted, sender=reference.target_model, dispatch_uid=f"isik_references_{reference.kind}"
+            )
+
+
+def _target_deleted(sender, instance, **kwargs):
+    # After the delete's own rows are gone - a text deleted with its target dropped its uses as it went - and inside
+    # its transaction, so refusing undoes the whole delete.
+    if not keeps_uses():
+        return
+    for kind in _kinds_of(sender):
+        reference = referencing.references[kind]
+        on_delete = reference.declared("on_delete")
+        uses = _uses().filter(kind=kind, target_id=str(instance.pk), removed_at__isnull=True)
+        if on_delete is referencing.OnDelete.REFUSE:
+            if uses.exists():
+                raise ProtectedError(
+                    _("%(target)s is named in rich text, so it can't be deleted.") % {"target": instance}, set(uses)
+                )
+        elif on_delete is not referencing.OnDelete.KEEP:
+            on_delete(instance, uses)
+
+
+# Drift.
+
+
+def reference_use_drift(*, repair=False, limit=None):
+    """
+    Where the uses and the texts disagree, one sentence each - a row whose uses aren't what its text names, uses of
+    a row that's gone, and an action due that hasn't run. `repair=True` sets each right as it's found, the actions
+    run as the row's saver: nobody. `limit` stops after that many.
+    """
+    found = []
+
+    def full():
+        return limit is not None and len(found) >= limit
+
+    for model, field in FOLLOWED:
+        if model._meta.swapped or not model._meta.managed:
+            continue
+        holder_type = _type_of(model)
+        for row in model._default_manager.iterator():
+            if full():
+                return found
+            uses = list(uses_in(row, field.name))
+            live = {(use.kind, use.target_id) for use in uses if use.removed_at is None}
+            if live != referencing.named(field, row):
+                found.append(
+                    _("%(model)s %(pk)s's %(field)s names other rows than its uses say.")
+                    % {"model": model._meta.label, "pk": row.pk, "field": field.name}
+                )
+                if repair:
+                    sync_uses(row, field, None)
+                continue
+            for use in uses:
+                reference = referencing.references.get(use.kind)
+                due = None if reference is None else _due(use, reference, field, row)
+                if due is not None and reference.resolve([use.target_id]):
+                    found.append(
+                        _("%(model)s %(pk)s's %(field)s has %(kind)s %(target)s's %(action)s action to run.")
+                        % {
+                            "model": model._meta.label,
+                            "pk": row.pk,
+                            "field": field.name,
+                            "kind": use.kind,
+                            "target": use.target_id,
+                            "action": due,
+                        }
+                    )
+                    if repair:
+                        _run(use, due, reference, referencing.By(row, field, None))
+        if full():
+            return found
+        keys = model._default_manager.annotate(key=Cast("pk", models.CharField())).values("key")
+        orphans = _uses().filter(holder_type=holder_type, field=field.name).exclude(holder_id__in=keys)
+        for holder_id in sorted(set(orphans.values_list("holder_id", flat=True))):
+            found.append(
+                _("%(model)s %(pk)s is gone, and its %(field)s's uses are still there.")
+                % {"model": model._meta.label, "pk": holder_id, "field": field.name}
+            )
+        if repair:
+            orphans.delete()
+    return found

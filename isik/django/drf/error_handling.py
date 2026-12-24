@@ -48,8 +48,22 @@ def coded(detail):
 
 
 def _coded_entry(entry):
-    # A list's entry: a message, or - many=True's, a nested list's - errors of their own.
+    # A list's entry: a message, an item a field coded itself, or - many=True's, a nested list's - errors of their own.
+    if _an_item(entry):
+        return {key: str(value) for key, value in entry.items()}
     return coded(entry) if isinstance(entry, (dict, list)) else {"message": str(entry), "code": entry.code}
+
+
+def _an_item(entry):
+    """
+    Whether `entry` is an item a field gave already - `{"message", "code", ...}`, a rich text reference's refusal -
+    each its own message: a nested serializer's fields named so hold lists of them.
+    """
+    return (
+        isinstance(entry, dict)
+        and {"message", "code"} <= entry.keys()
+        and not any(isinstance(value, (dict, list)) for value in entry.values())
+    )
 
 
 def exception_handler(exc, context):

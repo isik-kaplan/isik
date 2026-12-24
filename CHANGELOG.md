@@ -30,11 +30,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     shows.
   - Markdown writes a reference as its text, linked for readers, or `[text](ref:kind/id#show)` for the round trip.
   - `isik.E037` and `isik.W011` (`Check.REFERENCES`).
+  - `Reference.matching(rows, q)` - how its rows are searched, by default `search`'s fields.
+  - `RichTextField(language=)` - a function of the row giving the language its shows are worked out in, as it saves,
+    freezes and is read.
+  - `ReferenceViewSet`'s answers are typed in the OpenAPI schema (`ReferenceKind`, `ReferenceSearch`,
+    `ReferenceTarget` and their parts).
+- `isik.django.apps.references`: which rows' rich text names which rows, in a swappable `ReferenceUse`
+  (`AbstractReferenceUse`, `ISIK['DJANGO']['REFERENCES']['USE_MODEL']`) written as each is saved - a reference no
+  longer named marked removed, never deleted while its row is there.
+  - A reference's actions, `when_referenced(target, by)` and `when_no_longer_referenced(target, by)`, run after the
+    commit, once each - `when` (`Moment.SAVE`, `Moment.SNAPSHOT`, a function of the row) and `act_again` say when -
+    with the signals `referenced` and `no_longer_referenced`. `by` is `By(row, field, user)`; `acting(user)` says
+    who, and `RichTextModelSerializerMixin.save()` acts as the asking user.
+  - `on_delete` - `OnDelete.KEEP`, `OnDelete.REFUSE` or a function - for deleting a row a text names, not counting a
+    text deleted with it.
+  - `uses_of(target)`, `uses_in(row)`, `holders_of(uses)`, and `reference_use_drift(repair=, limit=)`.
 
 ### Changed
 
 - `Format.to_markdown()` takes `references=` and `round_trip=`; `render_markdown()` and `render_text()` take a
   `reader`.
+- isik's `exception_handler` gives an item a field coded itself - `{"message", "code", ...}`, a reference's refusal -
+  as it is, rather than coding each of its values.
 
 ## [0.79.0] - 2026-12-23
 

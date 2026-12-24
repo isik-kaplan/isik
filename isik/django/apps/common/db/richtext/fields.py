@@ -17,6 +17,7 @@ document shows into its `AttachmentUse` rows. Given `references`, its documents 
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.migrations.state import StateApps
 from django.utils import timezone
 
 from isik._internal.translation import gettext as _
@@ -48,12 +49,14 @@ class RichTextField(ShowsAttachments, models.JSONField):
         variables=(),
         snapshot_when=None,
         references=(),
+        language=None,
         **kwargs,
     ):
         self.given_format = format
         self.variables = declared(variables, snapshot_when)
         self.snapshot_when = snapshot_when
         self.reference_kinds = references if references == referencing.EVERY_REFERENCE else list(references)
+        self.language = language
         self.hold(
             attachment_libraries=attachment_libraries,
             attachment_storage=attachment_storage,
@@ -93,6 +96,11 @@ class RichTextField(ShowsAttachments, models.JSONField):
         super().contribute_to_class(cls, name, *args, **kwargs)
         if self.attachments:
             self.follow_uses(cls)
+        # A model a migration's state renders is the model as that migration saw it - its rows are the real model's.
+        if self.takes_references and not cls._meta.abstract and not isinstance(cls._meta.apps, StateApps):
+            from isik.django.apps.references.uses import follow
+
+            follow(cls, self)
         # An abstract model's children each add their own, as their copy of it is added.
         if self.freezes and not cls._meta.abstract:
             cls.add_to_class(self.snapshot_name, snapshot_field(self, name))

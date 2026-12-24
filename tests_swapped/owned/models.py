@@ -23,6 +23,7 @@ from isik.django.apps.notifications.audiences import Field
 from isik.django.apps.notifications.channels import Channel
 from isik.django.apps.notifications.kinds import declare_kind, notifies
 from isik.django.apps.notifications.models import Policy
+from isik.django.apps.references.bases import AbstractReferenceUse
 from isik.django.apps.scheduling.bases import AbstractScheduledTaskState
 from isik.django.apps.sync.bases import AbstractSyncLogEntry
 from isik.django.apps.sync.declarations import Memberships, syncs
@@ -220,6 +221,11 @@ class AttachmentMembership(AbstractAttachmentMembership):
 class AttachmentUse(AbstractAttachmentUse):
     class Meta(AbstractAttachmentUse.Meta):
         db_table = "owned_attachment_use"
+
+
+class ReferenceUse(AbstractReferenceUse):
+    class Meta(AbstractReferenceUse.Meta):
+        db_table = "owned_reference_use"
 
 
 class LegalDocument(AbstractDocument):

@@ -19,7 +19,7 @@ ask is `permission_classes`, a signed-in user unless the project sets its own.
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -28,6 +28,7 @@ from rest_framework.response import Response
 from rest_framework.settings import api_settings
 
 from isik._internal.translation import gettext as _
+from isik._internal.translation import gettext_lazy
 from isik.django.apps.common.db.richtext import references as referencing
 from isik.django.drf.viewsets.base import BaseViewSet
 
@@ -35,6 +36,62 @@ from isik.django.drf.viewsets.base import BaseViewSet
 FIELD = OpenApiParameter(
     "field", OpenApiTypes.STR, required=True, description="The rich text field, app_label.Model.field."
 )
+
+
+class ReferenceMentionSerializer(serializers.Serializer):
+    opens = serializers.CharField(help_text=gettext_lazy("What opens the picker."))
+    closes = serializers.CharField(allow_null=True, help_text=gettext_lazy("What closes it - null for nothing."))
+
+
+class ReferenceShowSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+
+
+class ReferenceFilterSerializer(serializers.Serializer):
+    name = serializers.CharField(help_text=gettext_lazy("Passed to a search as <kind>.<name>."))
+    label = serializers.CharField()
+
+
+class ReferenceKindSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    label = serializers.CharField()
+    mentions = ReferenceMentionSerializer(many=True)
+    shows = ReferenceShowSerializer(many=True, help_text=gettext_lazy("The first is the default."))
+    filters = ReferenceFilterSerializer(many=True)
+
+
+class ReferenceOptionSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    text = serializers.CharField()
+    hint = serializers.CharField(
+        required=False, help_text=gettext_lazy("Telling it apart from another of the same text.")
+    )
+
+
+class ReferenceGroupSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    label = serializers.CharField()
+    shows = ReferenceShowSerializer(many=True)
+    results = ReferenceOptionSerializer(many=True)
+    next = serializers.CharField(
+        allow_null=True, help_text=gettext_lazy("The cursor of the next page - null for none.")
+    )
+
+
+class ReferenceSearchSerializer(serializers.Serializer):
+    groups = ReferenceGroupSerializer(many=True)
+
+
+class ReferenceShownSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    text = serializers.CharField(allow_null=True, help_text=gettext_lazy("Null where it has nothing to show yet."))
+    href = serializers.CharField(allow_null=True, help_text=gettext_lazy("Where it links - null for no link."))
+
+
+class ReferenceTargetSerializer(serializers.Serializer):
+    shows = ReferenceShownSerializer(many=True)
 
 
 class ReferenceViewSet(BaseViewSet):
@@ -67,17 +124,7 @@ class ReferenceViewSet(BaseViewSet):
 
     @extend_schema(
         parameters=[FIELD],
-        responses=inline_serializer(
-            "ReferenceKind",
-            {
-                "kind": serializers.CharField(),
-                "label": serializers.CharField(),
-                "mentions": serializers.ListField(child=serializers.DictField()),
-                "shows": serializers.ListField(child=serializers.DictField()),
-                "filters": serializers.ListField(child=serializers.DictField()),
-            },
-            many=True,
-        ),
+        responses=ReferenceKindSerializer(many=True),
     )
     def list(self, request):
         field = self._field()
@@ -110,9 +157,7 @@ class ReferenceViewSet(BaseViewSet):
             ),
             OpenApiParameter("cursor", OpenApiTypes.STR, description="The page after - with exactly one kind."),
         ],
-        responses=inline_serializer(
-            "ReferenceSearch", {"groups": serializers.ListField(child=serializers.DictField())}
-        ),
+        responses=ReferenceSearchSerializer,
     )
     @action(detail=False, methods=["get"])
     def search(self, request):
@@ -190,7 +235,7 @@ class ReferenceViewSet(BaseViewSet):
             OpenApiParameter("kind", OpenApiTypes.STR, OpenApiParameter.PATH, description="The reference's kind."),
             OpenApiParameter("target", OpenApiTypes.STR, OpenApiParameter.PATH, description="The row's id."),
         ],
-        responses=inline_serializer("ReferenceTarget", {"shows": serializers.ListField(child=serializers.DictField())}),
+        responses=ReferenceTargetSerializer,
     )
     @action(detail=False, methods=["get"], url_path=r"(?P<kind>[a-z][a-z0-9_]*)/(?P<target>[^/.]+)")
     def target(self, request, kind, target):

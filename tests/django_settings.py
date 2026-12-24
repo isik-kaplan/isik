@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "isik.django.apps.scheduling",
     "isik.django.apps.attachments",
     "isik.django.apps.documents",
+    "isik.django.apps.references",
     "isik.django.apps.billing",
     "isik.django.apps.exports",
     "tests.testapp",
