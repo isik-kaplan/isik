@@ -330,6 +330,7 @@ class TestEachAppGivesItsSwappableSettings:
         ("module", "area", "key", "setting"),
         [
             ("isik.django.apps.features.swapping", "FEATURES", "GRANT_MODEL", "ISIK_FEATURES_GRANT_MODEL"),
+            ("isik.django.apps.references.swapping", "REFERENCES", "USE_MODEL", "ISIK_REFERENCES_USE_MODEL"),
             (
                 "isik.django.apps.notifications.swapping",
                 "NOTIFICATIONS",

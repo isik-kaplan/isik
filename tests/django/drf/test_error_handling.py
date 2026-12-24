@@ -128,6 +128,7 @@ class TestTheExceptionHandler:
         raised = DRFValidationError(
             {
                 "body": [{"message": "There's no widget 7 to name.", "code": "reference_not_found", "kind": "widget"}],
+                "bare": [{"message": "Coded.", "code": "mine"}],
                 "nested": {
                     "message": [ErrorDetail("Too long.", code="max_length")],
                     "code": [ErrorDetail("Bad.", code="invalid")],
@@ -137,6 +138,7 @@ class TestTheExceptionHandler:
 
         assert exception_handler(raised, {}).data == {
             "body": [{"message": "There's no widget 7 to name.", "code": "reference_not_found", "kind": "widget"}],
+            "bare": [{"message": "Coded.", "code": "mine"}],
             "nested": {
                 "message": [{"message": "Too long.", "code": "max_length"}],
                 "code": [{"message": "Bad.", "code": "invalid"}],

@@ -50,7 +50,7 @@ def keeps_uses():
     return apps.is_installed(APP)
 
 
-def _saved(sender, instance, raw=False, **kwargs):
+def _saved(sender, instance, raw, **kwargs):
     # A fixture's rows are loaded as they were - their uses are repaired, not written.
     if keeps_uses() and not raw:
         for model, field in FOLLOWED:
@@ -111,18 +111,18 @@ def holders_of(uses):
     rows = {}
     for type_id, ids in wanted.items():
         model = _type_by_id(type_id).model_class()
-        if model is None:
-            continue
-        key = model._meta.pk
-        found = model._default_manager.filter(pk__in=[key.to_python(each) for each in ids])
-        rows.update({(type_id, str(row.pk)): row for row in found})
+        # A model no longer installed holds none.
+        if model is not None:
+            key = model._meta.pk
+            found = model._default_manager.filter(pk__in=[key.to_python(each) for each in ids])
+            rows.update({(type_id, str(row.pk)): row for row in found})
     return [
         (use, rows[use.holder_type_id, use.holder_id]) for use in uses if (use.holder_type_id, use.holder_id) in rows
     ]
 
 
 def _signed_in(user):
-    return user if getattr(user, "is_authenticated", False) else None
+    return user if user is not None and user.is_authenticated else None
 
 
 def sync_uses(row, field, user):
@@ -173,10 +173,8 @@ def act(model, pk, field_name, user):
         return []
     field = model._meta.get_field(field_name)
     ran = []
-    for use in uses_in(row, field_name).order_by("kind", "target_id"):
-        reference = referencing.references.get(use.kind)
-        if reference is None:
-            continue
+    for use in uses_in(row, field_name).filter(kind__in=list(referencing.references)):
+        reference = referencing.references[use.kind]
         due = _due(use, reference, field, row)
         if due is not None and _run(use, due, reference, referencing.By(row, field, user)):
             ran.append((due, use.kind, use.target_id))

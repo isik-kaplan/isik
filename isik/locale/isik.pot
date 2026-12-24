@@ -746,17 +746,17 @@ msgid "%(middleware)s requires ISIK['DJANGO']['SESSIONS']['HEADER_NAME'] to be s
 msgstr ""
 
 #: isik/django/apps/attachments/uses.py:162
-#: isik/django/apps/references/uses.py:306
+#: isik/django/apps/references/uses.py:304
 #, python-format
 msgid "%(model)s %(pk)s is gone, and its %(field)s's uses are still there."
 msgstr ""
 
-#: isik/django/apps/references/uses.py:288
+#: isik/django/apps/references/uses.py:286
 #, python-format
 msgid "%(model)s %(pk)s's %(field)s has %(kind)s %(target)s's %(action)s action to run."
 msgstr ""
 
-#: isik/django/apps/references/uses.py:277
+#: isik/django/apps/references/uses.py:275
 #, python-format
 msgid "%(model)s %(pk)s's %(field)s names other rows than its uses say."
 msgstr ""
@@ -1739,7 +1739,7 @@ msgstr ""
 msgid "%(strict)s guards %(fields)s on %(serializer)s, but %(lenient)s uses the same serializer without guarding them - guard them there too, or name them in %(lenient)s.unguarded_fields with the reason they're open there."
 msgstr ""
 
-#: isik/django/apps/references/uses.py:246
+#: isik/django/apps/references/uses.py:244
 #, python-format
 msgid "%(target)s is named in rich text, so it can't be deleted."
 msgstr ""

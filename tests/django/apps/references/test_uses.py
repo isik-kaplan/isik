@@ -4,12 +4,15 @@ what deleting a row named does, and setting the uses right."""
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.db import connection, transaction
+from django.db import connection, models, transaction
 from django.db.models import ProtectedError
-from django.utils import translation
+from django.db.models.signals import post_delete, post_save
+from django.test.utils import isolate_apps
+from django.utils import timezone, translation
 
 from isik.django.apps.common.db.richtext import references as referencing
 from isik.django.apps.common.db.richtext.references import By, Moment, OnDelete, Reference, acting
+from isik.django.apps.references import swapping
 from isik.django.apps.references import uses as using
 from isik.django.apps.references.models import ReferenceUse
 from isik.django.apps.references.uses import holders_of, reference_use_drift, uses_in, uses_of
@@ -61,6 +64,7 @@ def heard(monkeypatch):
     def listen(signal, name):
         def receiver(sender, target, by, **kwargs):
             sent.append((name, sender, target))
+            assert isinstance(by, By)
 
         signal.connect(receiver, weak=False)
         return receiver
@@ -167,6 +171,37 @@ class TestTheUses:
         assert uses_in(kept, "body").count() == 1
         assert uses_in(kept, "other").count() == 0
 
+    def test_only_their_holder_s_and_kind_s(self, gadget, other):
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+        note = WidgetNote.objects.create(widget=other)
+        for holder_type, kind in ((using._type_of(note), "widget"), (using._type_of(memo), "person")):
+            ReferenceUse.objects.create(
+                holder_type=holder_type, holder_id=str(memo.pk), field="body", kind=kind, target_id=str(gadget.pk)
+            )
+
+        assert uses_in(memo).count() == 2
+        assert sorted(use.kind for use in uses_of(gadget)) == ["widget", "widget"]
+
+    def test_one_written_meanwhile(self, monkeypatch, gadget):
+        memo = Memo.objects.create()
+        signed_in = using._signed_in
+
+        def meanwhile(user):
+            ReferenceUse.objects.create(
+                holder_type=using._type_of(memo),
+                holder_id=str(memo.pk),
+                field="body",
+                kind="widget",
+                target_id=str(gadget.pk),
+            )
+            return signed_in(user)
+
+        monkeypatch.setattr(using, "_signed_in", meanwhile)
+        memo.body = body(reference("widget", gadget.pk))
+        memo.save()
+
+        assert live(memo) == [("widget", str(gadget.pk))]
+
     def test_their_holders(self, gadget, django_assert_num_queries):
         memos = [Memo.objects.create(body=body(reference("widget", gadget.pk))) for _each in range(2)]
         note = WidgetNote.objects.create(widget=gadget, body=body(reference("widget", gadget.pk)))
@@ -187,6 +222,8 @@ class TestTheUses:
         use.holder_type = type(use.holder_type).objects.create(app_label="gone", model="gone")
 
         assert holders_of([use]) == []
+        [kept] = uses_in(memo)
+        assert holders_of([use, kept]) == [(kept, memo)]
 
 
 class TestTheActions:
@@ -262,7 +299,9 @@ class TestTheActions:
 
         assert heard.ran == []
 
-    def test_one_failing_stops_no_other(self, monkeypatch, heard, gadget, other, django_capture_on_commit_callbacks):
+    def test_one_failing_stops_no_other(
+        self, monkeypatch, caplog, heard, gadget, other, django_capture_on_commit_callbacks
+    ):
         def when_referenced(self, target, by):
             if target == gadget:
                 raise RuntimeError("down")
@@ -276,24 +315,26 @@ class TestTheActions:
             )
 
         assert [target for _which, target, _by in heard.ran] == [other]
+        assert caplog.messages == [f"The referenced action of widget for {using._type_of(Memo).pk} {memo.pk} failed."]
         assert uses_in(memo).get(target_id=str(gadget.pk)).acted_at is None
         assert uses_in(memo).get(target_id=str(other.pk)).acted_at is not None
         assert reference_use_drift() == [
             f"testapp.Memo {memo.pk}'s body has widget {gadget.pk}'s referenced action to run."
         ]
 
-        monkeypatch.setattr(WidgetReference, "when_referenced", lambda self, target, by: heard.ran.append(target))
+        monkeypatch.setattr(WidgetReference, "when_referenced", lambda self, target, by: heard.ran.append((target, by)))
         assert reference_use_drift(repair=True)
-        assert heard.ran[-1] == gadget
+        assert heard.ran[-1] == (gadget, By(memo, FIELD, None))
         assert reference_use_drift() == []
 
     def test_a_row_named_that_s_gone(self, monkeypatch, heard, django_capture_on_commit_callbacks):
         monkeypatch.setattr(WidgetReference, "when", Moment.SAVE)
 
         with django_capture_on_commit_callbacks(execute=True):
-            Memo.objects.create(body=body(reference("widget", "0190b3f2-0000-7000-8000-000000000000")))
+            memo = Memo.objects.create(body=body(reference("widget", "0190b3f2-0000-7000-8000-000000000000")))
 
         assert heard.ran == []
+        assert using.act(Memo, memo.pk, "body", None) == []
         assert reference_use_drift() == []
 
     def test_a_claim_another_took_first(self, heard, gadget):
@@ -316,11 +357,49 @@ class TestTheActions:
     def test_a_row_deleted_before_its_hook(self):
         assert using.act(Memo, "0190b3f2-0000-7000-8000-000000000000", "body", None) == []
 
-    def test_what_ran(self, heard, gadget):
+    def test_what_ran(self, monkeypatch, heard, gadget, other):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)), published=True)
 
         assert using.act(Memo, memo.pk, "body", None) == [("referenced", "widget", str(gadget.pk))]
         assert using.act(Memo, memo.pk, "body", None) == []
+
+        memo.body = None
+        memo.save()
+        assert using.act(Memo, memo.pk, "body", None) == [("no longer", "widget", str(gadget.pk))]
+
+        def when_referenced(self, target, by):
+            raise RuntimeError("down")
+
+        monkeypatch.setattr(WidgetReference, "when_referenced", when_referenced)
+        memo.body = body(reference("widget", other.pk))
+        memo.save()
+        assert using.act(Memo, memo.pk, "body", None) == []
+
+    def test_only_its_field_s_and_registered_kinds(self, heard, gadget):
+        memo = Memo.objects.create(published=True)
+        for kind, field in (("aaa", "body"), ("widget", "summary"), ("widget", "body")):
+            ReferenceUse.objects.create(
+                holder_type=using._type_of(memo),
+                holder_id=str(memo.pk),
+                field=field,
+                kind=kind,
+                target_id=str(gadget.pk),
+            )
+
+        assert using.act(Memo, memo.pk, "body", None) == [("referenced", "widget", str(gadget.pk))]
+        [(_which, _target, by)] = heard.ran
+        assert by.field is FIELD
+
+    def test_a_hook_that_fails_fails_nothing_else(self, monkeypatch, gadget, django_capture_on_commit_callbacks):
+        def act(*args):
+            raise RuntimeError("down")
+
+        monkeypatch.setattr(using, "act", act)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+
+        assert live(memo) == [("widget", str(gadget.pk))]
 
 
 class TestDeletingWhatsNamed:
@@ -346,6 +425,32 @@ class TestDeletingWhatsNamed:
         memo.body = None
         memo.save()
         gadget.delete()
+
+    def test_only_uses_naming_it_count(self, refusing, gadget, other):
+        Memo.objects.create(body=body(reference("widget", other.pk)))
+        memo = Memo.objects.create()
+        ReferenceUse.objects.create(
+            holder_type=using._type_of(memo),
+            holder_id=str(memo.pk),
+            field="body",
+            kind="person",
+            target_id=str(gadget.pk),
+        )
+
+        gadget.delete()
+
+    def test_watched_only_where_it_does_something(self, monkeypatch):
+        def watched():
+            return ("isik_references_widget", id(Widget)) in [key for key, *_rest in post_delete.receivers]
+
+        post_delete.disconnect(sender=Widget, dispatch_uid="isik_references_widget")
+        using.watch_targets()
+        assert watched() is False
+
+        monkeypatch.setattr(WidgetReference, "on_delete", OnDelete.REFUSE)
+        using.watch_targets()
+        assert watched() is True
+        post_delete.disconnect(sender=Widget, dispatch_uid="isik_references_widget")
 
     def test_a_text_deleted_with_it_doesn_t_count(self, refusing, gadget):
         WidgetNote.objects.create(widget=gadget, body=body(reference("widget", gadget.pk)))
@@ -403,6 +508,7 @@ class TestDrift:
 
     def test_uses_of_a_row_gone(self, gadget):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+        Memo.objects.create()
         Memo.objects.filter(pk=memo.pk)._raw_delete(using="default")
 
         assert reference_use_drift() == [f"testapp.Memo {memo.pk} is gone, and its body's uses are still there."]
@@ -424,7 +530,30 @@ class TestDrift:
     def test_a_model_it_can_t_ask(self, monkeypatch, gadget):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         Memo.objects.filter(pk=memo.pk).update(body=None)
+        note = WidgetNote.objects.create(widget=gadget)
+        WidgetNote.objects.filter(pk=note.pk).update(body=body(reference("widget", gadget.pk)))
         monkeypatch.setattr(Memo._meta, "managed", False)
+
+        assert reference_use_drift() == [f"testapp.WidgetNote {note.pk}'s body names other rows than its uses say."]
+
+    def test_uses_of_another_field_or_a_kind_gone(self, gadget, other):
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+        gone = Memo.objects.create()
+        for holder, field, kind, target, removed_at in (
+            (memo, "summary", "widget", other, None),
+            (gone, "summary", "widget", gadget, None),
+            (memo, "body", "aaa", gadget, timezone.now()),
+        ):
+            ReferenceUse.objects.create(
+                holder_type=using._type_of(Memo),
+                holder_id=str(holder.pk),
+                field=field,
+                kind=kind,
+                target_id=str(target.pk),
+                removed_at=removed_at,
+                acted_at=timezone.now(),
+            )
+        Memo.objects.filter(pk=gone.pk)._raw_delete(using="default")
 
         assert reference_use_drift() == []
 
@@ -557,6 +686,12 @@ class TestDeclaring:
 
 
 class TestChecks:
+    def test_actions_run_by_a_moment_or_a_function(self, monkeypatch):
+        monkeypatch.setattr(WidgetReference, "on_delete", lambda target, uses: None)
+        for when in (Moment.SAVE, lambda memo: True):
+            monkeypatch.setattr(WidgetReference, "when", when)
+            assert referencing.declaration_problems() == []
+
     def test_what_runs_its_actions(self, monkeypatch):
         monkeypatch.setattr(WidgetReference, "when", "later")
         monkeypatch.setattr(WidgetReference, "on_delete", "cascade")
@@ -605,3 +740,119 @@ def test_its_index(django_db_setup):
         indexes = connection.introspection.get_constraints(cursor, ReferenceUse._meta.db_table)
 
     assert indexes["isik_reference_use_named"]["columns"] == ["kind", "target_id"]
+
+
+class TestFollowing:
+    @isolate_apps("tests.testapp")
+    def test_a_model_taking_references(self, monkeypatch):
+        from isik.django.apps.common.db.richtext.fields import RichTextField
+
+        monkeypatch.setattr(using, "FOLLOWED", [])
+
+        class Held(models.Model):
+            body = RichTextField(references=["widget"], language=str.upper, null=True)
+            plain = RichTextField(null=True)
+
+            class Meta:
+                app_label = "testapp"
+
+        class Unheld(models.Model):
+            class Meta:
+                app_label = "testapp"
+
+        field = Held._meta.get_field("body")
+        try:
+            assert using.FOLLOWED == [(Held, field)]
+            assert field.language is str.upper
+            for signal, receiver in ((post_save, using._saved), (post_delete, using._deleted)):
+                keys = [key for key, *_rest in signal.receivers]
+                assert (id(receiver), id(Held)) in keys
+                assert (id(receiver), id(Unheld)) not in keys
+        finally:
+            post_save.disconnect(using._saved, sender=Held)
+            post_delete.disconnect(using._deleted, sender=Held)
+
+    @isolate_apps("tests.testapp")
+    def test_neither_an_abstract_model_nor_a_migration_s(self, monkeypatch):
+        from django.db.migrations.state import StateApps
+
+        from isik.django.apps.common.db.richtext.fields import RichTextField
+
+        monkeypatch.setattr(using, "FOLLOWED", [])
+
+        class Base(models.Model):
+            body = RichTextField(references=["widget"], null=True)
+
+            class Meta:
+                app_label = "testapp"
+                abstract = True
+
+        class Rendered(models.Model):
+            class Meta:
+                app_label = "testapp"
+
+        monkeypatch.setattr(Rendered._meta, "apps", StateApps.__new__(StateApps))
+        RichTextField(references=["widget"], null=True).contribute_to_class(Rendered, "body")
+
+        assert using.FOLLOWED == []
+
+
+class TestTheSetting:
+    @pytest.fixture(autouse=True)
+    def restored(self, settings):
+        settings.ISIK_REFERENCES_USE_MODEL = settings.ISIK_REFERENCES_USE_MODEL
+
+    def test_isik_s_own(self, settings):
+        del settings.ISIK_REFERENCES_USE_MODEL
+
+        swapping.set_defaults()
+
+        assert settings.ISIK_REFERENCES_USE_MODEL == "isik_references.ReferenceUse"
+
+    def test_a_project_s_own_kept(self, settings):
+        settings.ISIK_REFERENCES_USE_MODEL = "ops.Use"
+
+        swapping.set_defaults()
+
+        assert settings.ISIK_REFERENCES_USE_MODEL == "ops.Use"
+
+
+class TestTheIndex:
+    def test_on_each_concrete_use(self, monkeypatch):
+        from isik.django.apps.references.bases import AbstractReferenceUse, _index_its_targets
+
+        monkeypatch.setattr(ReferenceUse._meta, "indexes", [])
+        monkeypatch.setattr(ReferenceUse._meta, "original_attrs", {})
+
+        _index_its_targets(ReferenceUse)
+        _index_its_targets(AbstractReferenceUse)
+        _index_its_targets(Widget)
+
+        [index] = ReferenceUse._meta.indexes
+        assert (index.name, index.fields) == ("isik_reference_use_named", ["kind", "target_id"])
+        assert ReferenceUse._meta.original_attrs["indexes"] == [index]
+        assert AbstractReferenceUse._meta.indexes == []
+        assert Widget._meta.indexes == [] or all(
+            each.name != "isik_reference_use_named" for each in Widget._meta.indexes
+        )
+
+    def test_named_within_an_index_s_length(self, monkeypatch):
+        from isik.django.apps.references.bases import _index_its_targets
+
+        monkeypatch.setattr(ReferenceUse._meta, "indexes", [])
+        monkeypatch.setattr(ReferenceUse._meta, "original_attrs", {})
+        monkeypatch.setattr(ReferenceUse._meta, "db_table", "a_project_s_reference_use_kept")
+
+        _index_its_targets(ReferenceUse)
+
+        [index] = ReferenceUse._meta.indexes
+        assert len(index.name) <= models.Index.max_name_length
+
+    @isolate_apps("isik.django.apps.references")
+    def test_not_on_a_proxy(self):
+        class Proxied(ReferenceUse):
+            class Meta:
+                proxy = True
+                app_label = "isik_references"
+
+        assert Proxied._meta.indexes == []
