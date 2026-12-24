@@ -7,10 +7,13 @@ emphasis, strong, code and links.
 A node or mark with no Markdown form of its own is written by the format's `markdown=` hook for it, or refused with
 `ValueError` - never dropped. An empty paragraph - a blank line in the editor - has no Markdown form, and is left
 out. An image showing an attachment is written `![alt](attachment:<id>)`, and read back to one. A variable is
-written as its value, else `{{name}}` - read back to one where its field declares the name.
+written as its value, else `{{name}}` - read back to one where its field declares the name. A reference is written
+as its text, linked where it's resolved to an address - or, for the round trip, `[text](ref:kind/id#show)`, each
+part percent-encoded, read back to one.
 """
 
 import re
+from urllib.parse import quote, unquote
 
 from markdown_it import MarkdownIt
 from prosemirror.model import Mark
@@ -20,6 +23,10 @@ from isik.django.apps.common.db.richtext.variables import NAME, variable_text
 
 
 ATTACHMENT_SCHEME = "attachment:"
+REFERENCE_SCHEME = "ref:"
+_REFERENCE = re.compile(r"ref:([^/#]+)/([^/#]+)#([^/#]+)")
+# A reference's parts are percent-encoded but for unreserved characters.
+_KEPT = ""
 
 _VARIABLE = re.compile(r"\{\{(" + NAME.pattern + r")\}\}")
 # Escaped wherever they're written: each would otherwise open emphasis, code, a link or an autolink.
@@ -45,8 +52,10 @@ def _escape_line(text):
 
 
 class _Writer:
-    def __init__(self, format):
+    def __init__(self, format, references, round_trip):
         self.format = format
+        self.resolved = {(each["kind"], each["id"], each["show"]): each for each in references or ()}
+        self.round_trip = round_trip
         self.names = format.names
         self.roles = {name: role for role, name in format.names.items() if "." not in role}
 
@@ -135,6 +144,9 @@ class _Writer:
                 out.append(self.image(node.get("attrs") or {}))
             elif role == "variable":
                 out.append(self.variable(node.get("attrs") or {}))
+            elif role == "reference":
+                linked = any(self.roles.get(mark["type"]) == "link" for mark in active)
+                out.append(self.reference(node.get("attrs") or {}, linked))
             else:
                 out.append(self.hooked(node))
         out.extend(self.close(mark) for mark in reversed(active))
@@ -177,6 +189,19 @@ class _Writer:
     def variable(self, attrs):
         value = attrs.get("value")
         return variable_text(attrs) if value is None else _escape(variable_text(attrs))
+
+    def reference(self, attrs, linked):
+        key = (attrs.get("kind"), attrs.get("id"), attrs.get("show"))
+        if self.round_trip:
+            if linked:
+                raise ValueError(_("A reference inside a link has no Markdown form to read back."))
+            kind, id, show = (quote(str(part), safe=_KEPT) for part in key)
+            text = _escape(attrs.get("text") or "")
+            return f"[{text}]({REFERENCE_SCHEME}{kind}/{id}#{show})"
+        resolved = self.resolved.get(key, {})
+        text = _escape(resolved.get("text", attrs.get("text")) or "")
+        href = resolved.get("href")
+        return f"[{text}]({_destination(href)})" if href and not linked else text
 
     def hooked(self, node):
         name = node["type"]
@@ -237,9 +262,12 @@ def _title(title):
     return ' "' + title.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def write(format, doc):
-    """The Markdown `doc` - a document of `format`, as JSON - is."""
-    return _Writer(format).blocks(doc.get("content") or [])
+def write(format, doc, references=None, round_trip=False):
+    """
+    The Markdown `doc` - a document of `format`, as JSON - is: each reference linked where `references` link it, or
+    written for `round_trip`.
+    """
+    return _Writer(format, references, round_trip).blocks(doc.get("content") or [])
 
 
 class _Reader:
@@ -337,8 +365,21 @@ class _Reader:
 
     def inline(self, tokens):
         nodes, marks = [], []
+        # The (kind, id, show) and text of a reference being read - its link's text.
+        reading = None
         for token in tokens:
             kind = token.type
+            if reading is not None:
+                if kind == "link_close":
+                    reading[1].append("")
+                    nodes.append(self.reference(reading, Mark.set_from(marks)))
+                    reading = None
+                else:
+                    reading[1].append(token.content or "")
+                continue
+            if kind == "link_open" and _REFERENCE.fullmatch(token.attrGet("href")):
+                reading = (_REFERENCE.fullmatch(token.attrGet("href")).groups(), [])
+                continue
             if kind == "text":
                 nodes.extend(self.text(token.content, Mark.set_from(marks)))
             elif kind == "text_special":
@@ -373,6 +414,11 @@ class _Reader:
         if at < len(content):
             nodes.append(self.schema.text(content[at:], marks))
         return nodes
+
+    def reference(self, reading, marks):
+        (kind, id, show), text = reading
+        attrs = {"kind": unquote(kind), "id": unquote(id), "show": unquote(show), "text": "".join(text)}
+        return self.make("reference", attrs, marks=marks)
 
     def image(self, token):
         source = token.attrGet("src") or ""

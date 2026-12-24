@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-25
+
+### Added
+
+- References in rich text (`isik.django.apps.common.db.richtext.references`): a document names rows of registered
+  models, each an inline `reference` node of kind, id, show and last known text.
+  - `@referenceable(kind, label=)` registers a `Reference`: `model`, `queryset(user)` or `viewset` (its `list` asked
+    as the writer, `initial()` and all but its throttles), fixed `filters`, `search`, `shows` (`Show`, `Link`),
+    `mention` (`Mention`), `hidden_text`, `visible()` or `visible_to()`, `resolve()`, `text()` and `hint()`.
+    `ISIK['DJANGO']['RICHTEXT']['REFERENCES']` names the module registering them.
+  - `RichTextField(references=[...])` takes kinds, `Referenced(kind, mention=, filters=, narrow=)` or
+    `EVERY_REFERENCE`.
+  - Saving through `RichTextSerializerField` (or `prepared_value()`) refuses naming a row the writer may not find,
+    checking only what's new, and writes each text from its row. Refusals carry kind and id: `reference_not_found`,
+    `unknown_kind`, `unknown_show`, `invalid_reference`.
+  - Frozen shows keep their text and address in the companion column's `"references"`; one with nothing to show yet
+    refuses the save with `nothing_to_freeze`.
+  - Readers get `resolved_references(row, reader)` - and `RichTextReferencesField` - a row they may not see as its
+    last known text or `hidden_text`, never linked; the document they're sent reads the same.
+  - `ReferenceViewSet` gives the picker its kinds, a paged search per kind with each kind's filters, and one row's
+    shows.
+  - Markdown writes a reference as its text, linked for readers, or `[text](ref:kind/id#show)` for the round trip.
+  - `isik.E037` and `isik.W011` (`Check.REFERENCES`).
+
+### Changed
+
+- `Format.to_markdown()` takes `references=` and `round_trip=`; `render_markdown()` and `render_text()` take a
+  `reader`.
+
 ## [0.79.0] - 2026-12-23
 
 ### Added

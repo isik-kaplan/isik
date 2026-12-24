@@ -121,7 +121,7 @@ STORAGES = {
 ISIK = {
     "DJANGO": {
         "FEEDBACK": {"COMMENTS_TIPTAP_SCHEMA_PATH": TIPTAP_SCHEMA_PATH},
-        "RICHTEXT": {"SCHEMA_PATH": RICHTEXT_SCHEMA_PATH},
+        "RICHTEXT": {"SCHEMA_PATH": RICHTEXT_SCHEMA_PATH, "REFERENCES": "tests.testapp.references"},
         "SESSIONS": {"HEADER_NAME": "X-Session-Key"},
         "NOTIFICATIONS": {
             "PROJECT_NAME": "Testapp",

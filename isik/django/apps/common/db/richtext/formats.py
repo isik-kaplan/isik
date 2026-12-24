@@ -45,12 +45,19 @@ class Format(ABC):
         """Raises `ValidationError` unless `doc` is a document of this format."""
 
     @abstractmethod
-    def to_markdown(self, doc):
-        """`doc` as Markdown - raising `ValueError` on what has no Markdown form, never dropping it."""
+    def to_markdown(self, doc, *, references, round_trip):
+        """
+        `doc` as Markdown - raising `ValueError` on what has no Markdown form, never dropping it. Each reference is
+        its text, linked where `references` - `[{kind, id, show, text, href}]` - link it; `round_trip=True` writes
+        each as `[text](ref:kind/id#show)` instead, which `from_markdown()` reads back to one.
+        """
 
     @abstractmethod
     def from_markdown(self, text, variables=()):
-        """The document the Markdown `text` is - each `{{name}}` of `variables` a variable."""
+        """
+        The document the Markdown `text` is - each `{{name}}` of `variables` a variable, each `[text](ref:kind/id#show)`
+        a reference.
+        """
 
     @abstractmethod
     def to_text(self, doc):
@@ -97,6 +104,7 @@ class ProseMirror(Format):
         "code": "code",
         "link": "link",
         "variable": "variable",
+        "reference": "reference",
         # Attributes: an ordered list's first number, a code block's language.
         "ordered_list.start": "order",
         "code_block.language": "params",
@@ -146,8 +154,8 @@ class ProseMirror(Format):
     def check(self, doc):
         self.parse(doc)
 
-    def to_markdown(self, doc):
-        return markdown.write(self, self.parse(doc).to_json())
+    def to_markdown(self, doc, *, references=None, round_trip=False):
+        return markdown.write(self, self.parse(doc).to_json(), references=references, round_trip=round_trip)
 
     def from_markdown(self, text, variables=()):
         return markdown.read(self, text, variables).to_json()
@@ -204,6 +212,8 @@ def _inline_text(node, names):
         return "\n"
     if node.type.name == names["variable"]:
         return variable_text(node.attrs)
+    if node.type.name == names["reference"]:
+        return node.attrs.get("text") or ""
     return node.text or ""
 
 

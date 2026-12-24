@@ -287,12 +287,22 @@ msgstr ""
 msgid "%(feature)s unlocks no setting and nothing checks it - give a setting feature=, check it with HasFeature or requires_feature(), or give it an effect."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references_drf.py:60
+#, python-format
+msgid "%(field)r is no rich text field taking references."
+msgstr ""
+
 #: isik/django/apps/templated_fields/drf.py:102
 #, python-format
 msgid "%(field)r is not a template field on this model."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:112
+#: isik/django/apps/common/db/richtext/references.py:771
+#, python-format
+msgid "%(field)s closes a mention with %(closes)r, which opens one again (%(opens)s)."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/fields.py:125
 #, python-format
 msgid "%(field)s has no variable called %(names)s."
 msgstr ""
@@ -317,7 +327,7 @@ msgstr ""
 msgid "%(field)s must be one of: %(allowed)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:734
+#: isik/django/apps/common/checks.py:736
 #, python-format
 msgid "%(field)s shows attachments, and isik.django.apps.attachments isn't installed."
 msgstr ""
@@ -337,6 +347,26 @@ msgstr ""
 msgid "%(field)s takes its scope from the target a request names - give it scopes=, the scopes a request may write to, or any target of any scope would do."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:327
+#, python-format
+msgid "%(field)s takes no reference of %(kind)r."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references_drf.py:128
+#, python-format
+msgid "%(field)s takes no reference of %(kinds)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:781
+#, python-format
+msgid "%(field)s takes references, and its schema has no %(name)s node."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:753
+#, python-format
+msgid "%(field)s takes the reference %(kind)r, which isn't registered."
+msgstr ""
+
 #: isik/django/drf/serializers/scoped_related.py:46
 #, python-format
 msgid "%(field)s writes only to the scopes a request may write to - give its serializer the request in its context."
@@ -347,12 +377,12 @@ msgstr ""
 msgid "%(field)s's db_default %(default)r has no value in Python - give the field one before encoding."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:728
+#: isik/django/apps/common/checks.py:730
 #, python-format
 msgid "%(field)s's format doesn't import: %(error)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:731
+#: isik/django/apps/common/checks.py:733
 #, python-format
 msgid "%(field)s's format is %(format)r, not a Format."
 msgstr ""
@@ -367,17 +397,17 @@ msgstr ""
 msgid "%(file)s: %(message)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:798
+#: isik/django/apps/common/checks.py:827
 #, python-format
 msgid "%(file)s:%(line)s declares %(name)s, which loading the project didn't import."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:793
+#: isik/django/apps/common/checks.py:822
 #, python-format
 msgid "%(file)s:%(line)s makes an exemption through %(name)s that loading the project didn't."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:122
+#: isik/django/apps/common/db/richtext/formats.py:130
 #, python-format
 msgid "%(format)s has no schema - give it schema_path=, or set ISIK['DJANGO']['RICHTEXT']['SCHEMA_PATH']."
 msgstr ""
@@ -463,6 +493,11 @@ msgstr ""
 #: isik/django/apps/notifications/checks.py:454
 #, python-format
 msgid "%(kind)s gives %(channels)s something other than a Policy."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references_drf.py:164
+#, python-format
+msgid "%(kind)s has no filter %(name)s."
 msgstr ""
 
 #: isik/django/apps/notifications/checks.py:744
@@ -1253,7 +1288,7 @@ msgstr ""
 msgid "%(name)s has no %(missing)s - say what staff see it as: override_scheduled_task(%(name)r, title=..., description=...), or scheduled_task()'s own."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:186
+#: isik/django/apps/common/db/richtext/markdown.py:211
 #, python-format
 msgid "%(name)s has no Markdown form - give the format markdown={%(name)r: ...}."
 msgstr ""
@@ -1418,7 +1453,7 @@ msgstr ""
 msgid "%(option)s is a plain click option - declare it as a Setting, or pass plain_options="
 msgstr ""
 
-#: isik/django/apps/common/checks.py:539
+#: isik/django/apps/common/checks.py:541
 #, python-format
 msgid "%(owner)s's version covers %(relation)r, but the trigger locking it on %(table)s is %(status)s on database %(database)r - a change to it can slip past a write's If-Match."
 msgstr ""
@@ -1593,7 +1628,7 @@ msgstr ""
 msgid "%(setting)s has a null_label, so its default is None - a holder's own None and no choice at all would read alike otherwise."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:404
+#: isik/django/apps/common/checks.py:406
 #, python-format
 msgid "%(setting)s is %(set)r, and ISIK['DJANGO']['%(area)s']['%(key)s'] is %(named)r - name the model in ISIK alone."
 msgstr ""
@@ -1854,12 +1889,12 @@ msgstr ""
 msgid "%(view)s answered %(method)s %(action)s without get_object(), so it sent no ETag - and a write needs one to name in If-Match. Fetch the row with self.get_object(), or take the action out of precondition_read_actions."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:620
+#: isik/django/apps/common/checks.py:622
 #, python-format
 msgid "%(view)s answers %(method)s without asking If-Match."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:589
+#: isik/django/apps/common/checks.py:591
 #, python-format
 msgid "%(view)s answers %(method)s without honoring an Idempotency-Key."
 msgstr ""
@@ -1974,6 +2009,11 @@ msgstr ""
 msgid "%(viewset)s composes %(guard)s with &, | or ~ - a guard must be its own permission_classes entry, with any composition inside guarding()."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:381
+#, python-format
+msgid "%(viewset)s reads %(key)s from its address, which a reference's search has none of - a viewset under another's address is named by queryset(user) instead."
+msgstr ""
+
 #: isik/django/drf/viewsets/ordering.py:118
 #, python-format
 msgid "%(viewset)s sets declared_ordering but DeclaredOrderingFilter (or a subclass) is not in filter_backends - add it to REST_FRAMEWORK['DEFAULT_FILTER_BACKENDS'] or set filter_backends directly."
@@ -1994,9 +2034,34 @@ msgstr ""
 msgid "%(viewset)s.%(action)s succeeded without running its field guards, so its database writes are rolled back. Save through a serializer with FieldGuardsOnSaveMixin (BaseModelSerializer), call self.check_guarded_fields(serializer), or mark the action @writes_no_guarded_fields(\"<why>\") if it writes no guarded field."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:661
+#, python-format
+msgid "%(where)s closes a mention with %(closes)r - one or more signs, no space."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:665
+#, python-format
+msgid "%(where)s closes a mention with }} - it closes a variable."
+msgstr ""
+
 #: isik/common/utils/exemption_listing.py:131
 #, python-format
 msgid "%(where)s declares %(name)s, which loading the project didn't import - its exemptions aren't listed."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:729
+#, python-format
+msgid "%(where)s finds rows by queryset(user) and searches nothing - give it search."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:685
+#, python-format
+msgid "%(where)s fixes filters %(viewset)s doesn't declare: %(names)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:673
+#, python-format
+msgid "%(where)s fixes filters, which only a viewset's search has."
 msgstr ""
 
 #: isik/common/utils/exemptions.py:327
@@ -2009,7 +2074,7 @@ msgstr ""
 msgid "%(where)s gives two things one name - rename one:\n%(lines)s"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:282
+#: isik/django/apps/common/checks.py:284
 #, python-format
 msgid "%(where)s has CheckOption.%(option)s - it takes %(takes)s."
 msgstr ""
@@ -2019,10 +2084,15 @@ msgstr ""
 msgid "%(where)s has keys it doesn't know: %(keys)s - it holds BACKEND and OPTIONS."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:394
+#: isik/django/apps/common/checks.py:396
 #: isik/django/sms/checks.py:17
 #, python-format
 msgid "%(where)s is %(value)r, not a dict."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:227
+#, python-format
+msgid "%(where)s links to %(href)r - a link is an http(s) address or a path of this site."
 msgstr ""
 
 #: isik/common/utils/exemption_listing.py:127
@@ -2030,24 +2100,29 @@ msgstr ""
 msgid "%(where)s makes an exemption through %(name)s that loading the project didn't - it isn't listed above."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:369
+#: isik/django/apps/common/checks.py:371
 #, python-format
 msgid "%(where)s names %(key)r - did you mean %(match)r?"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:260
+#: isik/django/apps/common/checks.py:262
 #, python-format
 msgid "%(where)s names %(key)r as a string - write %(member)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:265
+#: isik/django/apps/common/checks.py:267
 #, python-format
 msgid "%(where)s names %(key)r, which isn't a %(enum)s: %(members)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:371
+#: isik/django/apps/common/checks.py:373
 #, python-format
 msgid "%(where)s names %(key)r, which isn't one of %(known)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:705
+#, python-format
+msgid "%(where)s names %(model)s, and its viewset lists %(listed)s."
 msgstr ""
 
 #: isik/django/sms/checks.py:25
@@ -2055,7 +2130,37 @@ msgstr ""
 msgid "%(where)s names no BACKEND - the dotted path of its sender."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:311
+#: isik/django/apps/common/db/richtext/references.py:699
+#, python-format
+msgid "%(where)s names no model - give it model, or a viewset with a queryset."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:652
+#, python-format
+msgid "%(where)s opens a mention with %(opens)r - one or more signs, no space."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:657
+#, python-format
+msgid "%(where)s opens a mention with %(opens)r - {{ opens a variable."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:719
+#, python-format
+msgid "%(where)s searches %(name)s, which %(model)s has no field for."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:734
+#, python-format
+msgid "%(where)s searches nothing - give it search, or its viewset search_fields and a SearchFilter backend."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:710
+#, python-format
+msgid "%(where)s shows its rows no way - give it shows."
+msgstr ""
+
+#: isik/django/apps/common/checks.py:313
 #, python-format
 msgid "%(where)s's CheckOption.NAMES is %(value)r - a set of Name members."
 msgstr ""
@@ -2070,9 +2175,19 @@ msgstr ""
 msgid "%(where)s's OPTIONS is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:294
+#: isik/django/apps/common/checks.py:296
 #, python-format
 msgid "%(where)s's severity is %(value)r - write %(choices)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:724
+#, python-format
+msgid "%(where)s's viewset %(viewset)s has no list."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:680
+#, python-format
+msgid "%(where)s's viewset gives no filterset: %(error)s"
 msgstr ""
 
 #: isik/django/sms/checks.py:32
@@ -2118,9 +2233,14 @@ msgstr ""
 msgid "@options(...) goes above @click.command(), so it has the command to add to."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:132
+#: isik/django/apps/common/db/richtext/formats.py:140
 #, python-format
 msgid "A %(format)s document is a JSON object of type %(doc)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:332
+#, python-format
+msgid "A %(kind)s is shown no way called %(show)r."
 msgstr ""
 
 #: isik/cli/main.py:93
@@ -2167,6 +2287,10 @@ msgstr ""
 msgid "A context column's name and key are lowercase identifiers - not %(name)r and %(key)r."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references_drf.py:135
+msgid "A cursor pages one kind - name exactly one."
+msgstr ""
+
 #: isik/django/apps/attachments/drf.py:140
 msgid "A declared library's key."
 msgstr ""
@@ -2180,7 +2304,7 @@ msgstr ""
 msgid "A feature called %(name)s is declared already."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:810
+#: isik/django/apps/common/checks.py:839
 msgid "A field a library's abstract base declares is described with redeclare() (isik.django.apps.common.db); ISIK['DJANGO']['CHECKS'][Check.DOCUMENTATION] says which fields are checked at all."
 msgstr ""
 
@@ -2221,7 +2345,7 @@ msgstr ""
 msgid "A kind is sent on push, and ISIK['DJANGO']['NOTIFICATIONS']['PUSH'] holds no APNS, FCM or WEB credentials."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:94
+#: isik/django/apps/common/db/richtext/markdown.py:103
 #, python-format
 msgid "A level %(level)s heading holding a hard break has no Markdown form."
 msgstr ""
@@ -2252,6 +2376,24 @@ msgstr ""
 msgid "A record of an email sent"
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:316
+#, python-format
+msgid "A reference holds kind, id, show and text - not %(attrs)s."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/markdown.py:197
+msgid "A reference inside a link has no Markdown form to read back."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:324
+msgid "A reference's id and text are strings."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:205
+#, python-format
+msgid "A reference's kind is a lowercase letter and then lowercase letters, digits and _ - not %(kind)r."
+msgstr ""
+
 #: isik/django/apps/feedback/comments/_comments.py:263
 msgid "A reply has to be on the same thing as the comment it replies to."
 msgstr ""
@@ -2264,11 +2406,11 @@ msgstr ""
 msgid "A required setting has no default - drop default= or required=True."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:36
+#: isik/django/apps/common/db/richtext/fields.py:38
 msgid "A rich text document"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/fields.py:96
+#: isik/django/apps/common/db/richtext/fields.py:109
 #, python-format
 msgid "A rich text value is {\"format\": \"%(tag)s\", \"doc\": {...}}."
 msgstr ""
@@ -2293,6 +2435,11 @@ msgstr ""
 #: isik/django/apps/features/declarations.py:199
 #, python-format
 msgid "A setting called %(name)s is declared already."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:91
+#, python-format
+msgid "A show is a function of the row giving its text or a Link - not %(value)r."
 msgstr ""
 
 #: isik/django/apps/inbound/sources.py:158
@@ -2404,11 +2551,11 @@ msgstr ""
 msgid "Active"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:590
+#: isik/django/apps/common/checks.py:592
 msgid "Add IdempotencyMixin (BaseModelViewSet has it) with the method in idempotent_methods, or exempt the action in idempotency_exempt_actions."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:621
+#: isik/django/apps/common/checks.py:623
 msgid "Add PreconditionMixin (BaseModelViewSet has it) with the method in precondition_methods, or exempt the action in precondition_exempt_actions."
 msgstr ""
 
@@ -2494,7 +2641,7 @@ msgstr ""
 msgid "Bad request syntax or unsupported method"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:701
+#: isik/django/apps/common/checks.py:703
 msgid "Base the model on FullCleanOnSaveModel, or see isik.django.apps.common.db.choices."
 msgstr ""
 
@@ -2590,11 +2737,11 @@ msgstr ""
 msgid "DatabaseTimestampsModel (and so BaseModel) requires 'pgtrigger' in INSTALLED_APPS - it maintains created_at/updated_at via database triggers, not Django's auto_now/auto_now_add. django-pgtrigger installs automatically as django-pghistory's dependency; add both to INSTALLED_APPS."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:781
+#: isik/django/apps/common/checks.py:810
 msgid "Declare a label (and a message, for a kind sent to the inbox) - see KindText."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:678
+#: isik/django/apps/common/checks.py:680
 msgid "Declare each name - CheckOption.NAMES says which are held. See isik.django.apps.common.db.names."
 msgstr ""
 
@@ -2816,7 +2963,7 @@ msgstr ""
 msgid "Give every= or crontab=, one of them."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:463
+#: isik/django/apps/common/checks.py:465
 msgid "Give the class an `as_condition`, decorate it with `no_database_form(reason)`, or wrap the instance in `python_only_validator(validator, reason=...)`."
 msgstr ""
 
@@ -2903,12 +3050,12 @@ msgstr ""
 msgid "ID"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:382
+#: isik/django/apps/common/checks.py:384
 #, python-format
 msgid "ISIK is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:386
+#: isik/django/apps/common/checks.py:388
 #, python-format
 msgid "ISIK['DJANGO'] is %(value)r, not a dict."
 msgstr ""
@@ -2918,17 +3065,17 @@ msgstr ""
 msgid "ISIK['DJANGO']['ACCOUNTS']['DELETION_AFTER'] answered %(after)r - it answers a timedelta of none or more."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:344
+#: isik/django/apps/common/checks.py:346
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'] is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:353
+#: isik/django/apps/common/checks.py:355
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'][Check.%(name)s] is %(value)r, not a dict."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:328
+#: isik/django/apps/common/checks.py:330
 #, python-format
 msgid "ISIK['DJANGO']['CHECKS'][Check.%(name)s] leaves served urlconfs unchecked: %(urlconfs)s."
 msgstr ""
@@ -3177,7 +3324,7 @@ msgstr ""
 msgid "Its target, as one key - what keeps a notice from reaching one target twice."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/drf.py:62
+#: isik/django/apps/common/db/richtext/drf.py:129
 msgid "Its value - null where its source says where it comes from."
 msgstr ""
 
@@ -3185,11 +3332,11 @@ msgstr ""
 msgid "Its variants, if any."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:330
+#: isik/django/apps/common/checks.py:332
 msgid "Leave out CheckOption.URLCONFS to check every urlconf the project serves."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:790
+#: isik/django/apps/common/checks.py:819
 msgid "Make it where loading the project runs it - see manage.py exemptions."
 msgstr ""
 
@@ -3201,9 +3348,9 @@ msgstr ""
 msgid "Many partitions"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:303
-#: isik/django/apps/common/db/richtext/markdown.py:336
-#: isik/django/apps/common/db/richtext/markdown.py:361
+#: isik/django/apps/common/db/richtext/markdown.py:331
+#: isik/django/apps/common/db/richtext/markdown.py:364
+#: isik/django/apps/common/db/richtext/markdown.py:402
 #, python-format
 msgid "Markdown's %(kind)s has no node to read into."
 msgstr ""
@@ -3231,7 +3378,7 @@ msgstr ""
 msgid "Must be one of: %(modes)s."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:438
+#: isik/django/apps/common/checks.py:440
 msgid "Name a sender that sends, or silence isik.W010 where that's meant."
 msgstr ""
 
@@ -3321,7 +3468,7 @@ msgstr ""
 msgid "No unretired kind is called %(kind)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/formats.py:141
+#: isik/django/apps/common/db/richtext/formats.py:149
 #, python-format
 msgid "Not a %(format)s document: %(error)s"
 msgstr ""
@@ -3501,6 +3648,10 @@ msgstr ""
 msgid "Recover stranded deliveries"
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references_drf.py:139
+msgid "ReferenceViewSet pages its search by page_size, else DRF's PAGE_SIZE - set one."
+msgstr ""
+
 #: isik/cli/prompts.py:206
 msgid "Repeat for confirmation:"
 msgstr ""
@@ -3580,7 +3731,7 @@ msgstr ""
 msgid "Retries due inbound events, takes back ones a stopped worker held, and prunes old done ones."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:550
+#: isik/django/apps/common/checks.py:552
 #, python-format
 msgid "Run makemigrations and migrate - the trigger is in the migrations of %(app)s."
 msgstr ""
@@ -3606,39 +3757,39 @@ msgstr ""
 msgid "Seconds between runs."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:839
+#: isik/django/apps/common/checks.py:868
 msgid "See AnyChange and its siblings (isik.django.apps.common.db.conditions), which leave them out."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:607
+#: isik/django/apps/common/checks.py:609
 msgid "See FlattenedSingletonRelatedMixin (isik.django.drf.serializers)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:762
+#: isik/django/apps/common/checks.py:791
 msgid "See NoViolationMessage (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:482
+#: isik/django/apps/common/checks.py:484
 msgid "See PreconditionMixin (isik.django.drf.viewsets.preconditions) and concurrency tokens (isik.django.apps.common.db.concurrency)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:499
+#: isik/django/apps/common/checks.py:501
 msgid "See PreconditionMixin's options (isik.django.drf.viewsets.preconditions)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:565
+#: isik/django/apps/common/checks.py:567
 msgid "See PreconditionMixin's version reads (isik.django.drf.viewsets.preconditions)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:658
+#: isik/django/apps/common/checks.py:660
 msgid "See ProtectTruncate (isik.django.apps.common.db)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:742
+#: isik/django/apps/common/checks.py:744
 msgid "See RichTextField (isik.django.apps.common.db.richtext)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:669
+#: isik/django/apps/common/checks.py:671
 msgid "See fitted_name() (isik.django.apps.common.db)."
 msgstr ""
 
@@ -3650,11 +3801,11 @@ msgstr ""
 msgid "See isik.django.apps.billing."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:345
+#: isik/django/apps/common/checks.py:347
 msgid "See isik.django.apps.common.checks."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:692
+#: isik/django/apps/common/checks.py:694
 msgid "See isik.django.apps.common.db.scopes."
 msgstr ""
 
@@ -3687,27 +3838,31 @@ msgstr ""
 msgid "See isik.django.apps.sync."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:419
+#: isik/django/apps/common/checks.py:421
 msgid "See isik.django.conf."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:436
+#: isik/django/apps/common/checks.py:438
 msgid "See isik.django.sms."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:751
+#: isik/django/apps/common/checks.py:780
 msgid "See meta_inheritance_problems() (isik.django.apps.common.db.models)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:830
+#: isik/django/apps/common/checks.py:859
 msgid "See not_atomic() (isik.django.apps.common.atomic)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:638
+#: isik/django/apps/common/checks.py:640
 msgid "See object_stream_index(table) (isik.django.apps.common.db.history)."
 msgstr ""
 
-#: isik/django/apps/common/checks.py:647
+#: isik/django/apps/common/checks.py:766
+msgid "See references.py (isik.django.apps.common.db.richtext)."
+msgstr ""
+
+#: isik/django/apps/common/checks.py:649
 msgid "See track_history() and EditableHistory (isik.django.apps.common.db)."
 msgstr ""
 
@@ -3853,9 +4008,18 @@ msgstr ""
 msgid "Tells the project which features and settings moved as grants started or ended since the last sweep."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references_drf.py:173
+msgid "That's no cursor."
+msgstr ""
+
 #: isik/django/apps/common/db/scopes.py:297
 #, python-format
 msgid "The %(field)s is in another scope, or isn't there."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:573
+#, python-format
+msgid "The %(kind)s %(id)s has nothing to show as %(show)s yet, so it can't freeze."
 msgstr ""
 
 #: isik/django/apps/feedback/bookmarks/_bookmarks.py:22
@@ -4236,7 +4400,7 @@ msgstr ""
 msgid "The library holding it."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:195
+#: isik/django/apps/common/db/richtext/markdown.py:220
 #, python-format
 msgid "The mark %(name)s has no Markdown form - give the format markdown={%(name)r: (before, after)}."
 msgstr ""
@@ -4262,7 +4426,7 @@ msgstr ""
 msgid "The module you are trying to use requires '%(extra)s'. Please install it with: pip install isik[%(extra)s]"
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/drf.py:58
+#: isik/django/apps/common/db/richtext/drf.py:125
 msgid "The name a document shows it by."
 msgstr ""
 
@@ -4360,6 +4524,16 @@ msgstr ""
 msgid "The push service says the subscription is gone (%(status)s) - the device is deactivated."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:695
+#, python-format
+msgid "The reference %(kind)s"
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:789
+#, python-format
+msgid "The reference %(kind)s finds nothing for anyone - give it a viewset, or queryset(user)."
+msgstr ""
+
 #: isik/django/apps/inbound/sources.py:67
 #: isik/django/apps/inbound/sources.py:97
 #, python-format
@@ -4395,12 +4569,12 @@ msgstr ""
 msgid "The scheduled task's declared name."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:264
+#: isik/django/apps/common/db/richtext/markdown.py:292
 #, python-format
 msgid "The schema has no %(name)s mark for Markdown's %(role)s."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/markdown.py:256
+#: isik/django/apps/common/db/richtext/markdown.py:284
 #, python-format
 msgid "The schema has no %(name)s node for Markdown's %(role)s."
 msgstr ""
@@ -4575,12 +4749,21 @@ msgstr ""
 msgid "The version of all your settings - send it back as it is, in If-Match."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:152
+msgid "The way it's shown."
+msgstr ""
+
 #: isik/django/apps/notifications/checks.py:122
 msgid "The webhook channel signs with X-<PROJECT_NAME>-Signature - set ISIK['DJANGO']['NOTIFICATIONS']['PROJECT_NAME'], or name the header in SIGNATURE['header']."
 msgstr ""
 
 #: isik/django/apps/exports/bases.py:73
 msgid "The zip, while it's kept."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/references.py:525
+#, python-format
+msgid "There's no %(kind)s %(id)s to name."
 msgstr ""
 
 #: isik/django/apps/notifications/channels/push.py:319
@@ -4704,6 +4887,11 @@ msgstr ""
 msgid "Two permissions are called %(name)s."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/references.py:209
+#, python-format
+msgid "Two references are registered as %(kind)s."
+msgstr ""
+
 #: isik/django/apps/common/db/richtext/variables.py:86
 #, python-format
 msgid "Two variables are called %(name)s."
@@ -4738,7 +4926,7 @@ msgstr ""
 msgid "User property %(property)s is False"
 msgstr ""
 
-#: isik/django/apps/common/checks.py:461
+#: isik/django/apps/common/checks.py:463
 #, python-format
 msgid "Validators do not say whether they can hold at the column: %(names)s"
 msgstr ""
@@ -4927,6 +5115,10 @@ msgstr ""
 msgid "What the store knows the subscription by."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:153
+msgid "What to show."
+msgstr ""
+
 #: isik/django/apps/notifications/bases.py:541
 msgid "What was sent, redacted."
 msgstr ""
@@ -5052,7 +5244,7 @@ msgstr ""
 msgid "When its period ends, as the store says."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/drf.py:67
+#: isik/django/apps/common/db/richtext/drf.py:134
 msgid "When its value froze."
 msgstr ""
 
@@ -5128,6 +5320,10 @@ msgstr ""
 msgid "Where it is in being handled."
 msgstr ""
 
+#: isik/django/apps/common/db/richtext/drf.py:154
+msgid "Where it links - null for no link."
+msgstr ""
+
 #: isik/django/apps/attachments/bases.py:52
 msgid "Where its storage keeps its bytes."
 msgstr ""
@@ -5136,7 +5332,7 @@ msgstr ""
 msgid "Where its storage serves it."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/drf.py:65
+#: isik/django/apps/common/db/richtext/drf.py:132
 msgid "Where its value comes from, given for a document no row holds."
 msgstr ""
 
@@ -5181,7 +5377,7 @@ msgstr ""
 msgid "Whether it's in force for you now."
 msgstr ""
 
-#: isik/django/apps/common/db/richtext/drf.py:60
+#: isik/django/apps/common/db/richtext/drf.py:127
 msgid "Whether its value freezes."
 msgstr ""
 
@@ -5223,6 +5419,10 @@ msgstr ""
 
 #: isik/django/apps/notifications/audience/bases.py:84
 msgid "Whether the person chose this themselves, or only staff forced it."
+msgstr ""
+
+#: isik/django/apps/common/db/richtext/drf.py:155
+msgid "Whether the reader may not see what it names."
 msgstr ""
 
 #: isik/django/apps/billing/bases.py:55

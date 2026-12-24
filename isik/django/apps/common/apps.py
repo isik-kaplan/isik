@@ -2,6 +2,8 @@ import importlib
 
 from django.apps import AppConfig
 
+from isik.django.conf import django_setting
+
 
 class CommonConfig(AppConfig):
     name = "isik.django.apps.common"
@@ -19,6 +21,10 @@ class CommonConfig(AppConfig):
 
         for module in self.modules_to_initialize:
             importlib.import_module(module)
+        # The rich text references a project registers - see isik.django.apps.common.db.richtext.references.
+        references = django_setting("RICHTEXT", "REFERENCES")
+        if references:
+            importlib.import_module(references)
         # Last, so every model is final - including one that builds its own columns from a
         # `class_prepared` receiver of its own.
         install()

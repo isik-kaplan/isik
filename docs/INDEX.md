@@ -76,8 +76,8 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
   writes in the changing transaction, a per-person feed of it with snapshots, and a batched push through
   each model's own REST view (`sync` extra)
 - [django/apps/common/db/richtext.md](django/apps/common/db/richtext.md) - `RichTextField`: an editor's document in a
-  JSON column, checked against its schema - Tiptap, ProseMirror - and written to and read from Markdown (`richtext`
-  extra)
+  JSON column, checked against its schema - Tiptap, ProseMirror - and written to and read from Markdown, its variables
+  and the rows it names by reference, with the picker's endpoints (`richtext` extra)
 - [django/apps/attachments/](django/apps/attachments/README.md) - files a rich text's images show, stored once, which
   rows show which, and a sweep of the unused (`richtext` extra)
 - [django/apps/documents/](django/apps/documents/README.md) - documents edited in the database: numbered versions,

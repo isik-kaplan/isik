@@ -1,23 +1,70 @@
 """
 `RichTextSerializerField` - a rich text value in a serializer, refused as its model field's `validate()` refuses it -
 `RichTextModelSerializerMixin`, giving every `RichTextField` of a `ModelSerializer`'s model one, and
-`RichTextVariablesField`, the variables of a row's rich text:
+`RichTextVariablesField`, the variables of a row's rich text, and `RichTextReferencesField`, its references as the
+asking user sees them:
 
     class PageSerializer(RichTextModelSerializerMixin, BaseModelSerializer):
         variables = RichTextVariablesField("body")
+        references = RichTextReferencesField("body")
 
         class Meta:
             model = Page
-            fields = ["id", "body", "variables"]
+            fields = ["id", "body", "variables", "references"]
+
+A field taking references refuses naming a row the asking user may not find - a 400 on the field, each refusal
+`{"message", "code", "kind", "id"}` - writes each reference's text from its row, and gives each reader a document
+whose references read as `RichTextReferencesField` gives them: a hidden one's text never leaves the server.
 """
 
+from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import models
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
 from isik._internal.translation import gettext_lazy
+from isik.django.apps.common.db.richtext import references as referencing
 from isik.django.apps.common.db.richtext.fields import RichTextField
+
+
+def refused_items(refused):
+    """A Django `ValidationError` as a serializer's - a reference's refusal `{"message", "code", "kind", "id"}`."""
+    items = []
+    for error in refused.error_list:
+        # Formatted by its params, as Django formats it.
+        message = next(iter(error))
+        params = error.params or {}
+        if "kind" in params:
+            named = {key: params[key] for key in ("kind", "id", "show") if key in params}
+            items.append({"message": message, "code": error.code, **named})
+        else:
+            items.append(message)
+    return items
+
+
+def _asking(context):
+    request = context.get("request")
+    if request is None:
+        return AnonymousUser(), None, None
+    return request.user, request.auth, request._request
+
+
+def read_references(field, row, value, context):
+    """`value`'s references as the asking user sees them - worked out once for each row and field."""
+    user, _auth, _base = _asking(context)
+    if row is None:
+        return referencing.resolved_references(field, None, user, value)
+    try:
+        cache = row._isik_read_references
+    except AttributeError:
+        cache = row._isik_read_references = {}
+    key = (field.name, user.pk)
+    # Kept with the value it was worked out for - a row given another value is worked out again.
+    if key not in cache or cache[key][0] is not value:
+        cache[key] = (value, referencing.resolved_references(field, row, user))
+    return cache[key][1]
 
 
 class RichTextSerializerField(serializers.JSONField):
@@ -36,14 +83,34 @@ class RichTextSerializerField(serializers.JSONField):
         if self.model_field is None:
             self.model_field = parent.Meta.model._meta.get_field(self.source)
 
+    # The row its value was last read from - its frozen references are its own.
+    _row = None
+
+    def get_attribute(self, instance):
+        self._row = instance if isinstance(instance, models.Model) else None
+        return super().get_attribute(instance)
+
+    def to_representation(self, value):
+        value = super().to_representation(value)
+        if not self.model_field.takes_references:
+            return value
+        return referencing.as_read(
+            self.model_field, value, read_references(self.model_field, self._row, value, self.context)
+        )
+
     def run_validation(self, data=serializers.empty):
         value = super().run_validation(data)
         if value is None:
             return value
         try:
             self.model_field.validate(value, None)
+            if self.model_field.takes_references:
+                user, auth, base = _asking(self.context)
+                # A list's update - or a field with no serializer - has no stored value of its own.
+                stored = getattr(getattr(self.parent, "instance", None), self.model_field.attname, None)
+                value = referencing.prepared_value(self.model_field, value, user, stored=stored, auth=auth, base=base)
         except DjangoValidationError as refused:
-            raise serializers.ValidationError(refused.messages) from refused
+            raise serializers.ValidationError(refused_items(refused)) from refused
         return value
 
 
@@ -77,3 +144,25 @@ class RichTextVariablesField(serializers.Field):
 
     def to_representation(self, row):
         return row._meta.get_field(self.rich_text).variable_values(row)
+
+
+class RichTextReferenceSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    id = serializers.CharField()
+    show = serializers.CharField(help_text=gettext_lazy("The way it's shown."))
+    text = serializers.CharField(help_text=gettext_lazy("What to show."))
+    href = serializers.CharField(allow_null=True, help_text=gettext_lazy("Where it links - null for no link."))
+    hidden = serializers.BooleanField(help_text=gettext_lazy("Whether the reader may not see what it names."))
+
+
+@extend_schema_field(RichTextReferenceSerializer(many=True))
+class RichTextReferencesField(serializers.Field):
+    """The references of the row's rich text field `field_name`, as the asking user sees them - read-only."""
+
+    def __init__(self, field_name, **kwargs):
+        self.rich_text = field_name
+        super().__init__(source="*", read_only=True, **kwargs)
+
+    def to_representation(self, row):
+        field = row._meta.get_field(self.rich_text)
+        return read_references(field, row, getattr(row, field.attname), self.context)

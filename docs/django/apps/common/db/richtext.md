@@ -64,7 +64,7 @@ schema's `variable` node, with `name`, `value` and `source` attributes, each def
 - `snapshot` - its value frozen the first time the row is saved with `snapshot_when(row)` true, or
   `field.freeze(row)` is called, and kept from then on.
 
-A field with a variable that freezes adds a companion column, `<field>_variables` - `{"frozen_at": ..., "values":
+A field with a variable that freezes - or taking references with `snapshot_when` - adds a companion column, `<field>_variables` - `{"frozen_at": ..., "values":
 {name: value}}`, a `JSONField` written as the row is saved with it (a `save(update_fields=...)` leaving it out freezes
 nothing) - and needs `snapshot_when`. Each frozen value is a JSON value (dates and decimals as Django's JSON encoder
 writes them).
@@ -76,10 +76,136 @@ writes them).
   value as it froze, else its value for the row; with `row` None, one with a `source` has no value.
 - `field.render_json(row, value=None)` - `value` (unset, the row's) with each variable node's `value` and `source`
   given - still a document of its format, for an editor to render. `row` None renders a document no row holds.
-- `field.render_markdown(row)`, `field.render_text(row)` - the row's document with each value in its place; a
-  variable with no value is `{{name}}`.
+- `field.render_markdown(row, reader=None)`, `field.render_text(row, reader=None)` - the row's document with each
+  value in its place; a variable with no value is `{{name}}`.
 - `RichTextVariablesField(field_name)` (`isik.django.apps.common.db.richtext.drf`) - a read-only serializer field
   giving `variable_values(row)`.
+
+## References
+
+A document names rows of registered models - a person, a document - each as an inline `reference` node:
+
+```json
+{"type": "reference", "attrs": {"kind": "document", "id": "0190...", "show": "link", "text": "Privacy Policy"}}
+```
+
+The node holds the kind, the row's id (always a string), the way it's shown and its last known text - never an
+address, and nothing else: a node with any other attribute is refused (`invalid_reference`).
+
+```python
+from isik.django.apps.common.db.richtext.references import Link, Mention, Reference, Referenced, Show, referenceable
+
+
+@referenceable("document", label=_("Document"))
+class DocumentReference(Reference):
+    model = Document
+    search = ["title", "key"]
+    shows = {
+        "link": Show(lambda document: Link(document.title, document.url), label=_("Title, linked")),
+        "version": Show(lambda document: document.current_version().label, label=_("Version number")),
+    }
+
+    def queryset(self, user):
+        return Document.objects.filter(published=True)
+
+
+@referenceable("person", label=_("Person"))
+class PersonReference(Reference):
+    viewset = UserViewSet
+    filters = {"is_active": "true"}
+    hidden_text = _("Someone")
+    shows = {"name": lambda person: person.get_full_name()}
+
+    def hint(self, person):
+        return person.email
+
+
+body = RichTextField(
+    references=["document", Referenced("person", mention=["@", Mention("[[", closes="]]")])],
+    snapshot_when=lambda text: text.version.status == Status.PUBLISHED,
+)
+```
+
+The module `ISIK['DJANGO']['RICHTEXT']['REFERENCES']` names - a dotted path - is imported once every app is ready,
+registering its kinds. A `Reference`'s parts are each a default a subclass replaces:
+
+| part | default | what it is |
+|---|---|---|
+| `model` | its viewset's queryset's | the model it names rows of |
+| `queryset(user)` | nobody finds anything | the rows `user` may find - wins over `viewset` |
+| `viewset` | none | a viewset of the project's whose `list` decides who finds what (below) |
+| `filters` | none | that viewset's filters, fixed - a writer can't lift them |
+| `search` | the viewset's `search_fields` | field names searched (`icontains`) for what's typed |
+| `shows` | - | each way a row is shown, by key: a `Show` of a function of the row giving its text, a `Link(text, href)`, or None for nothing yet; a bare function is a `Show` labelled by its name. The first is the default |
+| `mention` | `"@"` | how a writer types one: a string, `Mention(opens, closes=None)`, or a list |
+| `hidden_text` | none | the text a reader who may not see the row gets instead of its last known one |
+| `visible(reader, targets)` | the rows `reader` may find | which rows a reader sees shown - or override `visible_to(reader, target)` for one at a time |
+| `resolve(ids)` | one query | `{str(pk): row}` of the rows that exist |
+| `text(target)`, `hint(target)` | its first show's text; none | a row's line in a search, and a second one telling two apart |
+
+`RichTextField(references=...)` names the kinds a field takes - kinds, `Referenced(kind, mention=, filters=,
+narrow=)` for a field's own terms (its own mentions, more fixed filters, `narrow(queryset, user)`), or
+`EVERY_REFERENCE`. A `Show(..., frozen=False)` is always the row's as it is now; any other show of a field with
+`snapshot_when` freezes.
+
+### Who finds what
+
+A reference with `viewset` asks that viewset's `list` as the writer: its `initial()` runs - authentication, its
+permissions, any guard a project put there - all but its throttles, then `filter_queryset(get_queryset())` with its
+search and filters. A `NotFound`, `PermissionDenied` or `NotAuthenticated` means the writer finds none of that kind;
+any other error surfaces. The viewset runs under the asking request's address, so one reading a key from it -
+`/projects/<pk>/members/` - can't be named: a reference to it uses `queryset(user)`.
+
+### Saving
+
+`prepared_value(field, value, user, stored=None)` refuses naming a row the writer may not find and writes each
+reference's text from its row. Only a (kind, id, show) new against `stored` is checked, so a colleague's document stays
+saveable; one the writer may not find keeps its stored text, and showing it another way names it anew. Each refusal
+is a `ValidationError` with `params` `kind` and `id`: `reference_not_found` - a row missing or not findable alike -
+`unknown_kind`, `unknown_show`. `full_clean()` checks the nodes' shape, kind and show alone - it has no user.
+
+A field with `snapshot_when` freezes each frozen show's text and address into its companion column, `"references":
+[{kind, id, show, text, href}]` beside `"values"`, as it freezes variables. A show that gives None or raises when its
+row would freeze refuses the save, and `full_clean()`, with `nothing_to_freeze` (`params` `kind`, `id`, `show`).
+
+### Reading
+
+`field.resolved_references(row, reader=None)` - each distinct (kind, id, show), `{kind, id, show, text, href,
+hidden}`, as `reader` (unset, anonymous) sees it. A row the reader may see is its show now, or as it froze. One they
+may not - or that's gone - is its last known text, unlinked, or `hidden_text` with `hidden: true`. An address is an
+http(s) one or a path of this site, refused otherwise when a show gives one. `field.render_markdown(row, reader)` and
+`field.render_text(row, reader)` read the same way.
+
+`to_markdown(value)` writes each reference as its text, linked where `references=` (resolved) link it;
+`to_markdown(value, round_trip=True)` writes `[text](ref:kind/id#show)`, each part percent-encoded, which
+`from_markdown()` reads back to one - it passes the same refusal as a node through `prepared_value()`.
+
+### Over REST
+
+- `RichTextSerializerField` refuses and writes references as `prepared_value()` does, for the asking user, each
+  refusal `{"message", "code", "kind", "id"}` (and `"show"`); it gives each reader a document whose references read as
+  they see them - a hidden one's stored text never leaves the server.
+- `RichTextReferencesField(field_name)` - a read-only serializer field giving `resolved_references(row, reader)`.
+- `ReferenceViewSet` (`isik.django.apps.common.db.richtext.references_drf`) - the picker's endpoints, routed by the
+  project (`router.register("references", ReferenceViewSet, basename="reference")`); `permission_classes` a signed-in
+  user, `page_size` DRF's `PAGE_SIZE` unless set:
+
+```
+GET references/?field=app_label.Model.field
+    [{"kind", "label", "mentions": [{"opens", "closes"}], "shows": [{"key", "label"}], "filters": [{"name", "label"}]}]
+GET references/search/?field=&q=&kind=&kind=&cursor=&<kind>.<filter>=
+    {"groups": [{"kind", "label", "shows", "results": [{"id", "text", "hint"?}], "next"}]}
+GET references/<kind>/<id>/?field=
+    {"shows": [{"key", "label", "text", "href"}]}
+```
+
+A kind the writer may not list is left out of the kinds, and searched by hand gives an empty group. `filters` are the
+viewset's filterset's, less those fixed; a name a kind doesn't list is a 400. A cursor pages one kind.
+
+`isik.E037` refuses a reference that names no model, shows nothing, searches nothing or a field its model hasn't,
+fixes a filter its viewset doesn't declare, or names a viewset with no `list` or another model; a mention opening or
+closing with nothing, a space, `{{` or `}}`; a field taking a kind not registered, closing a mention with what opens
+one, or whose schema has no `reference` node. `isik.W011` warns of a reference nobody can find a row of.
 
 ## Formats
 
@@ -89,8 +215,8 @@ to:
 | method | what it does |
 |---|---|
 | `check(doc)` | raises `ValidationError` unless `doc` is a document of the format |
-| `to_markdown(doc)` | `doc` as Markdown - `ValueError` on what has no Markdown form, never dropping it |
-| `from_markdown(text, variables=())` | the document the Markdown `text` is - each `{{name}}` of `variables` a variable |
+| `to_markdown(doc, references=None, round_trip=False)` | `doc` as Markdown - `ValueError` on what has no Markdown form, never dropping it; references as their text, linked where `references` link them, or `[text](ref:kind/id#show)` for the round trip |
+| `from_markdown(text, variables=())` | the document the Markdown `text` is - each `{{name}}` of `variables` a variable, each `[text](ref:kind/id#show)` a reference |
 | `to_text(doc)` | its plain text, each block a paragraph - for search and a plain download |
 | `references(doc, kind)` | `"attachment"`: each attachment its images show; a node's name: each such node's `id` (`"mention"`) |
 | `variables(doc)` | the name of each variable it shows - None for one naming none |

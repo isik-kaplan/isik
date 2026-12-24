@@ -56,6 +56,7 @@ else in `ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - i
 | Check.PERMISSIONS          | isik.E034              | declared permissions that can't be a vocabulary              |
 | Check.BILLING              | isik.E035              | a billing setting the app can't work with                    |
 | Check.EXPORTS              | isik.E036              | an export that can't be written or leaves data out or in     |
+| Check.REFERENCES           | isik.E037, isik.W011   | a rich text reference that can't work, or finds nothing     |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -116,6 +117,7 @@ class Check(Enum):
     PERMISSIONS = "permissions"
     BILLING = "billing"
     EXPORTS = "exports"
+    REFERENCES = "references"
 
 
 class CheckOption(Enum):
@@ -741,6 +743,33 @@ def every_rich_text_field_can_work(options, **kwargs):
     """A rich text field checks each document against its format, and writes the attachments it shows."""
     hint = _("See RichTextField (isik.django.apps.common.db.richtext).")
     return [Error(problem, hint=hint, id="isik.E032") for problem in rich_text_problems()]
+
+
+def reference_problems():
+    """Each registered rich text reference, and each field taking references, that can't work - one sentence each."""
+    fields = sys.modules.get("isik.django.apps.common.db.richtext.fields")
+    if fields is None:
+        return []
+    from isik.django.apps.common.db.richtext.references import declaration_problems, field_problems
+
+    problems = declaration_problems()
+    for model in apps.get_models():
+        for field in model._meta.fields:
+            if isinstance(field, fields.RichTextField) and field.takes_references:
+                problems.extend(field_problems(f"{model._meta.label}.{field.name}", field))
+    return problems
+
+
+@isik_check(Check.REFERENCES, Tags.models)
+def every_reference_can_work(options, **kwargs):
+    """A rich text reference can be found, searched and shown - and a field taking it can be typed in."""
+    hint = _("See references.py (isik.django.apps.common.db.richtext).")
+    found = [Error(problem, hint=hint, id="isik.E037") for problem in reference_problems()]
+    if "isik.django.apps.common.db.richtext.references" in sys.modules:
+        from isik.django.apps.common.db.richtext.references import declaration_warnings
+
+        found.extend(Warning(warning, hint=hint, id="isik.W011") for warning in declaration_warnings())
+    return found
 
 
 @isik_check(Check.META_INHERITANCE, Tags.models)

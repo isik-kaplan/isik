@@ -94,6 +94,26 @@
    },
    "selectable": true
   },
+  "reference": {
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "attrs": {
+    "kind": {
+     "default": null
+    },
+    "id": {
+     "default": null
+    },
+    "show": {
+     "default": null
+    },
+    "text": {
+     "default": null
+    }
+   },
+   "selectable": true
+  },
   "hardBreak": {
    "group": "inline",
    "inline": true,

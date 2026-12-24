@@ -19,4 +19,8 @@ def test_ready_imports_every_module_in_modules_to_initialize():
     with patch("isik.django.apps.common.apps.importlib.import_module") as import_module:
         app_config.ready()
 
-    assert import_module.call_args_list == [call(module) for module in CommonConfig.modules_to_initialize]
+    assert import_module.call_args_list == [
+        *[call(module) for module in CommonConfig.modules_to_initialize],
+        # The test project's rich text references, ISIK['DJANGO']['RICHTEXT']['REFERENCES'].
+        call("tests.testapp.references"),
+    ]

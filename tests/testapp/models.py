@@ -43,6 +43,7 @@ from isik.django.apps.common.db import (
 from isik.django.apps.common.db.concurrency import ConcurrencyParts, ConcurrencyToken
 from isik.django.apps.common.db.constraints import as_condition, no_database_form, python_only_validator
 from isik.django.apps.common.db.richtext import RichTextField, Variable
+from isik.django.apps.common.db.richtext.references import Mention, Referenced
 from isik.django.apps.common.db.scopes import ScopedForeignKey, ScopedModel
 from isik.django.apps.common.fields.generic_foreign_key import AutoGenericForeignKey
 from isik.django.apps.common.forcing import declare_force_source
@@ -1083,6 +1084,20 @@ class Brochure(UUIDPrimaryKeyModel):
         blank=True,
         help_text="Its cover image.",
         db_comment="The attachment its cover shows.",
+    )
+
+
+class Memo(UUIDPrimaryKeyModel):
+    """A row whose rich text names widgets and people - its shows frozen as it's published."""
+
+    published = models.BooleanField(default=False, help_text="Whether it's published.", db_comment="Published.")
+    body = RichTextField(
+        references=["widget", Referenced("person", mention=[Mention("@"), Mention("[[", closes="]]")])],
+        snapshot_when=lambda memo: memo.published,
+        null=True,
+        blank=True,
+        help_text="Its text.",
+        db_comment="Its text, as the editor's JSON.",
     )
 
 
