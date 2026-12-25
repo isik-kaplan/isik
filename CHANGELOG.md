@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-25
+
+### Added
+
+- Typed references: `Typed(pattern, field=)` or `Typed(pattern, find=)` as a `Reference`'s `typed` - or a field's own,
+  `Referenced(kind, typed=)` - a pattern a writer types whole, `ORD-1042`, to name a row without a pick. Held to what
+  Python and JavaScript read alike and match in linear time: literals, classes, alternation, groups and repeats, each
+  choice decided by the next character; `typed.javascript` is the pattern rewritten for `new RegExp(..., "u")`.
+- `POST references/typed/?field=` with `{"texts": [...]}` - each text naming one row the writer may find, at most the
+  viewset's `typed_limit`, which a project sets. `GET references/` gives each kind's `typed` patterns.
+- Each filter in `GET references/` gives its `type` (`"choice"`, `"boolean"`, `"text"`), whether it takes `multiple`
+  values, and a choice's own `choices` - null for a choice of rows.
+
+### Changed
+
+- `writer_filters()` gives each filter's terms, `{"label", "type", "multiple", "choices"}`, not its label alone.
+
 ## [0.81.0] - 2026-12-25
 
 ### Added

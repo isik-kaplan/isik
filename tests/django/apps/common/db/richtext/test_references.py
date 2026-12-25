@@ -73,6 +73,15 @@ def gadget(alice):
 
 
 class TestDeclaring:
+    def test_a_function_declared_static_is_the_function(self):
+        def when(row):
+            return True
+
+        declared = type("Static", (Reference,), {"when": staticmethod(when), "on_delete": when})()
+
+        assert declared.declared("when") is when
+        assert declared.declared("on_delete") is when
+
     def test_a_show_of_no_function_is_refused(self):
         with pytest.raises(ImproperlyConfigured) as refused:
             Show("title")
@@ -361,8 +370,13 @@ class TestFinding:
 
     def test_the_filters_a_writer_may_pass(self, alice):
         assert referencing.writer_filters(PERSON, alice) == {
-            "is_staff": "Staff status",
-            "date_joined__gte": "Date joined is greater than or equal to",
+            "is_staff": {"label": "Staff status", "type": "boolean", "multiple": False, "choices": None},
+            "date_joined__gte": {
+                "label": "Date joined is greater than or equal to",
+                "type": "text",
+                "multiple": False,
+                "choices": None,
+            },
         }
         terms = Referenced("person", filters={"is_staff": "x", "date_joined__gte": "x"})
         assert referencing.writer_filters(PERSON, alice, terms) == {}

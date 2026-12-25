@@ -4,16 +4,23 @@
     router.register("references", ReferenceViewSet, basename="reference")
 
     GET references/?field=app_label.Model.field
-        [{"kind", "label", "mentions": [{"opens", "closes"}], "shows": [{"key", "label"}],
-          "filters": [{"name", "label"}]}]
+        [{"kind", "label", "mentions": [{"opens", "closes"}], "typed": [{"pattern"}], "shows": [{"key", "label"}],
+          "filters": [{"name", "label", "type", "multiple", "choices": [{"value", "label"}] | null}]}]
     GET references/search/?field=&q=&kind=&kind=&cursor=&<kind>.<filter>=
         {"groups": [{"kind", "label", "shows": [...], "results": [{"id", "text", "hint"?}], "next"}]}
     GET references/<kind>/<id>/?field=
         {"shows": [{"key", "label", "text", "href"}]}
+    POST references/typed/?field=  {"texts": [...]}
+        {"matches": [{"text", "kind", "id", "show", "shown": {"text", "href"}}]}
 
 Each answer holds only what the asking user may find - a kind whose viewset refuses them is left out of the kinds,
 and searched by hand gives an empty group. Search pages are `page_size` long - unset, DRF's `PAGE_SIZE`. Who may
 ask is `permission_classes`, a signed-in user unless the project sets its own.
+
+A kind's `typed` patterns are for `new RegExp(pattern, "u")`, each matched against a whole text the writer typed.
+`typed/` answers each of its `texts` - at most `typed_limit`, which a project sets to post it - that names exactly one
+row the user may find, by a pattern matching it whole; a text naming none, several, or rows of two kinds is left out,
+`show` the kind's first and `shown` that show's text and address.
 """
 
 from django.apps import apps
@@ -48,15 +55,32 @@ class ReferenceShowSerializer(serializers.Serializer):
     label = serializers.CharField()
 
 
+class ReferenceTypedSerializer(serializers.Serializer):
+    pattern = serializers.CharField(
+        help_text=gettext_lazy('For new RegExp(pattern, "u"), matched against a whole text.')
+    )
+
+
+class ReferenceChoiceSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
 class ReferenceFilterSerializer(serializers.Serializer):
     name = serializers.CharField(help_text=gettext_lazy("Passed to a search as <kind>.<name>."))
     label = serializers.CharField()
+    type = serializers.ChoiceField(["choice", "boolean", "text"])
+    multiple = serializers.BooleanField(help_text=gettext_lazy("Whether it takes several values."))
+    choices = ReferenceChoiceSerializer(
+        many=True, allow_null=True, help_text=gettext_lazy("A choice's values - null where it isn't one, or its rows'.")
+    )
 
 
 class ReferenceKindSerializer(serializers.Serializer):
     kind = serializers.CharField()
     label = serializers.CharField()
     mentions = ReferenceMentionSerializer(many=True)
+    typed = ReferenceTypedSerializer(many=True)
     shows = ReferenceShowSerializer(many=True, help_text=gettext_lazy("The first is the default."))
     filters = ReferenceFilterSerializer(many=True)
 
@@ -94,11 +118,33 @@ class ReferenceTargetSerializer(serializers.Serializer):
     shows = ReferenceShownSerializer(many=True)
 
 
+class ReferenceTextsSerializer(serializers.Serializer):
+    texts = serializers.ListField(child=serializers.CharField(trim_whitespace=False, allow_blank=True))
+
+
+class ReferenceSeenSerializer(serializers.Serializer):
+    text = serializers.CharField(allow_null=True)
+    href = serializers.CharField(allow_null=True)
+
+
+class ReferenceMatchSerializer(serializers.Serializer):
+    text = serializers.CharField(help_text=gettext_lazy("The text as it was sent."))
+    kind = serializers.CharField()
+    id = serializers.CharField()
+    show = serializers.CharField()
+    shown = ReferenceSeenSerializer()
+
+
+class ReferenceMatchesSerializer(serializers.Serializer):
+    matches = ReferenceMatchSerializer(many=True)
+
+
 class ReferenceViewSet(BaseViewSet):
     """See the module."""
 
     permission_classes = [IsAuthenticated]
     page_size = None
+    typed_limit = None
     # It pages and searches each kind itself, by its own rules.
     filter_backends = []
     pagination_class = None
@@ -142,8 +188,9 @@ class ReferenceViewSet(BaseViewSet):
                         {"opens": mention.opens, "closes": mention.closes}
                         for mention in referencing.field_mentions(reference, terms)
                     ],
+                    "typed": [{"pattern": each.javascript} for each in referencing.field_typed(reference, terms)],
                     "shows": self._shows(reference),
-                    "filters": [{"name": name, "label": label} for name, label in filters.items()],
+                    "filters": [{"name": name, **terms} for name, terms in filters.items()],
                 }
             )
         return Response(kinds)
@@ -252,3 +299,24 @@ class ReferenceViewSet(BaseViewSet):
             seen = referencing.shown(reference, key, row) or {"text": None, "href": None}
             shows.append({"key": key, "label": str(show.label), **seen})
         return Response({"shows": shows})
+
+    @extend_schema(parameters=[FIELD], request=ReferenceTextsSerializer, responses=ReferenceMatchesSerializer)
+    @action(detail=False, methods=["post"])
+    def typed(self, request):
+        field = self._field()
+        if not self.typed_limit:
+            raise ImproperlyConfigured(_("ReferenceViewSet answers at most typed_limit texts at once - set it."))
+        given = ReferenceTextsSerializer(data=request.data)
+        given.is_valid(raise_exception=True)
+        texts = given.validated_data["texts"]
+        if len(texts) > self.typed_limit:
+            raise ValidationError({"texts": [_("At most %(limit)d texts at once.") % {"limit": self.typed_limit}]})
+        matches = []
+        for text, (kind, row) in referencing.typed_matches(
+            field, dict.fromkeys(texts), request.user, **self._asking()
+        ).items():
+            reference = referencing.references[kind]
+            show = next(iter(reference.declared_shows()))
+            seen = referencing.shown(reference, show, row) or {"text": None, "href": None}
+            matches.append({"text": text, "kind": kind, "id": str(row.pk), "show": show, "shown": seen})
+        return Response({"matches": matches})

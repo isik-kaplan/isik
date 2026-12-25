@@ -139,6 +139,7 @@ registering its kinds. A `Reference`'s parts are each a default a subclass repla
 | `matching(rows, q)` | `search`'s fields | the rows a search for `q` finds - a reference with it searches its rows itself |
 | `shows` | - | each way a row is shown, by key: a `Show` of a function of the row giving its text, a `Link(text, href)`, or None for nothing yet; a bare function is a `Show` labelled by its name. The first is the default |
 | `mention` | `"@"` | how a writer types one: a string, `Mention(opens, closes=None)`, or a list |
+| `typed` | none | a `Typed`, or a list: a pattern that, typed whole, names a row without a pick (below) |
 | `hidden_text` | none | the text a reader who may not see the row gets instead of its last known one |
 | `visible(reader, targets)` | the rows `reader` may find | which rows a reader sees shown - or override `visible_to(reader, target)` for one at a time |
 | `resolve(ids)` | one query | `{str(pk): row}` of the rows that exist |
@@ -148,12 +149,40 @@ registering its kinds. A `Reference`'s parts are each a default a subclass repla
 | `act_again` | `False` | whether naming a row anew runs its actions again |
 | `on_delete` | `OnDelete.KEEP` | deleting a row a text names: kept, `OnDelete.REFUSE`d, or a function of the target and its uses |
 
-`RichTextField(references=...)` names the kinds a field takes - kinds, `Referenced(kind, mention=, filters=,
-narrow=)` for a field's own terms (its own mentions, more fixed filters, `narrow(queryset, user)`), or
+`RichTextField(references=...)` names the kinds a field takes - kinds, `Referenced(kind, mention=, typed=, filters=,
+narrow=)` for a field's own terms (its own mentions and typed patterns, more fixed filters, `narrow(queryset, user)`), or
 `EVERY_REFERENCE`. A `Show(..., frozen=False)` is always the row's as it is now; any other show of a field with
 `snapshot_when` freezes. `RichTextField(language=lambda text: text.language)` - a function of the row giving a
 language code - works its shows out in the row's language as it saves, freezes and is read, a text per language
 showing a translated title in its own; unset, the active language.
+
+### Typed
+
+`Typed(pattern, field=)` or `Typed(pattern, find=)` (`isik.django.apps.common.db.richtext.typed`) - a pattern a writer
+types whole, `ORD-1042`, to name a row without picking it:
+
+```python
+typed = Typed(r"ORD-([0-9]+)", field="number")
+typed = Typed(r"~[a-z]+", find=lambda rows, texts: [(text, row) for row in rows for text in texts if ...])
+```
+
+`field` names a field of the kind's model: the pattern's group 1 - the whole match, without a group - goes through
+that field's `clean()` and is looked up there, so `ORD-01042` finds number 1042, and a value the field refuses (one its
+column can't hold among them) finds nothing. `find(rows, texts)` is given the rows the writer may find and the texts
+the pattern matched, and gives a `(text, row)` pair for each row a text names. A text naming no row, several, or rows of
+two kinds names none.
+
+The pattern runs in Python on the server and in JavaScript in the editor, so `Typed` refuses one that the two read
+differently or that could match slowly: it holds literals, classes (`[...]`, ranges, `^`), alternation, groups -
+numbered, or `(?:...)` - and repeats, lazy ones too. No `.`, class escapes such as `\d`, anchors, lookarounds,
+backreferences, named groups or flags; nothing that can match empty text. And at each choice it makes - a repeat going
+on or stopping, which alternative it is in - the next character decides: `[0-9]{1,5}[0-9]{1,5}`, `(a+)+` and
+`x(?:a|b)?b` are refused, each refusal naming the part at fault, and a text is matched in time linear in its length.
+`typed.javascript` is the pattern rewritten for `new RegExp(javascript, "u")`, each literal written as JavaScript
+reads it.
+
+The editor finds the texts: a whole token, with `_`, `-` and `@` beside it - and `.` or `,` before a digit - counting
+as part of it, so `ORD-10-5` names nothing unless a pattern takes it whole.
 
 ### Who finds what
 
@@ -201,24 +230,39 @@ http(s) one or a path of this site, refused otherwise when a show gives one. `fi
   user. isik's `exception_handler` gives a refusal's items as they are.
 - `ReferenceViewSet` (`isik.django.apps.common.db.richtext.references_drf`) - the picker's endpoints, routed by the
   project (`router.register("references", ReferenceViewSet, basename="reference")`); `permission_classes` a signed-in
-  user, `page_size` DRF's `PAGE_SIZE` unless set:
+  user, `page_size` DRF's `PAGE_SIZE` unless set, and `typed_limit` - set by the project - the most texts `typed/`
+  takes at once:
 
 ```
 GET references/?field=app_label.Model.field
-    [{"kind", "label", "mentions": [{"opens", "closes"}], "shows": [{"key", "label"}], "filters": [{"name", "label"}]}]
+    [{"kind", "label", "mentions": [{"opens", "closes"}], "typed": [{"pattern"}], "shows": [{"key", "label"}],
+      "filters": [{"name", "label", "type", "multiple", "choices": [{"value", "label"}] | null}]}]
 GET references/search/?field=&q=&kind=&kind=&cursor=&<kind>.<filter>=
     {"groups": [{"kind", "label", "shows", "results": [{"id", "text", "hint"?}], "next"}]}
 GET references/<kind>/<id>/?field=
     {"shows": [{"key", "label", "text", "href"}]}
+POST references/typed/?field=  {"texts": [...]}
+    {"matches": [{"text", "kind", "id", "show", "shown": {"text", "href"}}]}
 ```
 
-Each answer is typed in the OpenAPI schema - `ReferenceKind`, `ReferenceMention`, `ReferenceShow`, `ReferenceFilter`,
-`ReferenceSearch`, `ReferenceGroup`, `ReferenceOption`, `ReferenceTarget`, `ReferenceShown`. A kind the writer may not
+Each answer is typed in the OpenAPI schema - `ReferenceKind`, `ReferenceMention`, `ReferenceTyped`, `ReferenceShow`,
+`ReferenceFilter`, `ReferenceChoice`, `ReferenceSearch`, `ReferenceGroup`, `ReferenceOption`, `ReferenceTarget`,
+`ReferenceShown`, `ReferenceTexts`, `ReferenceMatches`, `ReferenceMatch`, `ReferenceSeen`. A kind the writer may not
 list is left out of the kinds, and searched by hand gives an empty group. `filters` are the
 viewset's filterset's, less those fixed; a name a kind doesn't list is a 400. A cursor pages one kind.
 
+A filter's `type` is `"choice"` - a `ChoiceFilter`, `TypedChoiceFilter`, a multiple one (`"multiple": true`), and
+those of rows: `ModelChoiceFilter`, `ModelMultipleChoiceFilter`, `AllValuesFilter`, `AllValuesMultipleFilter` -
+`"boolean"` for a `BooleanFilter`, passed `true` or `false`, and `"text"` for any other. `choices` are a choice's own,
+read from a filterset built for the asking request - a callable's read anew, `null_label`'s among them as `"null"`,
+groups flattened, the empty one left out; a choice of rows has none (`null`), as its rows may be many or the writer's
+to not see. `typed/` answers each of `texts` - at most `typed_limit`, a 400 past it, and a text sent twice answered
+once - that names one row the writer may find through a kind's `typed`, `text` as sent, `show` the kind's first and
+`shown` its text and address (both null where it shows nothing yet). Each pattern that matched a text is one query.
+
 `isik.E037` refuses a reference that names no model, shows nothing, searches nothing or a field its model hasn't,
-fixes a filter its viewset doesn't declare, or names a viewset with no `list` or another model; a mention opening or
+fixes a filter its viewset doesn't declare, types by what isn't a `Typed` or looks a pattern up in a field its model
+hasn't, or names a viewset with no `list` or another model; a mention opening or
 closing with nothing, a space, `{{` or `}}`; a field taking a kind not registered, closing a mention with what opens
 one, or whose schema has no `reference` node; a `when` or `on_delete` that's neither its enum nor a function, a
 reference acting on uses without `isik.django.apps.references` installed, and one acting once a field freezes that never

@@ -22,6 +22,8 @@ A `Reference` is the kind's declaration, each part a default a subclass replaces
 - `shows` - each way a row is shown, by key, a `Show` of a function of the row giving its text or a `Link(text,
   href)` - a bare function is a `Show` labelled by its name. The first is the default.
 - `mention` - how a writer types one: `"@"`, `Mention("[[", closes="]]")`, or a list of them.
+- `typed` - a `Typed`, or a list of them: a pattern that, typed whole, names a row without a pick, the row looked up
+  in a field - `Typed(r"ORD-([0-9]+)", field="number")` - or by `find(rows, texts)`. See `typed`.
 - `visible(reader, targets)` - which of the rows a reader may see shown, by default those they may find - or
   `visible_to(reader, target)` for one at a time. A reader who may not gets the node's last known text, unlinked -
   or `hidden_text`, where that is set, so a confidential title never reaches them.
@@ -57,6 +59,7 @@ from django.http import Http404, HttpRequest, QueryDict
 from django.utils import translation
 
 from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.richtext.typed import Typed, typed_of
 
 
 NODE = "reference"
@@ -152,13 +155,14 @@ class Show:
 
 class Referenced:
     """
-    A field's own terms for one kind it takes: `mention` instead of the kind's, `filters` fixed on top of the kind's,
-    and `narrow(queryset, user)` - the rows the writer may find, narrowed for this field.
+    A field's own terms for one kind it takes: `mention` and `typed` instead of the kind's, `filters` fixed on top
+    of the kind's, and `narrow(queryset, user)` - the rows the writer may find, narrowed for this field.
     """
 
-    def __init__(self, kind, *, mention=None, filters=None, narrow=None):
+    def __init__(self, kind, *, mention=None, typed=None, filters=None, narrow=None):
         self.kind = kind
         self.mention = mention
+        self.typed = typed
         self.filters = dict(filters or {})
         self.narrow = narrow
 
@@ -183,6 +187,7 @@ class Reference:
     search = None
     shows = {}
     mention = "@"
+    typed = None
     hidden_text = None
     when = None
     act_again = False
@@ -225,7 +230,7 @@ class Reference:
         if moment is Moment.SAVE:
             return True
         if moment is Moment.SNAPSHOT:
-            return getattr(row, field.snapshot_name, None) is not None
+            return getattr(row, field.snapshot_name) is not None
         return bool(moment(row))
 
     @property
@@ -405,6 +410,39 @@ def field_mentions(reference, terms):
     return mentions_of(terms.mention) if terms.mention is not None else reference.mentions()
 
 
+def field_typed(reference, terms):
+    """The `Typed`s a field's writer types `reference`'s rows by - its `terms`' own, else the kind's."""
+    return typed_of(terms.typed if terms.typed is not None else reference.typed)
+
+
+def typed_matches(field, texts, user, *, auth=None, base=None):
+    """
+    {text: (kind, row)} of each of `texts` that names exactly one row `user` may find, through a `Typed` of a kind
+    `field` takes - one matching it whole. A text naming no row, several, or rows of two kinds is left out.
+    """
+    named = {}
+    for kind, terms in taken(field).items():
+        reference = references[kind]
+        for typed in field_typed(reference, terms):
+            matches = {}
+            for text in texts:
+                match = typed.compiled.fullmatch(text) if "\x00" not in text else None
+                if match is not None:
+                    matches[text] = match
+            if not matches:
+                continue
+            rows = findable(reference, user, terms=terms, auth=auth, base=base)
+            for text, row in typed.pairs(rows, matches):
+                named.setdefault(text, {})[(kind, str(row.pk))] = row
+    found = {}
+    for text in texts:
+        rows = named.get(text, {})
+        if len(rows) == 1:
+            (((kind, _id), row),) = rows.items()
+            found[text] = (kind, row)
+    return found
+
+
 def node_problems(field, doc):
     """What's wrong with `doc`'s reference nodes for `field`, as `ValidationError`s - their shape, kind and show."""
     problems = []
@@ -545,8 +583,8 @@ def findable(reference, user, *, terms=None, q=None, filters=None, ids=None, aut
 
 def writer_filters(reference, user, terms=None, *, auth=None, base=None):
     """
-    {name: label} of the filters a writer may pass for `reference` - its viewset's filterset's, less those it and the
-    field fix. None where the viewset refuses the user.
+    {name: `{"label", "type", "multiple", "choices"}`} of the filters a writer may pass for `reference` - its viewset's
+    filterset's, less those it and the field fix. None where the viewset refuses the user. See `filter_terms()`.
     """
     if reference.viewset is None or reference.finds_by_queryset():
         return {}
@@ -557,14 +595,37 @@ def writer_filters(reference, user, terms=None, *, auth=None, base=None):
     filterset = filterset_of(view, rows)
     if filterset is None:
         return {}
-    from django_filters.utils import label_for_filter
-
     fixed = fixed_filters(reference, terms)
-    return {
-        name: str(each.label or label_for_filter(filterset._meta.model, each.field_name, each.lookup_expr))
-        for name, each in filterset.base_filters.items()
-        if name not in fixed
-    }
+    built = filterset(request=view.request)
+    return {name: filter_terms(each) for name, each in built.filters.items() if name not in fixed}
+
+
+def filter_terms(each):
+    """
+    A filter's terms for a writer's control - its `label`; its `type`, "choice", "boolean" or "text"; whether it takes
+    `multiple` values; and its `choices`, `[{"value", "label"}]`, for a choice of its own declaring - None for any
+    other, those of rows (a model's, or every value a column holds) among them.
+    """
+    from django_filters import filters
+
+    label = str(each.label)
+    multiple = isinstance(each, filters.MultipleChoiceFilter)
+    of_rows = (
+        filters.ModelChoiceFilter,
+        filters.ModelMultipleChoiceFilter,
+        filters.AllValuesFilter,
+        filters.AllValuesMultipleFilter,
+    )
+    if isinstance(each, of_rows):
+        return {"label": label, "type": "choice", "multiple": multiple, "choices": None}
+    if isinstance(each, (filters.ChoiceFilter, filters.TypedChoiceFilter, filters.MultipleChoiceFilter)):
+        choices = []
+        for value, text in each.field.choices:
+            pairs = text if isinstance(text, list) else [(value, text)]
+            choices.extend({"value": str(one), "label": str(said)} for one, said in pairs if one != "")
+        return {"label": label, "type": "choice", "multiple": multiple, "choices": choices}
+    kind = "boolean" if isinstance(each, filters.BooleanFilter) else "text"
+    return {"label": label, "type": kind, "multiple": False, "choices": None}
 
 
 # Cursors over pk.
@@ -729,9 +790,9 @@ def resolve_page(entries, reader):
     kind's rows found and checked for `reader` once for them all, each row read in its own language.
     """
     reader = reader if reader is not None else AnonymousUser()
-    named = [_named_in(*entry) for entry in entries]
+    named = [(entry[0], entry[1], _named_in(*entry)) for entry in entries]
     wanted = {}
-    for keys, _stored, _frozen in named:
+    for _field, _row, (keys, _stored, _frozen) in named:
         for kind, id, _show in keys:
             if kind in references:
                 wanted.setdefault(kind, set()).add(id)
@@ -741,7 +802,7 @@ def resolve_page(entries, reader):
         targets[kind] = reference.resolve(sorted(ids))
         visible[kind] = reference.visible(reader, list(targets[kind].values()))
     page = []
-    for (field, row, *_value), each in zip(entries, named, strict=True):
+    for field, row, each in named:
         with in_language(field, row):
             page.append(_entries(*each, targets, visible))
     return page
@@ -820,6 +881,27 @@ def mention_problems(where, mentions):
     return problems
 
 
+def typed_problems(where, model, typed):
+    """What's wrong with `typed` - a kind's or a field's - for rows of `model`, one sentence each."""
+    problems = []
+    for each in typed_of(typed):
+        if not isinstance(each, Typed):
+            problems.append(
+                _("%(where)s types %(typed)r - a Typed, or a list of them.") % {"where": where, "typed": each}
+            )
+            continue
+        if each.field is None:
+            continue
+        try:
+            model._meta.get_field(each.field)
+        except FieldDoesNotExist:
+            problems.append(
+                _("%(where)s looks %(pattern)r up in %(field)s, which %(model)s has no field for.")
+                % {"where": where, "pattern": each.pattern, "field": each.field, "model": model._meta.label}
+            )
+    return problems
+
+
 def _filter_problems(where, reference, names):
     if not names:
         return []
@@ -865,6 +947,7 @@ def declaration_problems():
         except ImproperlyConfigured as error:
             problems.append(f"{where}: {error}")
         problems.extend(mention_problems(where, reference.mentions()))
+        problems.extend(typed_problems(where, model, reference.typed))
         for name in reference.search or ():
             try:
                 model._meta.get_field(name.split("__")[0])
@@ -934,6 +1017,8 @@ def field_problems(where, field):
         mentions = field_mentions(references[kind], each)
         if each.mention is not None:
             problems.extend(mention_problems(f"{where} ({kind})", mentions))
+        if references[kind].target_model is not None:
+            problems.extend(typed_problems(f"{where} ({kind})", references[kind].target_model, each.typed))
         problems.extend(_filter_problems(f"{where} ({kind})", references[kind], each.filters))
         if references[kind].moment(field) is Moment.SNAPSHOT and field.snapshot_when is None:
             problems.append(

@@ -287,6 +287,7 @@ class TestTheEndpoints:
                 "kind": "widget",
                 "label": "Widget",
                 "mentions": [{"opens": "@", "closes": None}],
+                "typed": [{"pattern": "W-([0-9]{1,})"}],
                 "shows": [
                     {"key": "link", "label": "Name, linked"},
                     {"key": "count", "label": "Count"},
@@ -298,10 +299,23 @@ class TestTheEndpoints:
                 "kind": "person",
                 "label": "Person",
                 "mentions": [{"opens": "@", "closes": None}, {"opens": "[[", "closes": "]]"}],
+                "typed": [{"pattern": "~[a-z]{1,}"}],
                 "shows": [{"key": "name", "label": "<lambda>"}, {"key": "profile", "label": "Profile"}],
                 "filters": [
-                    {"name": "is_staff", "label": "Staff status"},
-                    {"name": "date_joined__gte", "label": "Date joined is greater than or equal to"},
+                    {
+                        "name": "is_staff",
+                        "label": "Staff status",
+                        "type": "boolean",
+                        "multiple": False,
+                        "choices": None,
+                    },
+                    {
+                        "name": "date_joined__gte",
+                        "label": "Date joined is greater than or equal to",
+                        "type": "text",
+                        "multiple": False,
+                        "choices": None,
+                    },
                 ],
             },
         ]
@@ -553,7 +567,7 @@ class TestTheEndpoints:
         kinds = client.get("/references/", {"field": "testapp.Memo.body"}).json()
         refused = client.get("/references/search/", {"field": "testapp.Memo.body", "person.is_staff": "true"})
 
-        assert kinds[0]["filters"] == [{"name": "date_joined__gte", "label": "Date joined is greater than or equal to"}]
+        assert [each["name"] for each in kinds[0]["filters"]] == ["date_joined__gte"]
         assert refused.json() == {"person.is_staff": ["person has no filter is_staff."]}
 
     def test_a_filter_name_with_a_dot(self, alice):
@@ -752,5 +766,10 @@ def test_its_schema_names_each_endpoint_without_a_warning(capsys):
     GENERATOR_STATS.reset()
     schema = SchemaGenerator(urlconf="tests.testapp.reference_urls").get_schema(request=None, public=True)
 
-    assert sorted(schema["paths"]) == ["/references/", "/references/search/", "/references/{kind}/{target}/"]
+    assert sorted(schema["paths"]) == [
+        "/references/",
+        "/references/search/",
+        "/references/typed/",
+        "/references/{kind}/{target}/",
+    ]
     assert not GENERATOR_STATS
