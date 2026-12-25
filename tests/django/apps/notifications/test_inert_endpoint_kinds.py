@@ -187,6 +187,17 @@ class TestTheDatabaseItsMirrorWrites:
 
         assert (set(read), committing) == ({"default"}, ["default"])
 
+    def test_the_change_is_told_of_in_it(self, monkeypatch):
+        from isik.django.apps.notifications import sync
+
+        told = []
+        monkeypatch.setattr(sync, "_announce", lambda row, was_sent, using: told.append((row.name, was_sent, using)))
+
+        with redeclared(monkeypatch, "parcel_flagged", mirrored=False, channels=NEVER_ON_WEBHOOK):
+            mirror_kinds(using="default")
+
+        assert told == [("parcel_flagged", True, "default")]
+
 
 def test_a_guard_made_now_compiles_to_what_s_installed():
     from isik.django.apps.notifications.triggers import VariantGuard
