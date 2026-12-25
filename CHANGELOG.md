@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-25
+
+### Added
+
+- Staff setting a notice kind's channel policies: `notifies()`/`declare_kind()` take `admin_may_set={channel:
+  [Policy, ...]}` - a channel left out, one `CHANNELS` doesn't turn on and one `CHANNEL_FORCED` forces are locked.
+  `allowed_policies()`, `set_channel_policy()` and `clear_channel_policy()` (`isik.django.apps.notifications.sync`).
+  The kind's row keeps staff's choices in a new column, `admin_channels`, and its `channels` is the policy in
+  effect, which every reader follows and a migrate keeps. `manage.py notices` shows `admin_may_set` and
+  `set_by_staff`.
+- `resolve_page([(field, row), ...], reader)` - many rows' references read together, each kind found and checked
+  once.
+
+### Changed
+
+- A serializer list reads its rows' references together: two queries for each kind on the page, not for each row.
+- `channels`' `db_comment` on the notice kind's row says it holds the policy in effect. On Postgres that's an
+  `ALTER` of the column, which a trigger with a `WHEN` naming it refuses - the migration drops and recreates isik's
+  own history triggers around it.
+
 ## [0.80.0] - 2026-12-25
 
 ### Added

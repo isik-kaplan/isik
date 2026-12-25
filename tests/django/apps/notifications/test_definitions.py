@@ -191,6 +191,22 @@ class TestDeclaring:
             {Channel.INBOX: Policy.DEFAULT_ON},
         )
         assert (str(kind.on), kind.sensitive) == (str(pgtrigger.Delete), {})
+        assert kind.admin_may_set == {}
+
+    @isolate_apps("tests.testapp")
+    def test_notifies_takes_what_staff_may_set(self, monkeypatch):
+        monkeypatch.setattr(kinds, "declared", [])
+        name = f"Staffed{uuid.uuid4().hex[:8]}"
+        notifies(
+            name.lower(),
+            audience=Subscribers(),
+            channels={Channel.INBOX: Policy.DEFAULT_ON},
+            on=pgtrigger.Delete,
+            admin_may_set={Channel.INBOX: [Policy.NEVER]},
+        )(type(name, (models.Model,), {"__module__": __name__, "Meta": type("Meta", (), {"app_label": "testapp"})}))
+
+        [kind] = kinds.declared
+        assert kind.admin_may_set == {Channel.INBOX: (Policy.NEVER,)}
 
     def test_notifies_has_no_default_for_what_it_watches(self):
         with pytest.raises(TypeError, match="'on'"):
@@ -399,10 +415,12 @@ class TestDeclaringAPush:
 
         with pytest.raises(
             ImproperlyConfigured,
-            match="^v's push= goes on the notifies\\(\\) writing it, beside its other behavior\\.$",
+            match="^v's push= and admin_may_set= go on the notifies\\(\\) writing it, beside its other behavior\\.$",
         ):
             declare_kind("v", push=kinds.PushContent())
         assert kinds.vocabulary == []
+        with pytest.raises(ImproperlyConfigured, match="admin_may_set= go on"):
+            declare_kind("v", admin_may_set={})
 
 
 class TestTheCommandsOptions:

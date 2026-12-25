@@ -62,9 +62,20 @@ class AbstractNoticeKindPolicy(UUIDPrimaryKeyModel):
             "Each channel the kind is declared on, and who gets it there: everyone its audience names, opted-out "
             "aside, only the opted-in, or no one."
         ),
-        db_comment="{channel: mandatory, default_on, default_off or never} - mirrored from the declaration. A "
-        "subscription naming a channel the kind leaves no choice on is refused.",
+        db_comment="{channel: mandatory, default_on, default_off or never} - mirrored from the declaration, with "
+        "each of admin_channels' choices it allows. A subscription naming a channel the kind leaves no choice on is "
+        "refused.",
         verbose_name=gettext_lazy("channels"),
+    )
+    admin_channels = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=gettext_lazy(
+            "The policies staff set the kind to, by channel - each applies while its declaration allows it."
+        ),
+        db_comment="{channel: policy} - staff's choices, written by set_channel_policy() alone. One the declaration's "
+        "admin_may_set no longer allows stays, and applies again once it does.",
+        verbose_name=gettext_lazy("staff's channel policies"),
     )
     scope = models.CharField(
         max_length=16,

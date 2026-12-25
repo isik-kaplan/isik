@@ -720,31 +720,51 @@ def resolved_references(field, row, reader, value=None):
     Each reference of `row`'s `field` - or of `value` - as `reader` sees it, in `row`'s language:
     `[{kind, id, show, text, href, hidden}]`, one per distinct (kind, id, show).
     """
-    with in_language(field, row):
-        return _resolved(field, row, reader, value)
+    return resolve_page([(field, row, value)], reader)[0]
 
 
-def _resolved(field, row, reader, value):
-    value = getattr(row, field.attname) if value is None and row is not None else value
-    if value is None:
-        return []
+def resolve_page(entries, reader):
+    """
+    `resolved_references()` of each `(field, row)` - or `(field, row, value)` - of `entries`, in their order: each
+    kind's rows found and checked for `reader` once for them all, each row read in its own language.
+    """
     reader = reader if reader is not None else AnonymousUser()
-    name = node_name(field)
-    keys, stored = [], {}
-    for node in nodes_of(field.doc(value), name):
+    named = [_named_in(*entry) for entry in entries]
+    wanted = {}
+    for keys, _stored, _frozen in named:
+        for kind, id, _show in keys:
+            if kind in references:
+                wanted.setdefault(kind, set()).add(id)
+    targets, visible = {}, {}
+    for kind, ids in wanted.items():
+        reference = references[kind]
+        targets[kind] = reference.resolve(sorted(ids))
+        visible[kind] = reference.visible(reader, list(targets[kind].values()))
+    page = []
+    for (field, row, *_value), each in zip(entries, named, strict=True):
+        with in_language(field, row):
+            page.append(_entries(*each, targets, visible))
+    return page
+
+
+def _named_in(field, row, value=None):
+    # The (kind, id, show) keys its document names, in order, each one's stored text, and its frozen ones.
+    value = getattr(row, field.attname) if value is None and row is not None else value
+    keys, stored, frozen = [], {}, {}
+    if value is None:
+        return keys, stored, frozen
+    for node in nodes_of(field.doc(value), node_name(field)):
         key = key_of(node)
         if key not in stored:
             keys.append(key)
             stored[key] = (node.get("attrs") or {}).get("text") or ""
-    frozen = {}
     snapshot = getattr(row, field.snapshot_name, None)
     for each in (snapshot or {}).get("references", ()):
         frozen[(each["kind"], each["id"], each["show"])] = each
-    targets, visible = {}, {}
-    for kind in {key[0] for key in keys if key[0] in references}:
-        reference = references[kind]
-        targets[kind] = reference.resolve(sorted({key[1] for key in keys if key[0] == kind}))
-        visible[kind] = reference.visible(reader, list(targets[kind].values()))
+    return keys, stored, frozen
+
+
+def _entries(keys, stored, frozen, targets, visible):
     entries = []
     for key in keys:
         kind, id, show = key

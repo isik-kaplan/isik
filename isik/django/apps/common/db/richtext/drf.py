@@ -51,20 +51,56 @@ def _asking(context):
     return request.user, request.auth, request._request
 
 
-def read_references(field, row, value, context):
-    """`value`'s references as the asking user sees them - worked out once for each row and field."""
+def read_references(field, row, value, context, page=None):
+    """
+    `value`'s references as the asking user sees them - worked out once for each row and field, and for every row of
+    `page` - the rows a list is reading - at once.
+    """
     user, _auth, _base = _asking(context)
     if row is None:
         return referencing.resolved_references(field, None, user, value)
-    try:
-        cache = row._isik_read_references
-    except AttributeError:
-        cache = row._isik_read_references = {}
     key = (field.name, user.pk)
+    if not _fresh(row, key, value):
+        rows = [row]
+        if page is not None and any(each is row for each in page):
+            rows = [
+                each
+                for each in page
+                if isinstance(each, type(row)) and not _fresh(each, key, field.value_from_object(each))
+            ]
+        values = [field.value_from_object(each) for each in rows]
+        for each, each_value, read in zip(
+            rows, values, referencing.resolve_page([(field, each) for each in rows], user), strict=True
+        ):
+            _cache_of(each)[key] = (each_value, read)
+        if not _fresh(row, key, value):
+            _cache_of(row)[key] = (value, referencing.resolved_references(field, row, user, value))
+    return row._isik_read_references[key][1]
+
+
+def _cache_of(row):
+    try:
+        return row._isik_read_references
+    except AttributeError:
+        row._isik_read_references = {}
+        return row._isik_read_references
+
+
+def _fresh(row, key, value):
     # Kept with the value it was worked out for - a row given another value is worked out again.
-    if key not in cache or cache[key][0] is not value:
-        cache[key] = (value, referencing.resolved_references(field, row, user))
-    return cache[key][1]
+    cache = _cache_of(row)
+    return key in cache and cache[key][0] is value
+
+
+def page_of(field):
+    """The rows the list `field`'s serializer is in is reading - None outside a list, or before it reads them."""
+    lister = getattr(field.parent, "parent", None)
+    if not isinstance(lister, serializers.ListSerializer):
+        return None
+    rows = lister.instance
+    if isinstance(rows, models.QuerySet):
+        rows = rows._result_cache
+    return rows if isinstance(rows, list) else None
 
 
 class RichTextSerializerField(serializers.JSONField):
@@ -95,7 +131,7 @@ class RichTextSerializerField(serializers.JSONField):
         if not self.model_field.takes_references:
             return value
         return referencing.as_read(
-            self.model_field, value, read_references(self.model_field, self._row, value, self.context)
+            self.model_field, value, read_references(self.model_field, self._row, value, self.context, page_of(self))
         )
 
     def run_validation(self, data=serializers.empty):
@@ -174,4 +210,4 @@ class RichTextReferencesField(serializers.Field):
 
     def to_representation(self, row):
         field = row._meta.get_field(self.rich_text)
-        return read_references(field, row, getattr(row, field.attname), self.context)
+        return read_references(field, row, getattr(row, field.attname), self.context, page_of(self))

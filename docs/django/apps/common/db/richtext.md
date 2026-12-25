@@ -194,6 +194,9 @@ http(s) one or a path of this site, refused otherwise when a show gives one. `fi
   refusal `{"message", "code", "kind", "id"}` (and `"show"`); it gives each reader a document whose references read as
   they see them - a hidden one's stored text never leaves the server.
 - `RichTextReferencesField(field_name)` - a read-only serializer field giving `resolved_references(row, reader)`.
+- A list (`many=True`) reads its page's references together: each kind's rows found and checked once for every row
+  it holds - a list or a queryset already read - the same queries for 2 rows as for 100, each row still in its own
+  language with its own frozen shows. `resolve_page([(field, row), ...], reader)` does the same outside DRF.
 - `RichTextModelSerializerMixin.save()` saves inside `acting(request.user)`, so its actions' `by.user` is the asking
   user. isik's `exception_handler` gives a refusal's items as they are.
 - `ReferenceViewSet` (`isik.django.apps.common.db.richtext.references_drf`) - the picker's endpoints, routed by the

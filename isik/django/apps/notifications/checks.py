@@ -67,7 +67,7 @@ DJANGO_TEMPLATES = "django.template.backends.django.DjangoTemplates"
 
 
 def _sent_on(channel):
-    return any(channel in kind.enabled_channels for kind in declarations.kinds().values())
+    return any(channel in kind.reachable_channels for kind in declarations.kinds().values())
 
 
 def setting_problems():
@@ -233,7 +233,7 @@ def _template_problems():
     problems = []
     for kind in declarations.kinds().values():
         # A recorded kind's email is rendered and sent by its caller.
-        if Channel.EMAIL not in kind.enabled_channels or kind.source == Source.RECORDED:
+        if Channel.EMAIL not in kind.reachable_channels or kind.source == Source.RECORDED:
             continue
         for name in ("subject.txt", "body.txt"):
             try:
@@ -558,6 +558,56 @@ def _deployment_policy_problems():
     return problems
 
 
+def _admin_may_set_problems(kind):
+    """
+    What's wrong with what staff may set `kind` to: `{channel: [Policy, ...]}`, each channel named as its
+    channels are, a policy a person chooses within only on a channel people choose on. A channel `CHANNELS`
+    doesn't turn on is locked until it does.
+    """
+    if not isinstance(kind.admin_may_set, Mapping):
+        return [
+            _("%(kind)s's admin_may_set is {channel: [Policy, ...]}, not %(given)r.")
+            % {"kind": kind.name, "given": kind.admin_may_set}
+        ]
+    problems = []
+    untyped = [channel for channel in kind.admin_may_set if not isinstance(channel, ChannelName)]
+    if untyped:
+        problems.append(
+            _(
+                "%(kind)s's admin_may_set names %(channels)s by plain text - name each as Channel.EMAIL does, or by "
+                "the ChannelName register_channel() returned."
+            )
+            % {"kind": kind.name, "channels": ", ".join(untyped)}
+        )
+    invalid = [
+        channel
+        for channel, policies in kind.admin_may_set.items()
+        if not isinstance(policies, tuple) or not policies or any(each not in Policy.values for each in policies)
+    ]
+    if invalid:
+        problems.append(
+            _("%(kind)s's admin_may_set gives %(channels)s something other than a list of Policy.")
+            % {"kind": kind.name, "channels": ", ".join(invalid)}
+        )
+        return problems
+    unchosen = [
+        channel
+        for channel, policies in kind.admin_may_set.items()
+        if channel in conf.setting("CHANNELS")
+        and any(each in CHOSEN for each in policies)
+        and not _chosen_by_people(channel)
+    ]
+    if unchosen:
+        problems.append(
+            _(
+                "%(kind)s's admin_may_set leaves %(channels)s to each person's choice, and no person chooses there - "
+                "Policy.MANDATORY or Policy.NEVER."
+            )
+            % {"kind": kind.name, "channels": ", ".join(unchosen)}
+        )
+    return problems
+
+
 def _chosen_by_people(name):
     """Whether people choose on the channel `name` - True for one that can't be loaded, which CHANNELS' check names."""
     try:
@@ -576,7 +626,7 @@ def kind_problems():
         # Recorded, a kind is sent by its caller: no audience, scope or channel of isik's is in it.
         if kind.source == Source.RECORDED:
             continue
-        channel_problems = _channel_problems(kind)
+        channel_problems = _channel_problems(kind) or _admin_may_set_problems(kind)
         if channel_problems:
             # Whatever else reads its channels reads them as they're declared, and they aren't yet.
             problems += channel_problems
@@ -744,7 +794,7 @@ def kind_text_problems():
                 _("%(kind)s has no label - a client listing kinds can only show its name. Give it label=.")
                 % {"kind": name}
             )
-        if kind is not None and Channel.INBOX in kind.enabled_channels and text.message is None:
+        if kind is not None and Channel.INBOX in kind.reachable_channels and text.message is None:
             problems.append(
                 _("%(kind)s is sent to the inbox with no message - its items read as data. Give it message=.")
                 % {"kind": name}

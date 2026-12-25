@@ -594,6 +594,127 @@ class TestTheEndpoints:
 
 
 @pytest.mark.django_db
+class TestAPage:
+    """A list's rows read together: each kind found and checked once for the page, however many rows it has."""
+
+    def page(self, alice, bob, size):
+        Memo.objects.all().delete()
+        for number in range(size):
+            widget = Widget.objects.create(name=f"W{number}", owner=alice)
+            Memo.objects.create(
+                body=body(reference("widget", widget.pk, "link"), reference("person", bob.pk, "name")),
+                published=number % 2 == 0,
+            )
+        return Memo.objects.order_by("pk")
+
+    def queries(self, alice, rows):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as captured:
+            read = MemoSerializer(rows, many=True, context=asked_by(alice)).data
+        return len(captured), read
+
+    @pytest.mark.parametrize("as_list", [True, False], ids=["a list", "a queryset"])
+    def test_the_same_for_two_rows_and_ten(self, alice, bob, as_list):
+        counts = []
+        for size in (2, 10):
+            rows = self.page(alice, bob, size)
+            count, read = self.queries(alice, list(rows) if as_list else rows)
+            counts.append(count)
+            assert [each["references"][0]["text"] for each in read] == [f"W{number}" for number in range(size)]
+            assert all(texts(each["body"]) == [f"W{number}", "bob"] for number, each in enumerate(read))
+        assert counts[0] == counts[1]
+
+    def test_a_list_serializer_of_the_project_s_own(self, alice, bob):
+        class Listing(serializers.ListSerializer):
+            pass
+
+        class Listed(MemoSerializer):
+            class Meta(MemoSerializer.Meta):
+                list_serializer_class = Listing
+
+        rows = list(self.page(alice, bob, 3))
+
+        read = Listed(rows, many=True, context=asked_by(alice)).data
+
+        assert [each["references"][0]["text"] for each in read] == ["W0", "W1", "W2"]
+
+    def test_a_manager_s_rows_each_their_own(self, alice, bob):
+        self.page(alice, bob, 2)
+
+        read = MemoSerializer(Memo.objects, many=True, context=asked_by(alice)).data
+
+        assert sorted(each["references"][0]["text"] for each in read) == ["W0", "W1"]
+
+    def test_a_visible_to_of_a_kind_s_own_asked_of_each(self, monkeypatch, alice, bob):
+        from tests.testapp.references import WidgetReference
+
+        asked = []
+
+        def visible_to(self, reader, target):
+            asked.append(target.name)
+            return target.name != "W1"
+
+        monkeypatch.setattr(WidgetReference, "visible_to", visible_to)
+        monkeypatch.setattr(WidgetReference, "hidden_text", "Hidden")
+        rows = list(self.page(alice, bob, 3))
+
+        read = MemoSerializer(rows, many=True, context=asked_by(alice)).data
+
+        assert sorted(asked) == ["W0", "W1", "W2"]
+        assert [each["references"][0]["text"] for each in read] == ["W0", "Hidden", "W2"]
+
+    def test_a_row_outside_its_page_read_alone(self, alice, gadget):
+        from isik.django.apps.common.db.richtext.drf import read_references
+
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk, "link")))
+        other = Memo.objects.create(body=body(reference("widget", gadget.pk, "count")))
+
+        [read] = read_references(FIELD, memo, memo.body, asked_by(alice), page=[other])
+
+        assert read["text"] == "Gadget"
+        assert not hasattr(other, "_isik_read_references")
+
+    def test_a_value_other_than_its_row_s_read_for_itself(self, alice, gadget):
+        from isik.django.apps.common.db.richtext.drf import read_references
+
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk, "link")))
+        given = body(reference("widget", gadget.pk, "count"))
+
+        [read] = read_references(FIELD, memo, given, asked_by(alice), page=[memo])
+
+        assert read["text"] == "3"
+        assert memo._isik_read_references[("body", alice.pk)][0] is given
+
+    def test_each_row_in_its_own_language(self, monkeypatch, alice, gadget):
+        from django.utils import translation
+
+        from tests.testapp.models import WidgetNote
+        from tests.testapp.references import WidgetReference
+
+        monkeypatch.setattr(
+            WidgetReference, "shows", {**WidgetReference.shows, "spoken": lambda w: translation.get_language()}
+        )
+        notes = [
+            WidgetNote.objects.create(
+                widget=gadget, language=language, body=body(reference("widget", gadget.pk, "spoken"))
+            )
+            for language in ("tr", "de")
+        ]
+        field = WidgetNote._meta.get_field("body")
+
+        with translation.override("en"):
+            page = referencing.resolve_page([(field, note) for note in notes], alice)
+
+        assert [read["text"] for [read] in page] == ["tr", "de"]
+
+    def test_nothing_named_asks_nothing(self, alice, django_assert_num_queries):
+        with django_assert_num_queries(0):
+            assert referencing.resolve_page([(FIELD, Memo())], alice) == [[]]
+
+
+@pytest.mark.django_db
 def test_a_refusal_through_a_view_with_isik_s_exception_handler(settings, alice):
     from rest_framework import settings as drf_settings
     from rest_framework import viewsets

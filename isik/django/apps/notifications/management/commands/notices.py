@@ -12,8 +12,8 @@ from isik.django.apps.notifications.swapping import get_kind_policy_model
 from isik.django.apps.notifications.sync import sent_on_webhook, subscribed_endpoints
 
 
-def describe(kind):
-    """What `kind` is, as plain values - what the listing shows of it."""
+def describe(kind, chosen=None):
+    """What `kind` is, as plain values - what the listing shows of it, with each of staff's `chosen` that applies."""
     return {
         "kind": kind.name,
         "source": str(kind.source),
@@ -31,6 +31,14 @@ def describe(kind):
             channel: kind.policy_set_by(channel)
             for channel in kind.policies
             if kind.policy_set_by(channel) != "declared"
+        },
+        "admin_may_set": {
+            channel: [str(each) for each in kind.allowed_policies(channel)]
+            for channel in kind.policies
+            if kind.allowed_policies(channel)
+        },
+        "set_by_staff": {
+            channel: policy for channel, policy in (chosen or {}).items() if policy in kind.allowed_policies(channel)
         },
         "snapshot": list(kind.snapshot),
     }
@@ -54,7 +62,10 @@ def pending():
     """
     changes = []
     for policy in get_kind_policy_model().objects.filter(name__in=list(kinds())).order_by("name"):
-        after = {channel: str(each) for channel, each in kinds()[policy.name].policies.items()}
+        after = {
+            channel: str(each)
+            for channel, each in kinds()[policy.name].effective_policies(policy.admin_channels).items()
+        }
         for channel in in_channel_order({**policy.channels, **after}):
             now, then = policy.channels.get(channel, Policy.NEVER), after.get(channel, Policy.NEVER)
             if now != then:
@@ -138,8 +149,9 @@ class Command(BaseCommand):
         if work:
             self._work()
             return
+        chosen = dict(get_kind_policy_model().objects.values_list("name", "admin_channels"))
         described, differing, inert, changing = (
-            [describe(kind) for kind in sorted(kinds().values(), key=lambda kind: kind.name)],
+            [describe(kind, chosen.get(kind.name)) for kind in sorted(kinds().values(), key=lambda kind: kind.name)],
             drift(),
             inert_endpoints(),
             pending(),

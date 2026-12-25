@@ -184,6 +184,8 @@ class Kind:
     sensitive: dict = field(default_factory=dict)
     text: KindText = field(default_factory=KindText)
     push: PushContent = field(default_factory=PushContent)
+    # {channel: the policies staff may set it to there} - a channel left out is locked.
+    admin_may_set: dict = field(default_factory=dict)
     declared_in: str = field(default="", compare=False)
 
     @property
@@ -229,6 +231,33 @@ class Kind:
         """The channels a person chooses whether they get it on - `Policy.DEFAULT_ON` or `Policy.DEFAULT_OFF`."""
         return tuple(channel for channel, policy in self.policies.items() if policy in CHOSEN)
 
+    def allowed_policies(self, channel):
+        """
+        The policies staff may send it on `channel` under, its own among them, in `Policy`'s order - none on a
+        channel it doesn't list in `admin_may_set`, `CHANNELS` doesn't turn on, or `CHANNEL_FORCED` forces.
+        """
+        listed = self.admin_may_set.get(channel) if isinstance(self.admin_may_set, Mapping) else None
+        # A channel CHANNELS doesn't turn on has no policy.
+        if not listed or channel not in self.policies or channel in conf.policies_in("CHANNEL_FORCED"):
+            return ()
+        return tuple(policy for policy in Policy if policy == self.policies[channel] or policy in listed)
+
+    def effective_policies(self, chosen):
+        """{channel: Policy} - its policies, with each of staff's `chosen` ones `allowed_policies()` allows."""
+        return {
+            channel: Policy(chosen[channel]) if chosen.get(channel) in self.allowed_policies(channel) else policy
+            for channel, policy in self.policies.items()
+        }
+
+    @property
+    def reachable_channels(self):
+        """The channels it's sent on, or that staff may send it on - each needs what it's sent with there."""
+        return tuple(
+            channel
+            for channel, policy in self.policies.items()
+            if policy != Policy.NEVER or any(each != Policy.NEVER for each in self.allowed_policies(channel))
+        )
+
 
 # Every declaration, in the order made - a name declared twice is in here twice, for the check to report.
 declared = []
@@ -263,6 +292,18 @@ def _channels(channels):
     return dict(channels) if isinstance(channels, Mapping) else channels
 
 
+def _admin_may_set(admin_may_set):
+    # {channel: (Policy, ...)} kept in its order; anything else as given, for the check to name.
+    if admin_may_set is None:
+        return {}
+    if not isinstance(admin_may_set, Mapping):
+        return admin_may_set
+    return {
+        channel: tuple(policies) if isinstance(policies, (list, tuple)) else policies
+        for channel, policies in admin_may_set.items()
+    }
+
+
 def _audience(audience):
     # An audience taking no arguments may be given as its class: audience=Owners.
     return audience() if isinstance(audience, type) else audience
@@ -286,6 +327,7 @@ def notifies(
     message=None,
     title=None,
     push=None,
+    admin_may_set=None,
 ):
     """
     Declares the trigger-sourced kind `name` on the decorated model: a trigger writing a notice whenever
@@ -308,6 +350,8 @@ def notifies(
     - `label`, `description`, `message`, `title`: what it says to people (see `KindText`) - over what its
       `declare_kind()` said.
     - `push`: what its push carries - a `PushContent`.
+    - `admin_may_set`: `{channel: [Policy, ...]}` - the policies staff may set it to on each channel, with
+      `set_channel_policy()`. A channel left out is locked.
     """
     sensitive = require_exemptions(name, "sensitive", sensitive or {}, SensitiveSnapshotField)
     text = KindText(label=label, description=description, message=message, title=title)
@@ -329,6 +373,7 @@ def notifies(
             sensitive=sensitive,
             text=text,
             push=push,
+            admin_may_set=_admin_may_set(admin_may_set),
             declared_in=model._meta.label,
         )
         from isik.django.apps.notifications.triggers import NoticeTrigger
@@ -352,6 +397,7 @@ def declare_kind(
     message=None,
     title=None,
     push=None,
+    admin_may_set=None,
 ):
     """
     Declares the kind `name`, and the `variants` it may have - its place in the vocabulary - and returns its
@@ -363,13 +409,13 @@ def declare_kind(
     mandatory, on email alone, with no audience: it takes none of those.
 
     `label`, `description`, `message` and `title` are what it says to people - see `KindText`; `push`, what
-    its push carries - a `PushContent`.
+    its push carries - a `PushContent`; `admin_may_set`, as `notifies()` takes it.
     """
     text = KindText(label=label, description=description, message=message, title=title)
     declared_name = KindName(name, variants, text)
     # Built before anything is registered, so a declaration that fails leaves the registry as it was.
     if source == Source.RECORDED:
-        if audience is not None or channels is not None or push is not None:
+        if audience is not None or channels is not None or push is not None or admin_may_set is not None:
             raise ImproperlyConfigured(
                 _("%(kind)s is recorded - mandatory, on email alone, and for whoever its caller sent it to.")
                 % {"kind": name}
@@ -390,10 +436,12 @@ def declare_kind(
             source=Source.APPLICATION,
             variants=tuple(variants),
             push=_push(name, push),
+            admin_may_set=_admin_may_set(admin_may_set),
         )
-    elif push is not None:
+    elif push is not None or admin_may_set is not None:
         raise ImproperlyConfigured(
-            _("%(kind)s's push= goes on the notifies() writing it, beside its other behavior.") % {"kind": name}
+            _("%(kind)s's push= and admin_may_set= go on the notifies() writing it, beside its other behavior.")
+            % {"kind": name}
         )
     else:
         behavior = None

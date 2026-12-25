@@ -638,6 +638,8 @@ class TestTheCommandExactly:
             "scope": "single_partition",
             "channels": {"inbox": "default_on", "email": "default_on", "webhook": "mandatory"},
             "set_by": {},
+            "admin_may_set": {},
+            "set_by_staff": {},
             "snapshot": ["status", "recipient", "sender"],
         }
 

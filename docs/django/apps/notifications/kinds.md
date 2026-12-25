@@ -196,6 +196,42 @@ These settings decide what's sent on a channel - not who receives it. A webhook 
 subscribed to the kind (each owner's, with `ENDPOINT_OWNER_FIELD`), whatever the kind's audience; a policy
 can't say "only these recipients get webhooks".
 
+### Staff's say: `admin_may_set`
+
+A kind may let staff change its policy on a channel, within the policies it lists:
+
+```python
+@notifies(
+    "comment_added",
+    audience=Owners,
+    channels={Channel.INBOX: Policy.DEFAULT_ON, Channel.EMAIL: Policy.DEFAULT_OFF, Channel.PUSH: Policy.NEVER},
+    admin_may_set={Channel.PUSH: [Policy.MANDATORY, Policy.DEFAULT_ON, Policy.DEFAULT_OFF, Policy.NEVER]},
+    on=pgtrigger.Insert,
+)
+```
+
+- **A channel it leaves out is locked**: staff can't change a security or legal kind unless its declaration
+  says so. So is a channel `CHANNELS` doesn't turn on - a kind listing push stays valid where push is off, and
+  takes staff's stored choice once it's turned on - and one `CHANNEL_FORCED` forces.
+- `allowed_policies(kind, channel)` (`isik.django.apps.notifications.sync`) - the policies staff may pick there,
+  the declared one always among them, in `Policy`'s order; none for a locked channel. A page draws its choices
+  from it, and "back to default" from the declared policy beside the row's `admin_channels`.
+- `set_channel_policy(kind, channel, policy)` stores staff's choice in the row's `admin_channels` and writes
+  the policy in effect to its `channels`, in one write; `clear_channel_policy(kind, channel)` goes back to the
+  declared policy. `kind` is a name or its row. A locked channel is refused with `ValidationError` code
+  `channel_locked`, a policy it doesn't list with `policy_not_allowed`. Permission and history are the
+  project's.
+- **`channels` is always the policy in effect** - the declaration's, with each of staff's choices it allows -
+  so fan-out, the triggers, the subscription checks and what a person is shown as changeable all follow it, and
+  `migrate` keeps it: its mirror writes the declaration with the choices again.
+- A choice the declaration no longer allows stays stored and is ignored - the declared policy applies - until
+  it allows it again.
+- People's subscriptions stay stored whatever staff choose: a channel set to mandatory or never leaves them
+  unread, and they count again when it's set back.
+- A move on webhook from never or to it sends `endpoint_kinds_restored` or `endpoint_kinds_withdrawn`, once the
+  change commits, as a migrate does.
+- `manage.py notices` shows each kind's `admin_may_set` and what staff set (`set_by_staff`).
+
 ## Application-sourced: `raise_notice()`
 
 For something no row change shows - a password reset, a reminder - declared with its audience and channels
@@ -323,6 +359,9 @@ PUSH = {Channel.PUSH: Policy.DEFAULT_ON} if Channel.PUSH in conf.setting("CHANNE
 - a channel `CHANNELS` turns on that a kind's `channels` leaves unnamed and neither `CHANNEL_DEFAULTS` nor
   `CHANNEL_FORCED` names, and a channel it names that `CHANNELS` leaves off
 - a kind naming a channel `CHANNEL_FORCED` names, with another policy
+- a kind's `admin_may_set` other than `{ChannelName: [Policy, ...]}`, and `Policy.DEFAULT_ON` or
+  `Policy.DEFAULT_OFF` in it on a turned-on channel no person chooses on; a channel staff may send it on needs
+  what it's sent with there - its email templates, its inbox message, push credentials - as a declared one does
 - `CHANNEL_DEFAULTS` or `CHANNEL_FORCED` other than `{ChannelName: Policy}` over channels `CHANNELS` turns on,
   a policy there a kind couldn't have, and a channel in both
 - `Policy.DEFAULT_ON` or `Policy.DEFAULT_OFF` on a channel no person chooses on - a webhook's
