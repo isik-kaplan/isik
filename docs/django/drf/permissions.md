@@ -62,7 +62,8 @@ guarding(django_permission("mail.edit_smtp_settings"), fields=["smtp_password"])
 - **Request-level only.** `ModelBackend` answers `False` to every object-level `has_perm(perm, obj)`, so passing the object through would silently refuse everything on most projects.
 - **Implicit rules under `ModelBackend`.** An active superuser always passes, and an inactive user never does. An unauthenticated request is refused without asking the backend.
 - **Named after the permission**, e.g. `HasInvitationsIssuePublicInvitation`, or set with `name=`.
-- **Combine with `&` for "holds both".** `django_permission(A) & django_permission(B)`; there's no multi-permission argument.
+- **A requirement instead of one name.** `django_permission(any_of(A, all_of(B, C)))` holds the whole of it as one check - see [requirements](#requirements-all_of--any_of). `&` and `|` between `django_permission()`s mean the same: `&` all of, `|` any of.
+- **`required`** on the class is what it requires, a requirement - one name's `all_of(name)`. A refusal's `missing` and the schema's `x-permissions` read it.
 
 `message=` is what a refused request is told, in one of three forms, all translatable:
 
@@ -82,7 +83,40 @@ def refusal(permission, request, view):
 django_permission(Permission.X, message=refusal)
 ```
 
-By default the message is "You need the <permission> permission to do this.", which tells a refused caller your permission names. Pass a message if they shouldn't see them.
+By default the message is "You need the <permission> permission to do this.", or for a requirement "You need these permissions to do this: a | b.", which tells a refused caller your permission names. Pass a message if they shouldn't see them.
+
+## Requirements: `all_of` / `any_of`
+
+`isik.django.permissions` holds what a caller's permissions must hold: all of some names, or any of them, nested as far as needed. A member is a permission's name (a `PermissionDeclaration`, any `str`, an Enum member whose value is one) or another requirement.
+
+```python
+from isik.django.permissions import all_of, any_of
+
+all_of(Permission.USERS_EXPORT_PEOPLE)
+any_of(Permission.USERS_MANAGE_USER, all_of(Permission.TEAMS_READ_TEAM, Permission.TEAMS_MANAGE_TEAM))
+```
+
+- **Said the shortest way.** A group of one is its member, and a member of the same kind gives its own members: `all_of(all_of(a, b), c)` is `all_of(a, b, c)`. `all_of` and `any_of` never merge into each other.
+- **`held_by(user)`** - whether a signed-in `user` holds it, each name asked of `user.has_perm()`. A caller not signed in holds nothing and the backends aren't asked.
+- **`missing(user)`** - what `user` lacks of it, in the same shape; None where they hold it. An `all_of` names only those lacked; an `any_of` all of its members.
+- **`as_data()`** - `{"all_of": [...]}` or `{"any_of": [...]}`, each member `{"name", "title"}` or a nested group's own. The title is the declaration's label - a `PermissionDeclaration`'s own, or the one the [permissions app](../apps/permissions/README.md)'s `DECLARATIONS` gives the name - else the name.
+- **`requirement_of(value)`** - a requirement as it is, a list or tuple all of its members, a name that one alone.
+- **`required_by(permission)`** (in `isik.django.drf.permissions`) - what a DRF permission instance, or a `&`/`|` of them, requires: `&` is `all_of` and `|` `any_of` of the sides requiring any. A check requiring none (`is_owner`, `IsSuperUser`, a `~`) is None, and a side requiring none is left out.
+
+## What a refused request lacks: `MissingPermissionsMixin`
+
+On [`BaseViewSet`](viewsets/base.md), and usable on any DRF view. A request its permission checks refuse is answered with what it lacks, beside the refusal's `detail` (and `code`, under isik's [exception handler](error_handling.md)), where the project lets that caller know:
+
+```json
+403 {"detail": "...", "code": "permission_denied",
+     "missing": {"any_of": [{"name": "users:manage:user", "title": "See and deactivate accounts"},
+                            {"all_of": [{"name": "teams:read:team", "title": "See teams"}]}]}}
+```
+
+- **Whom it's shown to.** `ISIK['DJANGO']['DRF']['SHOWS_MISSING_PERMISSIONS']` is an f(request, view) -> bool, or its dotted path, asked on each refusal. Unset, nobody is told.
+- **Which check.** The check that refused the request, at the request or at the object, read by `required_by()`.
+- **None** for a check requiring no permission, which keeps its own message and code, and for one whose permissions the caller holds but that refused for something else (`django_permission(A) & IsOwner`, A held).
+- **A caller not signed in** is answered as DRF answers it, with no `missing`.
 
 ## is_owner
 

@@ -98,6 +98,10 @@ A covered operation of an [`IdempotencyMixin`](../apps/idempotency/mixin.md) vie
 
 An exempt action, and a read, documents none of it.
 
+## Permissions - `x-permissions`
+
+An operation whose permission checks require permissions ([`django_permission()`](permissions.md#django_permission), `&`/`|` of them) names them in `x-permissions`: the view's checks together as `all_of`, each in the shape a refusal's `missing` has ([`MissingPermissionsMixin`](permissions.md#what-a-refused-request-lacks-missingpermissionsmixin)). An operation requiring none has no `x-permissions`.
+
 ## Enum names - `enum_name_overrides()`
 
 A choice field of a model isik generates - every vote model's `value`, say - shares its name with

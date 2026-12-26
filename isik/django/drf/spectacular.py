@@ -27,6 +27,7 @@ from isik.django.apps.idempotency.exceptions import (
     IdempotencyKeyNotReplayable,
     IdempotencyKeyReused,
 )
+from isik.django.drf.permissions import required_by
 from isik.django.drf.serializers.conditional_serializer import ConditionalSerializerMixin
 from isik.django.drf.viewsets.preconditions import (
     PreconditionFailed,
@@ -34,6 +35,7 @@ from isik.django.drf.viewsets.preconditions import (
     PreconditionRequired,
     requires_precondition,
 )
+from isik.django.permissions import all_of
 
 
 _HISTORY_ACTIONS = ("history", "history_list")
@@ -234,6 +236,10 @@ class AutoSchema(_BaseAutoSchema):
     A choice field reading a model field with retired values (`with_choice_rules`) answers with a choice or a
     retired value - its response schema is `oneOf` the field's enum and the retired values, which `x-retired`
     lists too. A request takes the field's choices alone.
+
+    An operation whose permission checks require permissions (`django_permission()`, `&`/`|` of them) names them
+    in `x-permissions`, the shape a refusal's `missing` has (`MissingPermissionsMixin`) - every one it requires,
+    the view's checks taken together as `all_of`.
     """
 
     def _map_serializer_field(self, field, direction, bypass_extensions=False):
@@ -371,7 +377,17 @@ class AutoSchema(_BaseAutoSchema):
         if operation is not None:
             operation["responses"].update(self._precondition_responses())
             operation["responses"].update(self._idempotency_responses())
+            required = self._required_permissions()
+            if required is not None:
+                operation["x-permissions"] = required.as_data()
         return operation
+
+    def _required_permissions(self):
+        """What the view's permission checks require of a caller's permissions, together - None for none."""
+        each = [found for found in map(required_by, self.view.get_permissions()) if found is not None]
+        if len(each) < 2:
+            return each[0] if each else None
+        return all_of(*each)
 
     def _precondition_responses(self):
         precondition, view = self._precondition(), self.view

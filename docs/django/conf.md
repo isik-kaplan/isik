@@ -36,7 +36,7 @@ ISIK = {
 | `DJANGO.HISTORY` | `CONTEXT_KEYS`, `CONTEXT_VERSION`, `CONTEXT_BUILD`, `REQUEST_ID_HEADER`, `REQUEST_ID_VALID`, `REQUEST_ID_REFUSED`, `RETURN_REQUEST_ID`, `TASK_DISPATCH_ON_COMMIT` | [history middleware](apps/common/middleware/history.md), [celery](celery/README.md) |
 | `DJANGO.SESSIONS` | `HEADER_NAME`, `DEAD_SESSION_HEADER` | [session middleware](apps/common/middleware/session.md) |
 | `DJANGO.IDEMPOTENCY` | `CLAIM_MODEL`, `BODY_CODEC`, `LOCK_TIMEOUT`, `NORMALIZE`, `RETENTION` | [idempotency](apps/idempotency/README.md) |
-| `DJANGO.DRF` | `PAGINATION_MAX_PAGE_SIZE` | [pagination](drf/pagination.md) |
+| `DJANGO.DRF` | `PAGINATION_MAX_PAGE_SIZE`, `SHOWS_MISSING_PERMISSIONS` | [pagination](drf/pagination.md), [permissions](drf/permissions.md#what-a-refused-request-lacks-missingpermissionsmixin) |
 | `DJANGO.FEEDBACK` | `COMMENTS_TIPTAP_SCHEMA_PATH` | [tiptap](apps/feedback/comments/tiptap.md) |
 | `DJANGO.TEMPLATED_FIELDS` | `DELIMITERS`, `UNDEFINED`, `POLICY` | [templated fields](apps/templated_fields/README.md) |
 | `DJANGO.RICHTEXT` | `FORMAT`, `SCHEMA_PATH` | [rich text](apps/common/db/richtext.md) |

@@ -14,6 +14,7 @@ own template backend, which a check holds them to. A template that doesn't exist
 again finds the same nothing.
 """
 
+import smtplib
 from contextlib import nullcontext
 
 from django.contrib.auth import get_user_model
@@ -21,12 +22,13 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.mail.utils import DNS_NAME
 from django.template import Context, TemplateDoesNotExist
 from django.template.loader import get_template, render_to_string
-from django.utils import translation
+from django.utils import timezone, translation
 
 from isik.django.apps.notifications import conf
 from isik.django.apps.notifications.channels import Channel, Outcome, Target
 from isik.django.apps.notifications.partitions import in_partition
 from isik.django.apps.notifications.swapping import get_email_delivery_model
+from isik.django.bounces import email_bounced, smtp_bounces
 
 
 def address_of(user):
@@ -118,6 +120,31 @@ def send_from_mjml_templates(delivery, notice, address):
     _send(delivery, notice, address, lambda base, context: mjml_template(f"{base}/body.mjml", context))
 
 
+def refused_outcome(error, address, request):
+    """
+    The outcome of an email to `address` a server refused with the `smtplib` `error` - its bounces kept, the
+    attempt's status code the first one's SMTP code, permanent where one is - or None for an error that's no refusal.
+    """
+    bounces = smtp_bounces(error, address, timezone.now())
+    if not bounces:
+        return None
+    return Outcome(
+        succeeded=False,
+        permanent=any(bounce.permanent for bounce in bounces),
+        status_code=bounces[0].code,
+        request=request,
+        response={"bounces": [bounce.as_data() for bounce in bounces]},
+        error=f"{type(error).__name__}: {error}",
+        bounces=tuple(bounces),
+    )
+
+
+def sent_bounces(outcome, sender):
+    """Sends `email_bounced` for each of `outcome`'s bounces."""
+    for bounce in outcome.bounces:
+        email_bounced.send(sender=sender, bounce=bounce)
+
+
 class EmailChannel(Channel):
     """Email, sent by `EMAIL_SENDER` inside the delivery's partition."""
 
@@ -146,4 +173,13 @@ class EmailChannel(Channel):
                     conf.setting("EMAIL_SENDER")(delivery, delivery.notice, delivery.email.address)
         except TemplateDoesNotExist as missing:
             return Outcome(succeeded=False, permanent=True, request=request, error=f"No template {missing}.")
+        except smtplib.SMTPException as error:
+            refused = refused_outcome(error, delivery.email.address, request)
+            if refused is None:
+                raise
+            return refused
         return Outcome(succeeded=True, request=request)
+
+    def attempted(self, delivery, outcome):
+        """Sends `email_bounced` for each bounce a refusal held, in the transaction recording the attempt."""
+        sent_bounces(outcome, sender=type(self))

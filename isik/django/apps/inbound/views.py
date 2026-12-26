@@ -10,6 +10,7 @@ handled by a task, after the answer.
 
 import logging
 
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
@@ -30,7 +31,10 @@ def _refused(status, detail, code):
 @csrf_exempt
 @require_POST
 def receive(request, source):
-    """Verifies, reads and writes down one webhook of `source`, in the partition it names - then answers."""
+    """
+    Verifies, reads and writes down one webhook of `source` - each event it holds, where the source sends many - in
+    the partition it names, then answers.
+    """
     declared = sources.get(source)
     if declared is None:
         return _refused(404, _("No source called %(source)s is declared.") % {"source": source}, "unknown_source")
@@ -42,19 +46,34 @@ def receive(request, source):
             logger.warning("An inbound %s webhook was refused: %s", source, refused)
             return _refused(401, str(refused), "unverified")
         try:
-            payload = declared.parse(request)
-            event_id = declared.event_id(request, payload) if declared.identifies_events else None
-            event_type = declared.event_type(request, payload)
+            read = _read(declared, request)
         except (ValueError, KeyError, TypeError, IndexError) as unreadable:
             return _refused(
                 400,
                 _("The body isn't one %(source)s sends: %(error)s") % {"source": source, "error": unreadable},
                 "unreadable",
             )
-        if declared.identifies_events and not event_id:
+        if declared.identifies_events and not all(event_id for event_id, _type, _payload in read):
             return _refused(400, _("The body names no event id."), "unidentified")
-        record(declared, None if event_id is None else str(event_id), str(event_type), payload, partition)
+        # One request's events are written down together, or none of them.
+        with transaction.atomic():
+            for event_id, event_type, payload in read:
+                record(declared, None if event_id is None else str(event_id), str(event_type), payload, partition)
     return HttpResponse()
+
+
+def _read(declared, request):
+    """Each event `request` holds - (its id, its type, its payload) - read before any is written."""
+    payload = declared.parse(request)
+    each = [payload] if declared.events is None else list(declared.events(request, payload))
+    return [
+        (
+            declared.event_id(request, event) if declared.identifies_events else None,
+            declared.event_type(request, event),
+            event,
+        )
+        for event in each
+    ]
 
 
 def inbound_urls():

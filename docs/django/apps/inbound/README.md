@@ -58,19 +58,49 @@ def invoice(event):
   project receiving another's webhooks - within `tolerance` of now, against any of `secrets(request)`, so a
   secret being rotated out still verifies. `SharedSecret(header=..., secrets=...)` verifies a sender sending a
   secret as it is - the value set in its dashboard, in `Authorization`, say, as RevenueCat does: the header's whole
-  value against any of `secrets(request)`, in constant time. Any other sender's scheme is a class of the project's
-  own with a `verify(request)`.
+  value against any of `secrets(request)`, in constant time. `BodySignature(header=..., secrets=..., encoding=...)`
+  verifies an HMAC-SHA256 of the body alone, `encoding` "hex" or "base64" - it holds no time, so a request sent
+  again verifies again, and only the event's id makes it a resend. Any other sender's scheme is a class of the
+  project's own with a `verify(request)`.
 - **`event_id`** - f(request, payload) -> the sender's id for the event, which a resend repeats: one event is
   kept per source and id. A sender that names none is declared so, with a reason -
   `event_id=Unidentified(reason="...")` - and each of its requests is then written down and handled again; isik
-  never falls back to hashing the body, which would make two separate, identical events one.
+  never falls back to hashing the body, which would make two separate, identical events one. A sender whose ids
+  change when it sends an event again, but whose events hold what only repeats on a resend (a time, a counter of
+  its own), names `content_id(event, leaving_out=("id",))`: the SHA-256 of the event written one way.
 - **`event_type`** - f(request, payload) -> the kind of event, which picks its handler.
 - **`parse`** - f(request) -> the payload; JSON unless given. A body it can't read, or one without the id or
   type, is answered 400.
 - **`partition`** - f(request) -> the partition the request is for (see [Partitions](#partitions)).
+- **`events`** - f(request, payload) -> the events one request holds, for a sender posting many at once. Each is
+  written down as its own, `event_id` and `event_type` asked of each with the event as their payload; all of a
+  request's are written together, or - one unreadable or without an id - none, answered 400. Unset, a request is
+  one event.
 - **`payload_kept`** - `PayloadKept.WITH_THE_EVENT` keeps what the sender posted for as long as the event is
   kept; `PayloadKept.UNTIL_HANDLED` drops it once the event is handled - the row stays, to dedupe resends and
   say what happened. What a sender posts is somebody's data whose shape the project didn't choose.
+
+## Stalwart
+
+`declare_stalwart_source(name, secrets=...)` (`isik.django.apps.inbound.stalwart`) declares Stalwart's webhooks
+(1.3): `{"events": [...]}` verified by `X-Signature`, a base64 HMAC-SHA256 of the body with the webhook's key.
+Stalwart numbers each event with a counter it numbers again when a retry is rebuilt and after a restart, so an
+event's id here is `content_id()` of it without `id`.
+
+```python
+declare_stalwart_source("stalwart", secrets=lambda request: [settings.STALWART_WEBHOOK_KEY])
+```
+
+It handles `BOUNCES` itself - `delivery.rcpt-to-rejected`, `delivery.mail-from-rejected`,
+`delivery.message-rejected`, and `delivery.dsn-perm-fail` where the recipient's domain answered no lookup (its
+text "DNS lookup failed: ..."): a recipient's permanent bounce, enhanced `5.1.2`, or `5.1.10` for a null MX. Any
+other `dsn-perm-fail` is a server's refusal its own event reported already, and bounces nothing. It sends `email_bounced` with each [bounce](../../bounces.md) inside the transaction
+marking the event handled (`bounces_of(event)` reads them). A recipient's refusal is one bounce; our sender's or
+the message's, one for each recipient of the attempt. The reply's code and text are the event's, or - a refusal
+with no reply of its own - those of its `causedBy`. Stalwart's events carry no enhanced status of their own, so
+`enhanced` is read from the start of the text where the server wrote one there. Every other type is written down
+for a handler of the project's; send Stalwart only the types wanted. `header=`, `partition=` and `payload_kept=`
+are `declare_source()`'s.
 
 ## Handlers
 

@@ -34,6 +34,8 @@ up constantly: `first_of`/`not_none`, `with_attrs`, `returns`/`raises`, `Exempti
   `override_isik()` for tests
 - [django/public_names.md](django/public_names.md) - the names isik puts on the wire - headers - each a setting,
   and `manage.py public_names` / `isik check public_names` listing which the project left at isik's default
+- [django/bounces.md](django/bounces.md) - `Bounce`: an email a server refused - its stage, code and enhanced status,
+  whether it counts against the address - and `email_bounced`, sent wherever one is learned
 - [django/sms.md](django/sms.md) - `send_sms()`: SMS sent through a configured sender - console, an outbox
   for tests, Twilio - like Django's email backends (`sms` extra)
 

@@ -16,11 +16,13 @@ The senders a project receives webhooks from - each declared once as a source - 
         ...
 
 What's the sender's is the project's: how it signs (a verifier - `IsikSignature` for one isik project receiving
-another's webhooks, `SharedSecret` for a sender sending a secret as it is, a project's own for any other scheme),
+another's webhooks, `SharedSecret` for a sender sending a secret as it is, `BodySignature` for an HMAC of the body
+alone, a project's own for any other scheme),
 where its event id and type are, and the partition a request is for. isik verifies, dedupes, writes down, answers
 and hands each event to its handler.
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -101,6 +103,44 @@ class SharedSecret:
             raise Unverified(_("%(header)s matches none of the source's secrets.") % {"header": self.header})
 
 
+class BodySignature:
+    """
+    Verifies an HMAC-SHA256 of the request's body alone in `header` - `encoding` "hex" or "base64" - matching one of
+    `secrets(request)`, compared in constant time. The signature holds no time, so a request sent again verifies
+    again: an event's id (`content_id()` for a sender naming none it keeps) is what makes a replay a resend.
+    """
+
+    ENCODINGS = {"hex": lambda digest: digest.hex(), "base64": lambda digest: base64.b64encode(digest).decode()}
+
+    def __init__(self, *, header, secrets, encoding):
+        if encoding not in self.ENCODINGS:
+            raise ImproperlyConfigured(
+                _("BodySignature's encoding is hex or base64, not %(encoding)r.") % {"encoding": encoding}
+            )
+        self.header, self.secrets, self.encode = header, secrets, self.ENCODINGS[encoding]
+
+    def verify(self, request):
+        given = request.headers.get(self.header)
+        if not given:
+            raise Unverified(_("The request carries no %(header)s.") % {"header": self.header})
+        expected = [
+            self.encode(hmac.new(secret.encode(), request.body, hashlib.sha256).digest())
+            for secret in self.secrets(request)
+            if secret
+        ]
+        if not any(hmac.compare_digest(want, given) for want in expected):
+            raise Unverified(_("%(header)s matches none of the source's secrets.") % {"header": self.header})
+
+
+def content_id(event, *, leaving_out=()):
+    """
+    An id for `event`, a JSON object, out of its content - the SHA-256 of it written one way, without the keys in
+    `leaving_out` - for a sender whose events carry no id it keeps when it sends one again.
+    """
+    kept = {key: value for key, value in event.items() if key not in leaving_out}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def json_payload(request):
     """The request's body as JSON - a source's `parse` unless it names another. A ValueError is a 400."""
     return json.loads(request.body)
@@ -117,6 +157,7 @@ class Source:
     partition: object = None
     parse: object = json_payload
     payload_kept: PayloadKept = PayloadKept.WITH_THE_EVENT
+    events: object = None
 
     @property
     def identifies_events(self):
@@ -139,6 +180,7 @@ def declare_source(
     partition=None,
     parse=json_payload,
     payload_kept=PayloadKept.WITH_THE_EVENT,
+    events=None,
 ):
     """
     Declares the source `name`, received at `<name>/` under `inbound_urls()`:
@@ -151,6 +193,9 @@ def declare_source(
       the verifier reads its secrets there, and the event is written there.
     - `parse` - f(request) -> the payload, JSON by default; a ValueError is answered 400.
     - `payload_kept` - `PayloadKept.UNTIL_HANDLED` drops the payload once the event is handled, the row kept.
+    - `events` - f(request, payload) -> the events one request holds, for a sender sending many at once: each
+      written down as its own, `event_id` and `event_type` asked of each, the event its payload. None, the request
+      is one event.
 
     Returns the `Source`.
     """
@@ -164,6 +209,7 @@ def declare_source(
         partition=partition,
         parse=parse,
         payload_kept=payload_kept,
+        events=events,
     )
     sources[name] = declared
     return declared

@@ -308,7 +308,8 @@ class TestIsikIsConfigured:
 
         assert self.messages() == [
             "ISIK['DJANGO']['IDEMPOTENCY'] names 'LOCK_TIMOUT' - did you mean 'LOCK_TIMEOUT'?",
-            "ISIK['DJANGO']['DRF'] names 'zzz', which isn't one of PAGINATION_MAX_PAGE_SIZE.",
+            "ISIK['DJANGO']['DRF'] names 'zzz', which isn't one of "
+            "PAGINATION_MAX_PAGE_SIZE, SHOWS_MISSING_PERMISSIONS.",
         ]
 
     def test_an_area_it_checks_that_isnt_a_dict(self, settings):

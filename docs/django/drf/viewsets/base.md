@@ -6,7 +6,8 @@ Two bases: one for any viewset, one for a viewset over one of your models.
 
 Everything isik adds to a viewset that isn't about a model, on `GenericViewSet`:
 `RequestPoliciesMixin` (`request_policies`, see [request_policies.md](request_policies.md)),
-`ActionSerializerClassMixin`, `GuardedFieldsMixin`. For a viewset over something that isn't one of
+`ActionSerializerClassMixin`, `GuardedFieldsMixin`, `MissingPermissionsMixin` (a refusal's `missing`, see
+[permissions.md](../permissions.md#what-a-refused-request-lacks-missingpermissionsmixin)). For a viewset over something that isn't one of
 your models - a third-party library's tokens, a computed resource - which should still be held to the
 same request-level rules.
 

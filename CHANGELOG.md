@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-27
+
+### Added
+
+- Permission requirements: `all_of()` and `any_of()` in `isik.django.permissions`, nested as far as needed -
+  `held_by(user)`, `missing(user)` in the shape declared, `as_data()` naming each permission with its title.
+  `django_permission()` takes one whole, and `required_by()` reads one off a DRF permission tree, `&` all of and `|`
+  any of.
+- A refused request's `missing` permissions (`MissingPermissionsMixin`, on `BaseViewSet`): what the check that
+  refused it requires and the caller lacks, `all_of` and `any_of` kept apart - shown to whom
+  `ISIK['DJANGO']['DRF']['SHOWS_MISSING_PERMISSIONS']` says. The schema names each operation's in `x-permissions`.
+- Bounces (`isik.django.bounces`): `Bounce` - address, stage, code, enhanced status, text, permanent, when, sender,
+  hostname, and `against_address` for a recipient's permanent refusal alone - and the `email_bounced` signal.
+- Inbound: `declare_source(events=)` for a sender posting many events in one request, each written down as its own
+  and all of them or none; `BodySignature` (an HMAC-SHA256 of the body, hex or base64); `content_id()`, an event's
+  id out of its content.
+- `declare_stalwart_source()`: Stalwart's webhooks, its delivery refusals sent as `email_bounced`.
+
+### Changed
+
+- An email a server refuses (`SMTPRecipientsRefused`, `SMTPSenderRefused`, `SMTPDataError`) is a bounce in the
+  email channel and `record_email()`: a 5xx fails the delivery for good where it was tried again, the attempt
+  keeping the bounces in its `response` and the code as its `status_code`. `Outcome` gains `bounces`.
+
 ## [0.82.0] - 2026-12-26
 
 ### Added

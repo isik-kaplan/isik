@@ -28,6 +28,7 @@ from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy, lazy_format, translate_text
 from isik.common.utils.functional import with_attrs
 from isik.common.utils.strings import words_to_pascal
+from isik.django.permissions import Requirement, all_of, any_of
 
 
 def reading(request):
@@ -252,6 +253,7 @@ def only_actions(*actions, name=None):
 
 
 DEFAULT_PERMISSION_MESSAGE = gettext_lazy("You need the %(permission)s permission to do this.")
+DEFAULT_REQUIREMENT_MESSAGE = gettext_lazy("You need these permissions to do this: %(permission)s.")
 
 
 def _permission_name(permission):
@@ -310,29 +312,43 @@ def django_permission(permission, message=None, name=None):
     Without `message=`, the default names the permission: "You need the <permission> permission to do
     this." - which tells a refused caller your permission names; pass a message if they shouldn't know.
 
+    `permission` may be a requirement instead - `all_of()`/`any_of()` from `isik.django.permissions`, nested as
+    far as needed - held as one permission check:
+
+        permission_classes = [django_permission(any_of(Permission.USERS_MANAGE_USER, Permission.USERS_READ_USER))]
+
+    The class's `required` is the requirement - one name's `all_of(name)` - which a refused request's `missing`
+    (`MissingPermissionsMixin`) and the schema's `x-permissions` read.
+
     The class is named from the permission - `HasInvitationsIssuePublicInvitation` - or by `name=`.
     """
-    permission = _permission_name(permission)
+    if isinstance(permission, Requirement):
+        required = permission
+    else:
+        permission = _permission_name(permission)
+        required = all_of(permission)
+    default = DEFAULT_REQUIREMENT_MESSAGE if isinstance(permission, Requirement) else DEFAULT_PERMISSION_MESSAGE
     if message is None:
-        message = DEFAULT_PERMISSION_MESSAGE
+        message = default
     elif not (callable(message) or isinstance(message, (str, Promise))):
         raise TypeError(
             _("django_permission's message= takes a template, a message or a callable - not %(message)r")
             % {"message": message}
         )
-    template = DEFAULT_PERMISSION_MESSAGE if callable(message) else message
+    template = default if callable(message) else message
 
     def has_permission(self, request, view):  # NOQA
         user = getattr(request, "user", None)
-        allowed = bool(user and user.is_authenticated and user.has_perm(permission))
+        allowed = bool(user and required.held_by(user))
         if not allowed and callable(message):
             self.message = message(permission=permission, request=request, view=view)
         return allowed
 
-    name = name or f"Has{words_to_pascal(str(permission))}"
+    name = name or f"Has{words_to_pascal(_words(permission))}"
     bases = (BasePermission,)
     attrs = dict(
         permission=permission,
+        required=required,
         message=lazy(_render_permission_message, str)(template, permission),
         has_permission=has_permission,
     )
@@ -418,6 +434,28 @@ def object_property(property_=None, attribute=None, name=None):
         has_object_permission=has_object_permission,
     )
     return type(name, bases, attrs)
+
+
+def _words(permission):
+    # A requirement's "a & (b | c)" read as words, "a and (b or c)" - a class's name keeps only their letters.
+    return str(permission).replace("&", "and").replace("|", "or")
+
+
+def required_by(permission):
+    """
+    What `permission` - an instance, as a view's `get_permissions()` gives it, or a `&`/`|` of them - requires of
+    a caller's permissions, as a requirement; None for a check that requires none (an owner's, an action's).
+    `&` is `all_of` and `|` `any_of` of the sides requiring any; `~` requires nothing it could name.
+    """
+    own = getattr(permission, "required", None)
+    if own is not None:
+        return own
+    if not isinstance(permission, (AND, OR)):
+        return None
+    sides = [side for side in (required_by(permission.op1), required_by(permission.op2)) if side is not None]
+    if len(sides) < 2:
+        return sides[0] if sides else None
+    return all_of(*sides) if isinstance(permission, AND) else any_of(*sides)
 
 
 def _object_only(permission):

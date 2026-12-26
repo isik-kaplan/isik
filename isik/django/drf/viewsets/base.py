@@ -5,6 +5,7 @@ from isik.django.apps.idempotency.drf import IdempotencyMixin
 from isik.django.drf.viewsets.action_serializer_class import ActionSerializerClassMixin
 from isik.django.drf.viewsets.filterset import FilterSetMixin
 from isik.django.drf.viewsets.guarded_fields import GuardedFieldsMixin
+from isik.django.drf.viewsets.missing_permissions import MissingPermissionsMixin
 from isik.django.drf.viewsets.ordering import DeclaredOrderingMixin, ReverseOrderingMixin
 from isik.django.drf.viewsets.preconditions import PreconditionMixin
 from isik.django.drf.viewsets.protected_destroy import ProtectedDestroyMixin
@@ -12,13 +13,16 @@ from isik.django.drf.viewsets.registry import ViewSetRegistryMixin
 from isik.django.drf.viewsets.request_policies import RequestPoliciesMixin
 
 
-class BaseViewSet(RequestPoliciesMixin, ActionSerializerClassMixin, GuardedFieldsMixin, GenericViewSet):
+class BaseViewSet(
+    RequestPoliciesMixin, ActionSerializerClassMixin, GuardedFieldsMixin, MissingPermissionsMixin, GenericViewSet
+):
     """
     Everything isik adds to a viewset that isn't about a model - for a viewset over something that
     isn't one of your models (a third-party library's tokens, a computed resource), which should
     still be held to the same request-level rules: RequestPoliciesMixin (`request_policies`, run on
     every request), ActionSerializerClassMixin (`serializer_class_action_map`), GuardedFieldsMixin
-    (`guarding(..., fields=[...])` permissions, on every write path).
+    (`guarding(..., fields=[...])` permissions, on every write path), MissingPermissionsMixin (a refusal's
+    `missing` permissions, where the project shows them).
 
     No routes of its own, as `GenericViewSet` has none - declare actions, or add DRF's mixins.
     """

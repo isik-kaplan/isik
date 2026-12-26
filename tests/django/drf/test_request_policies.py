@@ -23,6 +23,7 @@ from isik.django.drf.viewsets import (
     BaseModelViewSet,
     BaseViewSet,
     GuardedFieldsMixin,
+    MissingPermissionsMixin,
     RequestPoliciesMixin,
     RequestPolicy,
     RequestPolicyExemption,
@@ -364,6 +365,7 @@ class TestBaseViewSet:
             RequestPoliciesMixin,
             ActionSerializerClassMixin,
             GuardedFieldsMixin,
+            MissingPermissionsMixin,
             GenericViewSet,
         )
         assert not hasattr(BaseViewSet, "model")

@@ -247,9 +247,14 @@ msgstr ""
 msgid "%(backend)s isn't in AUTHENTICATION_BACKENDS, so a session logged in through it is anonymous from its next request."
 msgstr ""
 
-#: isik/django/drf/permissions.py:226
+#: isik/django/drf/permissions.py:227
 #, python-format
 msgid "%(caller)s requires exactly one of property_ or attribute"
+msgstr ""
+
+#: isik/django/permissions.py:112
+#, python-format
+msgid "%(caller)s() needs at least one permission"
 msgstr ""
 
 #: isik/common/utils/required_attributes.py:51
@@ -422,7 +427,7 @@ msgstr ""
 msgid "%(func)s() got an invalid value for %(name)r: %(value)r"
 msgstr ""
 
-#: isik/django/drf/permissions.py:467
+#: isik/django/drf/permissions.py:505
 #, python-format
 msgid "%(guard)s can't be combined with &, | or ~ - compose the predicate inside guarding() instead."
 msgstr ""
@@ -432,7 +437,7 @@ msgstr ""
 msgid "%(guard)s guards %(field)r, which no serializer of %(viewset)s has a field named."
 msgstr ""
 
-#: isik/django/drf/permissions.py:494
+#: isik/django/drf/permissions.py:532
 #, python-format
 msgid "%(guard)s needs a viewset - %(view)s has no action."
 msgstr ""
@@ -442,18 +447,19 @@ msgstr ""
 msgid "%(header)s isn't a request id this server takes."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:72
+#: isik/django/apps/inbound/sources.py:74
 #, python-format
 msgid "%(header)s isn't t=<time>,v1=<signature>."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:80
-#: isik/django/apps/inbound/sources.py:101
+#: isik/django/apps/inbound/sources.py:82
+#: isik/django/apps/inbound/sources.py:103
+#: isik/django/apps/inbound/sources.py:132
 #, python-format
 msgid "%(header)s matches none of the source's secrets."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:74
+#: isik/django/apps/inbound/sources.py:76
 #, python-format
 msgid "%(header)s was signed too long ago, or ahead of now."
 msgstr ""
@@ -605,7 +611,7 @@ msgstr ""
 msgid "%(kind)s is single-partition, and its audience %(audience)s spans partitions."
 msgstr ""
 
-#: isik/django/apps/notifications/pipeline.py:138
+#: isik/django/apps/notifications/pipeline.py:140
 #, python-format
 msgid "%(kind)s is single-partition, and its audience named %(count)s partitions for notice %(notice)s."
 msgstr ""
@@ -1764,7 +1770,7 @@ msgstr ""
 msgid "%(source)s names no partition, and %(area)s sets partitions - say which one a request is for with partition=, read before anything is written."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:183
+#: isik/django/apps/inbound/sources.py:229
 #, python-format
 msgid "%(source)s's %(type)s events have a handler already."
 msgstr ""
@@ -1889,7 +1895,7 @@ msgstr ""
 msgid "%(user)s's subscriptions to %(kind)s were changed at the same time - try again."
 msgstr ""
 
-#: isik/django/drf/permissions.py:101
+#: isik/django/drf/permissions.py:102
 #, python-format
 msgid "%(user_model)s must define SIGNUP_COMPLETED_FIELD to use %(permission)s."
 msgstr ""
@@ -1985,7 +1991,7 @@ msgstr ""
 msgid "%(view)s compares concurrency tokens of no model isik can find - set precondition_model."
 msgstr ""
 
-#: isik/django/drf/permissions.py:504
+#: isik/django/drf/permissions.py:542
 #, python-format
 msgid "%(view)s declares %(guard)s but doesn't run field guards - add GuardedFieldsMixin (part of BaseModelViewSet)."
 msgstr ""
@@ -2476,6 +2482,15 @@ msgstr ""
 msgid "A new version comes after every other - %(label)s doesn't come after %(highest)s."
 msgstr ""
 
+#: isik/django/permissions.py:27
+#, python-format
+msgid "A permission is a name, or an Enum member whose value is one - not %(member)r"
+msgstr ""
+
+#: isik/django/permissions.py:30
+msgid "A permission needs a name, not an empty string"
+msgstr ""
+
 #: isik/django/apps/notifications/management/commands/notices.py:171
 msgid "A policy row no declaration makes - retire it"
 msgstr ""
@@ -2550,7 +2565,7 @@ msgstr ""
 msgid "A show is a function of the row giving its text or a Link - not %(value)r."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:158
+#: isik/django/apps/inbound/sources.py:203
 #, python-format
 msgid "A source called %(name)s is declared already."
 msgstr ""
@@ -2650,12 +2665,12 @@ msgstr ""
 msgid "Accounts"
 msgstr ""
 
-#: isik/django/drf/permissions.py:248
+#: isik/django/drf/permissions.py:249
 #, python-format
 msgid "Actions should be one of: %(actions)s"
 msgstr ""
 
-#: isik/django/drf/permissions.py:184
+#: isik/django/drf/permissions.py:185
 #, python-format
 msgid "Actions should not be: %(actions)s"
 msgstr ""
@@ -2680,7 +2695,7 @@ msgstr ""
 msgid "Also those of what the project doesn't use."
 msgstr ""
 
-#: isik/django/drf/spectacular.py:144
+#: isik/django/drf/spectacular.py:146
 #, python-format
 msgid "Always %(code)s."
 msgstr ""
@@ -2767,6 +2782,11 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
+#: isik/django/apps/inbound/sources.py:118
+#, python-format
+msgid "BodySignature's encoding is hex or base64, not %(encoding)r."
+msgstr ""
+
 #: isik/django/apps/common/db/richtext/references.py:607
 msgid "Boolean"
 msgstr ""
@@ -2776,7 +2796,7 @@ msgstr ""
 msgid "Can't fingerprint a value of type %(type)s. Pass a normalizer that turns the body into JSON - idempotency_normalize on the view, or ISIK['DJANGO']['IDEMPOTENCY']['NORMALIZE']."
 msgstr ""
 
-#: isik/django/drf/permissions.py:216
+#: isik/django/drf/permissions.py:217
 #, python-format
 msgid "Can't tell which attribute %(descriptor)r reads - pass its name as a string instead. (A plain class attribute is its value, not a descriptor, so it has no name to find.)"
 msgstr ""
@@ -3528,7 +3548,7 @@ msgstr ""
 msgid "No Tiptap schema configured - set ISIK['DJANGO']['FEEDBACK']['COMMENTS_TIPTAP_SCHEMA_PATH'] or pass schema_path= explicitly."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/__init__.py:110
+#: isik/django/apps/notifications/channels/__init__.py:113
 #, python-format
 msgid "No channel is registered as %(name)r."
 msgstr ""
@@ -3592,7 +3612,7 @@ msgstr ""
 msgid "No setting called %(name)s is declared."
 msgstr ""
 
-#: isik/django/apps/inbound/views.py:36
+#: isik/django/apps/inbound/views.py:40
 #, python-format
 msgid "No source called %(source)s is declared."
 msgstr ""
@@ -3666,7 +3686,7 @@ msgstr ""
 msgid "Object moved temporarily -- see URI list"
 msgstr ""
 
-#: isik/django/drf/permissions.py:417
+#: isik/django/drf/permissions.py:433
 #, python-format
 msgid "Object property %(property)s is False"
 msgstr ""
@@ -3679,7 +3699,7 @@ msgstr ""
 msgid "On unless turned off"
 msgstr ""
 
-#: isik/django/drf/spectacular.py:145
+#: isik/django/drf/spectacular.py:147
 #, python-format
 msgid "One of %(codes)s."
 msgstr ""
@@ -3692,7 +3712,7 @@ msgstr ""
 msgid "One per entry, in entry order."
 msgstr ""
 
-#: isik/django/apps/notifications/pipeline.py:429
+#: isik/django/apps/notifications/pipeline.py:431
 #, python-format
 msgid "Only an abandoned delivery is retried, and this one is %(state)s."
 msgstr ""
@@ -3737,6 +3757,10 @@ msgstr ""
 
 #: isik/cli/help.py:75
 msgid "Options"
+msgstr ""
+
+#: isik/django/bounces.py:40
+msgid "Our sender"
 msgstr ""
 
 #: http.HTTPStatus
@@ -3877,7 +3901,7 @@ msgstr ""
 msgid "Retired %(kind)s."
 msgstr ""
 
-#: isik/django/drf/spectacular.py:171
+#: isik/django/drf/spectacular.py:173
 msgid "Retired - only a row already holding one has it, and nothing writes it anew."
 msgstr ""
 
@@ -4298,12 +4322,12 @@ msgstr ""
 msgid "The billing app receives its webhooks through isik.django.apps.inbound - install it."
 msgstr ""
 
-#: isik/django/apps/inbound/views.py:51
+#: isik/django/apps/inbound/views.py:53
 #, python-format
 msgid "The body isn't one %(source)s sends: %(error)s"
 msgstr ""
 
-#: isik/django/apps/inbound/views.py:55
+#: isik/django/apps/inbound/views.py:57
 msgid "The body names no event id."
 msgstr ""
 
@@ -4608,6 +4632,10 @@ msgstr ""
 msgid "The mark %(name)s has no Markdown form - give the format markdown={%(name)r: (before, after)}."
 msgstr ""
 
+#: isik/django/bounces.py:42
+msgid "The message"
+msgstr ""
+
 #: isik/django/apps/notifications/bases.py:159
 msgid "The model label of the row it happened to, or none."
 msgstr ""
@@ -4743,6 +4771,10 @@ msgstr ""
 msgid "The push service says the subscription is gone (%(status)s) - the device is deactivated."
 msgstr ""
 
+#: isik/django/bounces.py:41
+msgid "The recipient"
+msgstr ""
+
 #: isik/django/apps/common/db/richtext/references.py:939
 #, python-format
 msgid "The reference %(kind)s"
@@ -4753,8 +4785,9 @@ msgstr ""
 msgid "The reference %(kind)s finds nothing for anyone - give it a viewset, or queryset(user)."
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:67
-#: isik/django/apps/inbound/sources.py:97
+#: isik/django/apps/inbound/sources.py:69
+#: isik/django/apps/inbound/sources.py:99
+#: isik/django/apps/inbound/sources.py:125
 #, python-format
 msgid "The request carries no %(header)s."
 msgstr ""
@@ -5030,7 +5063,7 @@ msgstr ""
 msgid "This changed since the version the request was made against."
 msgstr ""
 
-#: isik/django/apps/notifications/pipeline.py:426
+#: isik/django/apps/notifications/pipeline.py:428
 msgid "This email was sent by its caller and only recorded here - isik can't send it."
 msgstr ""
 
@@ -5160,11 +5193,11 @@ msgstr ""
 msgid "Upvotes minus downvotes."
 msgstr ""
 
-#: isik/django/drf/permissions.py:164
+#: isik/django/drf/permissions.py:165
 msgid "User is not the owner of the object"
 msgstr ""
 
-#: isik/django/drf/permissions.py:386
+#: isik/django/drf/permissions.py:402
 #, python-format
 msgid "User property %(property)s is False"
 msgstr ""
@@ -5845,12 +5878,12 @@ msgstr ""
 msgid "Written %(when)s. Each section below is also a JSON file beside this page, and the files you uploaded are under files/."
 msgstr ""
 
-#: isik/django/drf/permissions.py:692
-#: isik/django/drf/permissions.py:696
+#: isik/django/drf/permissions.py:730
+#: isik/django/drf/permissions.py:734
 msgid "You may not change this field."
 msgstr ""
 
-#: isik/django/drf/permissions.py:700
+#: isik/django/drf/permissions.py:738
 msgid "You may not perform this action."
 msgstr ""
 
@@ -5862,9 +5895,14 @@ msgstr ""
 msgid "You must use proxy specified in Location to access this resource"
 msgstr ""
 
-#: isik/django/drf/permissions.py:254
+#: isik/django/drf/permissions.py:255
 #, python-format
 msgid "You need the %(permission)s permission to do this."
+msgstr ""
+
+#: isik/django/drf/permissions.py:256
+#, python-format
+msgid "You need these permissions to do this: %(permission)s."
 msgstr ""
 
 #: isik/django/apps/exports/backends.py:101
@@ -6196,16 +6234,16 @@ msgstr ""
 msgid "devices"
 msgstr ""
 
-#: isik/django/drf/permissions.py:266
+#: isik/django/drf/permissions.py:268
 msgid "django_permission needs a permission name, not an empty string"
 msgstr ""
 
-#: isik/django/drf/permissions.py:262
+#: isik/django/drf/permissions.py:264
 #, python-format
 msgid "django_permission takes a permission name, or an Enum member whose value is one - not %(permission)r"
 msgstr ""
 
-#: isik/django/drf/permissions.py:320
+#: isik/django/drf/permissions.py:335
 #, python-format
 msgid "django_permission's message= takes a template, a message or a callable - not %(message)r"
 msgstr ""
@@ -6294,7 +6332,7 @@ msgstr ""
 msgid "event type"
 msgstr ""
 
-#: isik/django/apps/inbound/sources.py:184
+#: isik/django/apps/inbound/sources.py:230
 #: isik/django/apps/scheduling/bases.py:54
 msgid "every"
 msgstr ""
@@ -6434,35 +6472,35 @@ msgstr ""
 msgid "given up on"
 msgstr ""
 
-#: isik/django/drf/permissions.py:682
+#: isik/django/drf/permissions.py:720
 msgid "guarding requires at least one field or action"
 msgstr ""
 
-#: isik/django/drf/permissions.py:680
+#: isik/django/drf/permissions.py:718
 msgid "guarding requires exactly one of fields, setting or actions"
 msgstr ""
 
-#: isik/django/drf/permissions.py:684
+#: isik/django/drf/permissions.py:722
 msgid "guarding takes a list of fields or actions, not a single string"
 msgstr ""
 
-#: isik/django/drf/permissions.py:686
+#: isik/django/drf/permissions.py:724
 msgid "guarding's fields= takes field names - for target values use setting="
 msgstr ""
 
-#: isik/django/drf/permissions.py:688
+#: isik/django/drf/permissions.py:726
 msgid "guarding's setting= takes a dict of field names to target values"
 msgstr ""
 
-#: isik/django/drf/permissions.py:623
+#: isik/django/drf/permissions.py:661
 msgid "guarding.matching requires a callable"
 msgstr ""
 
-#: isik/django/drf/permissions.py:611
+#: isik/django/drf/permissions.py:649
 msgid "guarding.other_than requires at least one value"
 msgstr ""
 
-#: isik/django/drf/permissions.py:599
+#: isik/django/drf/permissions.py:637
 msgid "guarding.values requires at least one value"
 msgstr ""
 
@@ -6786,7 +6824,7 @@ msgstr ""
 msgid "on_restart %(saved)s set back to the declaration's %(declared)s - the code no longer lets staff choose"
 msgstr ""
 
-#: isik/django/drf/permissions.py:240
+#: isik/django/drf/permissions.py:241
 msgid "only_actions requires at least one action - with none it would refuse everything"
 msgstr ""
 

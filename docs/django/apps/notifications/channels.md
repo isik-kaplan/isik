@@ -57,6 +57,13 @@ the user's `language` when it's set to something - an empty one means no choice 
 language answers.
 
 A template missing at send time fails the delivery for good - sending again finds the same nothing.
+
+A server refusing the email - `smtplib`'s `SMTPRecipientsRefused`, `SMTPSenderRefused` or `SMTPDataError`, raised by
+the sender - is a [bounce](../../bounces.md): a 5xx fails the delivery for good and a 4xx is tried again. The
+attempt keeps each bounce in its `response` (`{"bounces": [...]}`, with the stage, the code and the enhanced
+status) and the first one's code as its `status_code`, and `email_bounced` is sent for each in the transaction
+recording the attempt. Any other error is tried again, as before. `record_email()` keeps and sends a refusal the
+same way.
 Point `EMAIL_SENDER` at your own sending path instead (isik never installs an `EMAIL_BACKEND`).
 `EMAIL_ADDRESS(user)` picks the address - the user model's email field by default - and a user without
 one gets no email.

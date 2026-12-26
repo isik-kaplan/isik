@@ -39,6 +39,9 @@ class Outcome:
     request: dict = field(default_factory=dict)
     response: dict = None
     error: str = ""
+    # The `Bounce`s a refusal held - an email server's, `isik.django.bounces` - each sent as `email_bounced` once
+    # the attempt is recorded.
+    bounces: tuple = ()
 
 
 class ChannelName(str):

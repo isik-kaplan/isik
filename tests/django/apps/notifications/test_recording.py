@@ -324,3 +324,76 @@ class TestOneEmailAcrossItsTries:
         NoticeKindPolicy.objects.filter(name="parcel_receipt").update(status="retired")
 
         assert record_email(PARCEL_RECEIPT, address="a@example.com", send=Sender(), key="t").attempt_count == 2
+
+
+class TestARefusal:
+    @pytest.fixture
+    def bounced(self):
+        from isik.django.bounces import email_bounced
+
+        seen = []
+
+        def note(sender, bounce, **kwargs):
+            seen.append((sender, bounce))
+
+        email_bounced.connect(note)
+        yield seen
+        email_bounced.disconnect(note)
+
+    def test_its_bounces_are_kept_and_sent(self, alice, dispatched, settings, bounced):
+        import smtplib
+
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "RECORD_ATTEMPTS": "all"}
+        error = smtplib.SMTPRecipientsRefused({"a@example.com": (550, b"5.1.1 No such user")})
+
+        with pytest.raises(smtplib.SMTPRecipientsRefused):
+            record_email(PARCEL_RECEIPT, address="a@example.com", send=Sender(error), user=alice, variant="signed")
+
+        attempt = DeliveryAttempt.objects.get()
+        assert attempt.status_code == 550
+        assert attempt.response["bounces"][0]["enhanced"] == "5.1.1"
+        assert attempt.delivery.state == DeliveryState.ABANDONED
+        [(sender, bounce)] = bounced
+        assert sender is record_email
+        assert bounce.against_address is True
+
+    def test_tried_again_under_its_key(self, alice, dispatched, settings, bounced):
+        import smtplib
+
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "RECORD_ATTEMPTS": "all"}
+        error = smtplib.SMTPDataError(554, b"5.7.1 Spam")
+        for _ in range(2):
+            with pytest.raises(smtplib.SMTPDataError):
+                record_email(PARCEL_RECEIPT, address="a@example.com", send=Sender(error), variant="signed", key="k")
+
+        assert [(sender, bounce.stage, bounce.address) for sender, bounce in bounced] == [
+            (record_email, "data", "a@example.com"),
+            (record_email, "data", "a@example.com"),
+        ]
+        assert [attempt.request for attempt in DeliveryAttempt.objects.order_by("attempt_no")] == [
+            {"to": "a@example.com"},
+            {"to": "a@example.com"},
+        ]
+        assert bounced[0][1].when.tzinfo is not None
+
+    def test_an_error_that_is_no_refusal_bounces_nothing(self, alice, dispatched, bounced):
+        with pytest.raises(ValueError):
+            record_email(PARCEL_RECEIPT, address="a@example.com", send=Sender(ValueError("x")), variant="signed")
+
+        assert bounced == []
+
+    def test_an_smtp_error_that_is_no_refusal_is_recorded_as_before(self, alice, dispatched, settings, bounced):
+        import smtplib
+
+        isik_areas(settings).NOTIFICATIONS = {**isik_areas(settings).NOTIFICATIONS, "RECORD_ATTEMPTS": "all"}
+        with pytest.raises(smtplib.SMTPServerDisconnected):
+            record_email(
+                PARCEL_RECEIPT,
+                address="a@example.com",
+                send=Sender(smtplib.SMTPServerDisconnected("gone")),
+                variant="signed",
+            )
+
+        attempt = DeliveryAttempt.objects.get()
+        assert (attempt.error, attempt.response, attempt.status_code) == ("SMTPServerDisconnected: gone", None, None)
+        assert bounced == []

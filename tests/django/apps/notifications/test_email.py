@@ -189,3 +189,87 @@ class TestATemplateThatIsntThere:
         attempt = DeliveryAttempt.objects.get()
         assert attempt.error == "No template notifications/parcel_reminder/subject.txt."
         assert attempt.request == {"to": "alice@example.com"}
+
+
+class TestARefusal:
+    """An email a server refused: its bounces kept on the attempt, permanent where one is, and sent as email_bounced."""
+
+    @pytest.fixture
+    def bounced(self):
+        from isik.django.bounces import email_bounced
+
+        seen = []
+
+        def note(sender, bounce, **kwargs):
+            seen.append((sender, bounce))
+
+        email_bounced.connect(note)
+        yield seen
+        email_bounced.disconnect(note)
+
+    def refusing(self, settings, error):
+        def sender(delivery, notice, address):
+            raise error
+
+        isik_areas(settings).NOTIFICATIONS = {
+            **isik_areas(settings).NOTIFICATIONS,
+            "EMAIL_SENDER": sender,
+            "RECORD_ATTEMPTS": "all",
+        }
+
+    def test_a_recipients_5xx_is_permanent(self, reminded, settings, bounced):
+        import smtplib
+
+        self.refusing(settings, smtplib.SMTPRecipientsRefused({"alice@example.com": (550, b"5.1.1 No such user")}))
+
+        assert pipeline.send(reminded.pk).state == DeliveryState.ABANDONED
+
+        attempt = DeliveryAttempt.objects.get(delivery=reminded)
+        assert (attempt.succeeded, attempt.status_code) == (False, 550)
+        assert attempt.response == {
+            "bounces": [
+                {
+                    "address": "alice@example.com",
+                    "stage": "rcpt_to",
+                    "code": 550,
+                    "enhanced": "5.1.1",
+                    "text": "5.1.1 No such user",
+                    "permanent": True,
+                }
+            ]
+        }
+        assert attempt.error.startswith("SMTPRecipientsRefused: ")
+        [(sender, bounce)] = bounced
+        assert sender is email_module.EmailChannel
+        assert (bounce.address, bounce.against_address) == ("alice@example.com", True)
+
+    def test_a_4xx_is_tried_again(self, reminded, settings, bounced):
+        import smtplib
+
+        self.refusing(settings, smtplib.SMTPRecipientsRefused({"alice@example.com": (452, b"4.2.2 Mailbox full")}))
+
+        assert pipeline.send(reminded.pk).state == DeliveryState.PENDING
+        assert [bounce.permanent for _sender, bounce in bounced] == [False]
+
+    def test_the_message_refused_ends_it_without_counting_against_the_address(self, reminded, settings, bounced):
+        import smtplib
+
+        self.refusing(settings, smtplib.SMTPDataError(554, b"5.7.1 Spam"))
+
+        assert pipeline.send(reminded.pk).state == DeliveryState.ABANDONED
+        [(_sender, bounce)] = bounced
+        assert (bounce.stage, bounce.against_address, bounce.address) == ("data", False, "alice@example.com")
+        assert DeliveryAttempt.objects.get(delivery=reminded).request == {"to": "alice@example.com"}
+
+    def test_an_error_that_is_no_refusal_is_tried_again_and_bounces_nothing(self, reminded, settings, bounced):
+        import smtplib
+
+        self.refusing(settings, smtplib.SMTPServerDisconnected("gone"))
+
+        assert pipeline.send(reminded.pk).state == DeliveryState.PENDING
+        assert DeliveryAttempt.objects.get(delivery=reminded).response is None
+        assert bounced == []
+
+    def test_a_sent_email_bounces_nothing(self, reminded, bounced):
+        assert pipeline.send(reminded.pk).state == DeliveryState.SENT
+        assert bounced == []

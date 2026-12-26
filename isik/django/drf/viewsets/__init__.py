@@ -8,6 +8,7 @@ from isik.django.drf.viewsets.guarded_fields import (
     writes_no_guarded_fields,
 )
 from isik.django.drf.viewsets.history import HistoryMixin, context_filter
+from isik.django.drf.viewsets.missing_permissions import MissingPermissionsMixin
 from isik.django.drf.viewsets.ordering import DeclaredOrderingFilter, DeclaredOrderingMixin, ReverseOrderingMixin
 from isik.django.drf.viewsets.preconditions import NoPrecondition, NoReadableVersion, PreconditionMixin
 from isik.django.drf.viewsets.protected_destroy import ProtectedDestroyMixin
@@ -25,6 +26,7 @@ __all__ = [
     "FilterSetMixin",
     "GuardedFieldsMixin",
     "HistoryMixin",
+    "MissingPermissionsMixin",
     "NoPrecondition",
     "NoReadableVersion",
     "PreconditionMixin",

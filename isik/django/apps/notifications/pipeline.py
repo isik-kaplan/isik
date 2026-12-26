@@ -12,6 +12,7 @@ over the claim that replaced it.
 import functools
 import logging
 import random
+import smtplib
 import time
 from datetime import timedelta
 
@@ -26,6 +27,7 @@ from isik.django.apps.notifications import conf
 from isik.django.apps.notifications.audience.bases import AbstractForceableSubscription
 from isik.django.apps.notifications.audience.swapping import get_subscription_model
 from isik.django.apps.notifications.channels import Channel, Outcome, get_channel
+from isik.django.apps.notifications.channels.email import refused_outcome, sent_bounces
 from isik.django.apps.notifications.choices import CHOSEN, DeliveryState, Policy, Scope, ShardState, Source
 from isik.django.apps.notifications.kinds import _retired, checked_kind, get_kind, matching_variant, write_notice
 from isik.django.apps.notifications.partitions import PartitionGone, in_partition
@@ -475,7 +477,9 @@ def record_email(kind, *, address, send, user=None, variant=None, about=None, sn
     try:
         send()
     except Exception as error:
-        record(Outcome(succeeded=False, request={"to": address}, error=f"{type(error).__name__}: {error}"))
+        request = {"to": address}
+        refused = isinstance(error, smtplib.SMTPException) and refused_outcome(error, address, request)
+        record(refused or Outcome(succeeded=False, request=request, error=f"{type(error).__name__}: {error}"))
         raise
     return record(Outcome(succeeded=True, request={"to": address}))
 
@@ -509,6 +513,7 @@ def _recorded(kind, outcome, *, started_at, started, address, user, variant, abo
                 record_key=key,
             )
             _record(delivery, 1, outcome, started_at, duration_ms, "record_email")
+            sent_bounces(outcome, sender=record_email)
     except Exception:
         logger.exception("An email of %s to %s was sent and could not be recorded.", kind, address)
         return None
@@ -534,6 +539,7 @@ def _tried_again(delivery, outcome, started_at, duration_ms):
     attempt_no = delivery.attempt_count + 1
     get_delivery_model()._default_manager.filter(pk=delivery.pk).update(attempt_count=attempt_no, **_finished(outcome))
     _record(delivery, attempt_no, outcome, started_at, duration_ms, "record_email")
+    sent_bounces(outcome, sender=record_email)
     delivery.refresh_from_db()
     return delivery
 

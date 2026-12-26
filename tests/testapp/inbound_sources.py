@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from isik.django.apps.inbound.choices import PayloadKept
 from isik.django.apps.inbound.sources import IsikSignature, Unidentified, declare_source, handles
+from isik.django.apps.inbound.stalwart import declare_stalwart_source
 
 
 SECRET = "acme-test-secret"
@@ -37,3 +38,7 @@ def invoice(event):
 @handles("pinger")
 def ping(event):
     HANDLED.append(("ping", event.pk))
+
+
+STALWART_KEY = "stalwart-test-key"
+declare_stalwart_source("stalwart", secrets=lambda request: [STALWART_KEY])
