@@ -12,6 +12,8 @@ import hashlib
 from django.db import IntegrityError, transaction
 from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.settings import spectacular_settings
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, ValidationError
@@ -22,8 +24,11 @@ from rest_framework.throttling import SimpleRateThrottle
 
 from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy
+from isik.common.utils.exemptions import makes_own_exemptions
 from isik.django.apps.common.atomic import not_atomic
+from isik.django.apps.idempotency.drf import IdempotencyMixin, NoIdempotencyKey
 from isik.django.apps.sync import conf
+from isik.django.apps.sync.choices import PushMethod
 from isik.django.apps.sync.feed import CursorExpired, Feed
 from isik.django.apps.sync.push import ETAG
 from isik.django.drf.viewsets.base import BaseViewSet
@@ -136,17 +141,66 @@ class SyncPushThrottle(SimpleRateThrottle):
         return True
 
 
-class PushEntrySerializer(serializers.Serializer):
-    key = serializers.CharField()
-    method = serializers.ChoiceField(choices=["POST", "PUT", "PATCH", "DELETE"])
-    model = serializers.CharField()
+class SyncPushEntrySerializer(serializers.Serializer):
+    key = serializers.CharField(help_text=gettext_lazy("The entry's Idempotency-Key."))
+    method = serializers.ChoiceField(choices=PushMethod.choices)
+    model = serializers.CharField(help_text=gettext_lazy("The synced model's name, as the feed calls it."))
     id = serializers.CharField()
     body = serializers.DictField(required=False)
-    if_match = serializers.CharField(required=False)
+    if_match = serializers.CharField(required=False, help_text=gettext_lazy("The entry's If-Match."))
 
 
-class PushSerializer(serializers.Serializer):
-    entries = PushEntrySerializer(many=True)
+class SyncPushSerializer(serializers.Serializer):
+    entries = SyncPushEntrySerializer(many=True)
+
+
+class SyncPushResultSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    status = serializers.IntegerField(help_text=gettext_lazy("The entry's REST status."))
+    etag = serializers.CharField(required=False, help_text=gettext_lazy("The row's version, with a 2xx or a 412."))
+    data = serializers.JSONField(required=False, help_text=gettext_lazy("The row, with a 2xx."))
+    current = serializers.JSONField(required=False, help_text=gettext_lazy("The row as it is now, with a 412."))
+    errors = serializers.JSONField(required=False, help_text=gettext_lazy("The REST error body, with any other."))
+
+
+class SyncPushResultsSerializer(serializers.Serializer):
+    results = SyncPushResultSerializer(many=True, help_text=gettext_lazy("One per entry, in entry order."))
+
+
+class SyncPushLimitsSerializer(serializers.Serializer):
+    backend = serializers.CharField()
+    max_entries = serializers.IntegerField(allow_null=True)
+    max_bytes = serializers.IntegerField(allow_null=True)
+
+
+class SyncCapabilitiesSerializer(serializers.Serializer):
+    protocol = serializers.IntegerField()
+    push = SyncPushLimitsSerializer()
+
+
+class SyncChangesSerializer(serializers.Serializer):
+    changes = serializers.ListField(child=serializers.JSONField())
+    cursor = serializers.CharField()
+    has_more = serializers.BooleanField()
+
+
+class SyncRefusalSerializer(serializers.Serializer):
+    code = serializers.CharField()
+
+
+class SyncPushTooLargeSerializer(SyncRefusalSerializer):
+    max_entries = serializers.IntegerField(allow_null=True)
+    max_bytes = serializers.IntegerField(allow_null=True)
+
+
+@makes_own_exemptions
+def _own_exemptions():
+    # isik's own, recorded at this line and left out of a project's listing and budgets.
+    return {
+        "push": NoIdempotencyKey(
+            reason="each entry carries its own Idempotency-Key, which its write honors - a push is no write itself"
+        ),
+    }
 
 
 def page_etag(body):
@@ -158,7 +212,7 @@ def page_etag(body):
     "push commits each entry in a transaction of its own, so a long push holds no transaction open - which would "
     "hold the feed back for everyone - and the feed reads the log in statements of its own"
 )
-class SyncViewSet(BaseViewSet):
+class SyncViewSet(IdempotencyMixin, BaseViewSet):
     """
     The sync endpoints, isik's sync protocol version 1:
 
@@ -174,6 +228,7 @@ class SyncViewSet(BaseViewSet):
     """
 
     permission_classes = [IsAuthenticated]
+    idempotency_exempt_actions = _own_exemptions()
 
     def get_authenticate_header(self, request):
         # 401, never 403, for a person not authenticated: the protocol pauses a client on a 401.
@@ -212,6 +267,7 @@ class SyncViewSet(BaseViewSet):
         entries = request.data.get("entries") if isinstance(request.data, dict) else None
         return len(entries) if isinstance(entries, list) and entries else 1
 
+    @extend_schema(responses=SyncCapabilitiesSerializer)
     @action(detail=False, methods=["get"])
     def capabilities(self, request):
         backend = conf.push_backend()
@@ -226,6 +282,18 @@ class SyncViewSet(BaseViewSet):
             }
         )
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("cursor", OpenApiTypes.STR, description="Where the last page ended - unset, the start."),
+            OpenApiParameter("limit", OpenApiTypes.INT, description="The most changes a page holds."),
+            OpenApiParameter("snapshot", OpenApiTypes.STR, many=True, description="A model to snapshot again."),
+        ],
+        responses={
+            200: SyncChangesSerializer,
+            304: OpenApiResponse(description="The page If-None-Match names, unchanged."),
+            410: SyncRefusalSerializer,
+        },
+    )
     @action(detail=False, methods=["get"])
     def changes(self, request):
         limit = request.query_params.get("limit")
@@ -244,10 +312,13 @@ class SyncViewSet(BaseViewSet):
             return Response(status=status.HTTP_304_NOT_MODIFIED, headers={ETAG: etag})
         return Response(body, headers={ETAG: etag})
 
+    @extend_schema(
+        request=SyncPushSerializer, responses={200: SyncPushResultsSerializer, 413: SyncPushTooLargeSerializer}
+    )
     @action(detail=False, methods=["post"])
     def push(self, request):
         backend = conf.push_backend()
-        pushed = PushSerializer(data=request.data)
+        pushed = SyncPushSerializer(data=request.data)
         pushed.is_valid(raise_exception=True)
         entries = pushed.validated_data["entries"]
         too_many = backend.max_entries is not None and len(entries) > backend.max_entries

@@ -258,6 +258,16 @@ class TestTheDeclarations:
             "ClientPrimaryKeyMixin, so a client offline can make a row's id.",
         ]
 
+    @pytest.mark.parametrize(
+        ("attribute", "value"), [("create", None), ("http_method_names", ["get", "patch", "head", "options"])]
+    )
+    def test_a_viewset_that_creates_nothing_takes_no_client_id(self, monkeypatch, attribute, value):
+        monkeypatch.setattr(TaskViewSet, "serializer_class_action_map", {"create": Plain})
+        monkeypatch.setattr(TaskViewSet, attribute, value)
+
+        assert not checks.creates(TaskViewSet)
+        assert model_problems() == []
+
     def test_the_retrieve_representation_is_read_and_the_create_serializer(self, monkeypatch):
         monkeypatch.setattr(TaskViewSet, "serializer_class_action_map", {"retrieve": Bare, "create": Plain})
 

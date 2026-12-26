@@ -379,6 +379,44 @@ class TestUnderIdempotencyKeys:
         assert retry.json()["name"] == "nut"
 
     @pytest.mark.parametrize("route", ["idempotent-first-widgets", "precondition-first-widgets"])
+    def test_a_replay_by_reference_sends_the_version_of_the_row_it_shows(self, client, widget, route):
+        key = str(uuid.uuid4())
+        headers = {"If-Match": etag(widget), "Idempotency-Key": key}
+
+        first = client.patch(f"/{route}/{widget.pk}/", {"name": "nut"}, format="json", headers=headers)
+        retry = client.patch(f"/{route}/{widget.pk}/", {"name": "nut"}, format="json", headers=headers)
+        Widget.objects.filter(pk=widget.pk).update(name="washer")
+        later = client.patch(f"/{route}/{widget.pk}/", {"name": "nut"}, format="json", headers=headers)
+
+        assert retry["Idempotent-Replayed"] == later["Idempotent-Replayed"] == "true"
+        assert retry["ETag"] == first["ETag"]
+        assert (later.json()["name"], later["ETag"]) == ("washer", etag(widget))
+        assert later["ETag"] != first["ETag"]
+
+    def test_a_replay_from_a_kept_body_sends_the_version_it_was_sent_with(self, client, widget):
+        key = str(uuid.uuid4())
+        headers = {"If-Match": etag(widget), "Idempotency-Key": key}
+
+        first = client.patch(f"/body-keeping-widgets/{widget.pk}/", {"name": "nut"}, format="json", headers=headers)
+        Widget.objects.filter(pk=widget.pk).update(name="washer")
+        retry = client.patch(f"/body-keeping-widgets/{widget.pk}/", {"name": "nut"}, format="json", headers=headers)
+
+        assert retry["Idempotent-Replayed"] == "true"
+        assert (retry.json()["name"], retry["ETag"]) == ("nut", first["ETag"])
+        assert first["ETag"] != etag(widget)
+
+    def test_a_replayed_create_from_a_kept_body_sends_its_version(self, client, alice):
+        key = str(uuid.uuid4())
+
+        first = client.post("/body-keeping-widgets/", {"name": "bolt"}, format="json", headers={"Idempotency-Key": key})
+        Widget.objects.all().delete()
+        retry = client.post("/body-keeping-widgets/", {"name": "bolt"}, format="json", headers={"Idempotency-Key": key})
+
+        assert first.status_code == retry.status_code == status.HTTP_201_CREATED
+        assert retry["Idempotent-Replayed"] == "true"
+        assert retry["ETag"] == first["ETag"]
+
+    @pytest.mark.parametrize("route", ["idempotent-first-widgets", "precondition-first-widgets"])
     def test_a_refused_write_doesnt_spend_the_key(self, client, widget, route):
         key = str(uuid.uuid4())
         stale = {"If-Match": '"stale"', "Idempotency-Key": key}

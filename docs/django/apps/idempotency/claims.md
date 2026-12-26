@@ -39,13 +39,18 @@ with `get_serializer()`. So:
 
 - Nothing is at rest that isn't already in the table it came from. There's no second copy of
   anything sensitive and nothing to encrypt.
-- A replay shows the row **as it is now**, not as it was.
+- A replay shows the row **as it is now**, not as it was - and, under `PreconditionMixin`, sends that row's
+  `ETag`, the version of what it shows.
 - A row that's gone since is answered with 410. So is one `get_queryset()` no longer returns.
 
 ### With body: `IdempotencyClaimWithBody`
 
-Stores `response.data` through a codec. A replay sends it back exactly as it was, whatever the
-handler returned. Use this when responses aren't serialized rows.
+Stores `response.data` through a codec, and the `ETag` the response was sent with in `etag`. A replay
+sends both back exactly as they were, whatever the handler returned - the version the body shows, so
+a retry's next `If-Match` names it. The `ETag` is the one `IdempotencyMixin` sees on the response, so
+it sits ahead of `PreconditionMixin` in a view's bases, as on `BaseModelViewSet`. Use this when
+responses aren't serialized rows. A claim model of a project's own on
+`AbstractIdempotencyClaimWithBody` takes the `etag` column in a migration of its own.
 
 ## Choosing the model
 

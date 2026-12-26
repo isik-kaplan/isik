@@ -36,7 +36,9 @@ from rest_framework.settings import api_settings
 
 from isik._internal.translation import gettext as _
 from isik._internal.translation import gettext_lazy
+from isik.common.utils.exemptions import makes_own_exemptions
 from isik.django.apps.common.db.richtext import references as referencing
+from isik.django.apps.idempotency.drf import IdempotencyMixin, NoIdempotencyKey
 from isik.django.drf.viewsets.base import BaseViewSet
 
 
@@ -69,7 +71,7 @@ class ReferenceChoiceSerializer(serializers.Serializer):
 class ReferenceFilterSerializer(serializers.Serializer):
     name = serializers.CharField(help_text=gettext_lazy("Passed to a search as <kind>.<name>."))
     label = serializers.CharField()
-    type = serializers.ChoiceField(["choice", "boolean", "text"])
+    type = serializers.ChoiceField(referencing.ReferenceFilterType.choices)
     multiple = serializers.BooleanField(help_text=gettext_lazy("Whether it takes several values."))
     choices = ReferenceChoiceSerializer(
         many=True, allow_null=True, help_text=gettext_lazy("A choice's values - null where it isn't one, or its rows'.")
@@ -139,10 +141,17 @@ class ReferenceMatchesSerializer(serializers.Serializer):
     matches = ReferenceMatchSerializer(many=True)
 
 
-class ReferenceViewSet(BaseViewSet):
+@makes_own_exemptions
+def _own_exemptions():
+    # isik's own, recorded at this line and left out of a project's listing and budgets.
+    return {"typed": NoIdempotencyKey(reason="reads which rows its texts name and writes nothing")}
+
+
+class ReferenceViewSet(IdempotencyMixin, BaseViewSet):
     """See the module."""
 
     permission_classes = [IsAuthenticated]
+    idempotency_exempt_actions = _own_exemptions()
     page_size = None
     typed_limit = None
     # It pages and searches each kind itself, by its own rules.

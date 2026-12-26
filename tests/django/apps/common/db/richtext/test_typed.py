@@ -435,6 +435,42 @@ class TestTheEndpoint:
 
         assert list(asked[0]) == ["auth", "base"]
 
+    def test_its_checks_pass_routed(self):
+        from isik.django.apps.common import checks
+
+        assert checks.every_routed_write_honors_an_idempotency_key(app_configs=None) == []
+        assert checks.every_routed_write_to_one_object_asks_if_match(app_configs=None) == []
+        from isik.django.apps.common.db.richtext import references_drf
+
+        own = references_drf._own_exemptions()
+
+        assert {name: exemption.reason for name, exemption in own.items()} == {
+            "typed": "reads which rows its texts name and writes nothing"
+        }
+        assert list(ReferenceViewSet.idempotency_exempt_actions) == ["typed"]
+
+    def test_its_filter_type_is_named_in_the_schema(self):
+        from drf_spectacular.drainage import GENERATOR_STATS
+        from drf_spectacular.generators import SchemaGenerator
+        from drf_spectacular.plumbing import _load_enum_name_overrides
+        from drf_spectacular.settings import patched_settings
+
+        from isik.django.drf.spectacular import enum_name_overrides
+
+        _load_enum_name_overrides.cache_clear()
+        GENERATOR_STATS.reset()
+        try:
+            with patched_settings({"ENUM_NAME_OVERRIDES": enum_name_overrides()}):
+                schema = SchemaGenerator(urlconf="tests.testapp.reference_urls").get_schema(request=None, public=True)
+        finally:
+            _load_enum_name_overrides.cache_clear()
+
+        assert schema["components"]["schemas"]["ReferenceFilterTypeEnum"]["enum"] == ["choice", "boolean", "text"]
+        assert schema["components"]["schemas"]["ReferenceFilter"]["properties"]["type"] == {
+            "$ref": "#/components/schemas/ReferenceFilterTypeEnum"
+        }
+        assert not GENERATOR_STATS
+
     def test_signed_in_only(self, db):
         answer = APIClient().post("/references/typed/?field=testapp.Memo.body", {"texts": []}, format="json")
 

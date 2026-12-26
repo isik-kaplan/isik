@@ -49,7 +49,15 @@ catch a client looking elsewhere - a client finding no sync route pauses, naming
 
 `SyncViewSet` takes the project's authentication, and needs an authenticated person: a stranger is answered
 401, which pauses a client. It's served outside `ATOMIC_REQUESTS` - push commits each entry on its own - with
-the reason `isik.E011` asks for.
+the reason `isik.E011` asks for. Push is exempt from `Idempotency-Key` (`isik.E005`) as isik's own exemption:
+each entry carries its own key, which its write honors. Each endpoint is described in the API schema -
+`SyncCapabilities`, `SyncChanges`, `SyncPush`, `SyncPushEntry`, `SyncPushResults`, `SyncPushResult`,
+`SyncPushTooLarge`, `SyncRefusal`.
+
+A client on another origin sends `ISIK['DJANGO']['SYNC']['PROTOCOL_HEADER']` (`Sync-Protocol`) with every
+request, so the project's CORS allows that request header (`CORS_ALLOW_HEADERS` under django-cors-headers) - and
+exposes it, with `ETag`, as a response header (`CORS_EXPOSE_HEADERS`). A browser refuses a request it doesn't
+allow before the server sees it.
 
 ## Declaring what syncs
 
@@ -85,10 +93,12 @@ A synced model's REST API is what the feed reads rows with and push writes them 
   name it in `If-Match`. A version covering relations (`concurrency_relations`) works: isik gives each covered
   relation's table a trigger logging the synced row whenever one of its rows changes. A version read from
   `concurrency_parts()` doesn't - what they read changes with nothing the log hears of;
-- **`ClientPrimaryKeyMixin`** on its create serializer: the client makes a row's id offline and refers to the
-  row by it in the writes it queues after. An id a row has already is a 409, `primary_key_taken`; an id not sent
-  is made as ever. Its schema, with `COMPONENT_SPLIT_REQUEST` on, has the id optional in the request and required
-  in the response, so a generated client's row type has an id.
+- **`ClientPrimaryKeyMixin`** on its create serializer, where its viewset creates rows: the client makes a row's
+  id offline and refers to the row by it in the writes it queues after. An id a row has already is a 409,
+  `primary_key_taken`; an id not sent is made as ever. Its schema, with `COMPONENT_SPLIT_REQUEST` on, has the id
+  optional in the request and required in the response, so a generated client's row type has an id. A model a
+  client changes but never creates - an inbox item, a person's own profile - has a viewset with no `create`, or
+  one whose `http_method_names` leave out `post`, and needs none.
 
 `isik.E027` refuses a declaration missing any of it.
 
@@ -168,6 +178,10 @@ serializer, permissions, idempotency and preconditions - in order, each in a tra
 
 - An entry refused, or raising, is that entry's result alone (a raise is a 500, `{"code": "error"}`, logged);
   it commits nothing - not its write, not its idempotency key - and the next entry runs.
+- An entry naming a model nothing syncs is a 404, `{"code": "sync_model_unknown"}`; one whose method its model's
+  viewset doesn't take - no action for it, or a method outside its `http_method_names` - a 405,
+  `{"code": "sync_action_not_allowed"}`. Both are answers for good: a client drops the entry, where it would retry
+  a 5xx.
 - An entry's request is the push's own - its user, session and whatever middleware set on it - with the
   entry's method, path, body, `Idempotency-Key` and `If-Match`. An entry's `key` that isn't a UUID is made one
   (a UUID5 of it), so `"k1"` names the same claim every time.
@@ -191,8 +205,9 @@ The options every backend takes, each None - no limit - unless set:
 
 ## x-sync in the API schema
 
-`add_sync_extensions` adds `x-sync` to each routed synced model's component schema - everything a client needs
-to keep a local table of it:
+`add_sync_extensions` adds `x-sync` to each synced model whose `retrieve` is routed, on the component schema it
+answers with - everything a client needs to keep a local table of it. `path` is the collection its `retrieve` sits
+under, where its rows are created for a model a client creates:
 
 ```json
 {"protocol": 1, "model": "tasks", "path": "/api/tasks/", "primary_key": "id",

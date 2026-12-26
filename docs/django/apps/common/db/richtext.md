@@ -231,7 +231,7 @@ http(s) one or a path of this site, refused otherwise when a show gives one. `fi
 - `ReferenceViewSet` (`isik.django.apps.common.db.richtext.references_drf`) - the picker's endpoints, routed by the
   project (`router.register("references", ReferenceViewSet, basename="reference")`); `permission_classes` a signed-in
   user, `page_size` DRF's `PAGE_SIZE` unless set, and `typed_limit` - set by the project - the most texts `typed/`
-  takes at once:
+  takes at once. It carries `IdempotencyMixin`, `typed/` exempt as it writes nothing:
 
 ```
 GET references/?field=app_label.Model.field
@@ -251,7 +251,8 @@ Each answer is typed in the OpenAPI schema - `ReferenceKind`, `ReferenceMention`
 list is left out of the kinds, and searched by hand gives an empty group. `filters` are the
 viewset's filterset's, less those fixed; a name a kind doesn't list is a 400. A cursor pages one kind.
 
-A filter's `type` is `"choice"` - a `ChoiceFilter`, `TypedChoiceFilter`, a multiple one (`"multiple": true`), and
+A filter's `type` - a `ReferenceFilterType`, `ReferenceFilterTypeEnum` in a schema named by `enum_name_overrides()` -
+is `"choice"` - a `ChoiceFilter`, `TypedChoiceFilter`, a multiple one (`"multiple": true`), and
 those of rows: `ModelChoiceFilter`, `ModelMultipleChoiceFilter`, `AllValuesFilter`, `AllValuesMultipleFilter` -
 `"boolean"` for a `BooleanFilter`, passed `true` or `false`, and `"text"` for any other. `choices` are a choice's own,
 read from a filterset built for the asking request - a callable's read anew, `null_label`'s among them as `"null"`,

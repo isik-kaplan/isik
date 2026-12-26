@@ -201,6 +201,8 @@ class TestARetry:
         retry = post(client, "/body-widgets/plain_dict/", key=key)
 
         assert (retry.status_code, retry.json()) == (200, first.json())
+        assert "ETag" not in first and "ETag" not in retry
+        assert IdempotencyClaimWithBody.objects.get().etag is None
         assert Widget.objects.count() == 1
 
     def test_on_a_view_that_isnt_a_viewset_works_the_same(self, client, key):

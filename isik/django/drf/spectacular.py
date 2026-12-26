@@ -466,6 +466,13 @@ def _choices_key(choices):
     return list_hash([(value, label) for value, label in flat if value not in ("", None)])
 
 
+# isik's own enums a schema names - {name: import string}.
+NAMED_ENUMS = {
+    "ReferenceFilterTypeEnum": "isik.django.apps.common.db.richtext.references.ReferenceFilterType",
+    "SyncPushMethodEnum": "isik.django.apps.sync.choices.PushMethod",
+}
+
+
 class _EnumNameOverrides(Mapping):
     """`enum_name_overrides()`'s mapping - worked out each time it's read, never when it's made."""
 
@@ -487,9 +494,11 @@ class _EnumNameOverrides(Mapping):
 
     def _resolved(self):
         taken = {_choices_key(choices) for choices in self.own.values()}
+        named = {name: (_choices_key(choices), choices) for name, choices in NAMED_ENUMS.items()}
+        generated = {name: (key, choices) for key, (name, choices) in self._generated().items()}
         ours = {
             name: choices
-            for key, (name, choices) in self._generated().items()
+            for name, (key, choices) in {**named, **generated}.items()
             if key not in taken and name not in self.own
         }
         return {**ours, **self.own}
@@ -516,7 +525,8 @@ def enum_name_overrides(own=None):
     model's `value` and a project's `value`, say), and drf-spectacular warns that it can't name them
     apart - a warning `--fail-on-warn` fails on. Each distinct choice set of the generated models
     (`generated_models()`) gets a name after the words its models' names end with in common and its
-    field - `VoteValueEnum` - or after its one model.
+    field - `VoteValueEnum` - or after its one model. isik's own enums are named too
+    (`ReferenceFilterTypeEnum`).
 
     `own` is the project's own overrides, which win: a generated choice set one of them already names,
     or a name one of them takes, is left to it. The mapping is lazy - read when a schema is

@@ -48,7 +48,9 @@ blank lines and anything before the first heading are skipped. Anything else und
 - `problems(changelog_text, notes_texts, version)`: everything wrong with releasing `version`, each message naming
   its file, or `[]`. Every file must parse and have an `[Unreleased]` heading, and its newest release must be
   `version` and list something. Every notes file must list CHANGELOG.md's releases with the same dates, `en` must
-  be there, and no release's store text may run over `STORE_LIMIT`. An empty `[Unreleased]` is fine.
+  be there, and no release's store text may run over `STORE_LIMIT`. An empty `[Unreleased]` is fine. `version`
+  None is a project not released yet: every file holds `[Unreleased]` and no release, the rest checked the same -
+  and once a release is dated, the version is named, so a released project is never checked as unreleased.
 - `release_all(changelog_text, notes_texts, version, today)`: the texts with every `[Unreleased]` released as
   `version` on `today` (a `date`). Each `[Unreleased]` heading line becomes `## [version] - today`, with a fresh
   `## [Unreleased]` and a blank line inserted above it; the rest of each text stays as it was, line endings

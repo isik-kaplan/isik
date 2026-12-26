@@ -30,6 +30,8 @@ CLAIM_APPS = {
     "isik.django.apps.idempotency.with_body": "idempotency_with_body.IdempotencyClaimWithBody",
 }
 
+ETAG = "ETag"
+
 # Postgres' SQLSTATE for lock_not_available - what running out of lock_timeout raises.
 LOCK_NOT_AVAILABLE = "55P03"
 
@@ -191,7 +193,8 @@ def configured_body_codec():
 class AbstractIdempotencyClaimWithBody(AbstractBaseIdempotencyClaim):
     """
     A claim replayed from the response body it kept - for responses that can't be re-derived from a
-    row. The body goes through a codec on its way in and out: `body_codec` on the model, else
+    row - and the `ETag` it was sent with, so a retry learns the version the first answer named. The body
+    goes through a codec on its way in and out: `body_codec` on the model, else
     `configured_body_codec()`. A codec is anything with `encode(data) -> str` and `decode(str) -> data`,
     so encrypting the body at rest is a codec that encrypts what `JSONBodyCodec` writes.
     """
@@ -201,6 +204,13 @@ class AbstractIdempotencyClaimWithBody(AbstractBaseIdempotencyClaim):
         help_text=gettext_lazy("The response body, as its codec wrote it."),
         db_comment="The response body, as its codec wrote it - null for an action that can't be replayed.",
         verbose_name=gettext_lazy("body"),
+    )
+    etag = models.CharField(
+        max_length=255,
+        null=True,
+        help_text=gettext_lazy("The ETag the response was sent with."),
+        db_comment="The ETag the response was sent with - null for a response that had none.",
+        verbose_name=gettext_lazy("ETag"),
     )
 
     body_codec = None
@@ -213,9 +223,11 @@ class AbstractIdempotencyClaimWithBody(AbstractBaseIdempotencyClaim):
 
     def keep_response(self, view, response):
         self.body = self.get_body_codec().encode(response.data)
+        self.etag = response.get(ETAG)
 
     def replay(self, view, request):
-        return Response(self.get_body_codec().decode(self.body), status=self.status)
+        headers = {ETAG: self.etag} if self.etag is not None else None
+        return Response(self.get_body_codec().decode(self.body), status=self.status, headers=headers)
 
 
 def get_claim_model(model=None):

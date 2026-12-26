@@ -16,7 +16,7 @@ import json
 import re
 
 from isik.django.apps.sync.declarations import synced_models
-from isik.django.apps.sync.push import JSON, route
+from isik.django.apps.sync.push import JSON
 from isik.django.apps.sync.reading import viewset_of
 
 
@@ -97,14 +97,16 @@ def _retrieved_at(generator, viewset, paths):
 def add_sync_extensions(result, generator, request, public):
     """
     A drf-spectacular postprocessing hook adding `x-sync` to each routed synced model's component schema - the one
-    its `retrieve` answers with.
+    its `retrieve` answers with. Its `path` is the collection its `retrieve` sits under - where its rows are created,
+    for a model a client creates.
     """
-    routes = [(path, callback) for path, _, _, callback in generator.endpoints]
     for synced in synced_models().values():
         viewset = viewset_of(synced)
-        collection, detail = route(viewset, routes, "create"), _retrieved_at(generator, viewset, result["paths"])
-        if collection is None or detail is None:
+        detail = _retrieved_at(generator, viewset, result["paths"])
+        if detail is None:
             continue
+        # "/tasks/{id}/" -> "/tasks/"
+        collection = detail.rsplit("/", 2)[0] + "/"
         schemas = result["components"]["schemas"]
         answer = result["paths"][detail]["get"]["responses"]["200"]["content"][JSON]["schema"]
         component = _resolved(answer, schemas)

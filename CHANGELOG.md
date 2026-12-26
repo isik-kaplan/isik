@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.82.0] - 2026-12-25
+## [0.82.0] - 2026-12-26
 
 ### Added
 
@@ -17,12 +17,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choice decided by the next character; `typed.javascript` is the pattern rewritten for `new RegExp(..., "u")`.
 - `POST references/typed/?field=` with `{"texts": [...]}` - each text naming one row the writer may find, at most the
   viewset's `typed_limit`, which a project sets. `GET references/` gives each kind's `typed` patterns.
-- Each filter in `GET references/` gives its `type` (`"choice"`, `"boolean"`, `"text"`), whether it takes `multiple`
-  values, and a choice's own `choices` - null for a choice of rows.
+- `isik.changelog.problems(..., version=None)` - a project not released yet: [Unreleased] and no release in every
+  file, the rest checked the same; once a release is dated, the version is named.
+- Each filter in `GET references/` gives its `type` (`ReferenceFilterType`: `"choice"`, `"boolean"`, `"text"`),
+  whether it takes `multiple` values, and a choice's own `choices` - null for a choice of rows.
+- `enum_name_overrides()` names isik's own enums too: `ReferenceFilterTypeEnum` and `SyncPushMethodEnum`.
+- `SyncViewSet`'s actions are typed in the schema - `SyncCapabilities`, `SyncChanges`, `SyncPush`, `SyncPushEntry`,
+  `SyncPushResult(s)`, `SyncPushLimits`, `SyncPushTooLarge`, `SyncRefusal` - generated with no warning.
+- `AbstractIdempotencyClaimWithBody` keeps the first answer's `ETag` (a new `etag` column - a project's own claim
+  model on it needs a migration), sent again on a replay.
+- `ReferenceViewSet` carries `IdempotencyMixin`, its `typed` action exempt as isik's own - it writes nothing - so
+  `isik.E005` passes a project routing it.
 
 ### Changed
 
 - `writer_filters()` gives each filter's terms, `{"label", "type", "multiple", "choices"}`, not its label alone.
+- `x-sync` is written for every synced model whose rows are read one at a time, not only those a device creates -
+  its `path` the collection the row sits under.
+- `isik.E027` asks a viewset for `ClientPrimaryKeyMixin` only where it creates rows.
+
+### Fixed
+
+- A pushed entry its viewset has no action for is answered `405 {"code": "sync_action_not_allowed"}`, not a 500 a
+  device retries forever.
+- `SyncViewSet.push` passes `isik.E005`: it carries `IdempotencyMixin`, push exempt as isik's own - each entry
+  carries its own key.
+- A replayed answer carries the `ETag` the row has: a replay by reference reads the row's current version, a kept
+  body its first one.
 
 ## [0.81.0] - 2026-12-25
 

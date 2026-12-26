@@ -600,9 +600,17 @@ def writer_filters(reference, user, terms=None, *, auth=None, base=None):
     return {name: filter_terms(each) for name, each in built.filters.items() if name not in fixed}
 
 
+class ReferenceFilterType(models.TextChoices):
+    """How a writer's control for a filter is drawn - see `filter_terms()`."""
+
+    CHOICE = "choice", _("Choice")
+    BOOLEAN = "boolean", _("Boolean")
+    TEXT = "text", _("Text")
+
+
 def filter_terms(each):
     """
-    A filter's terms for a writer's control - its `label`; its `type`, "choice", "boolean" or "text"; whether it takes
+    A filter's terms for a writer's control - its `label`; its `type`, a `ReferenceFilterType`; whether it takes
     `multiple` values; and its `choices`, `[{"value", "label"}]`, for a choice of its own declaring - None for any
     other, those of rows (a model's, or every value a column holds) among them.
     """
@@ -617,14 +625,14 @@ def filter_terms(each):
         filters.AllValuesMultipleFilter,
     )
     if isinstance(each, of_rows):
-        return {"label": label, "type": "choice", "multiple": multiple, "choices": None}
+        return {"label": label, "type": ReferenceFilterType.CHOICE, "multiple": multiple, "choices": None}
     if isinstance(each, (filters.ChoiceFilter, filters.TypedChoiceFilter, filters.MultipleChoiceFilter)):
         choices = []
         for value, text in each.field.choices:
             pairs = text if isinstance(text, list) else [(value, text)]
             choices.extend({"value": str(one), "label": str(said)} for one, said in pairs if one != "")
-        return {"label": label, "type": "choice", "multiple": multiple, "choices": choices}
-    kind = "boolean" if isinstance(each, filters.BooleanFilter) else "text"
+        return {"label": label, "type": ReferenceFilterType.CHOICE, "multiple": multiple, "choices": choices}
+    kind = ReferenceFilterType.BOOLEAN if isinstance(each, filters.BooleanFilter) else ReferenceFilterType.TEXT
     return {"label": label, "type": kind, "multiple": False, "choices": None}
 
 

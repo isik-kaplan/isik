@@ -21,7 +21,7 @@ from isik.django.apps.common.db.concurrency import (
 from isik.django.apps.sync import conf
 from isik.django.apps.sync.declarations import IDENTIFIER, PARENT_LOGS, USER_KIND, synced_models
 from isik.django.apps.sync.drf import ClientPrimaryKeyMixin
-from isik.django.apps.sync.push import PushBackend
+from isik.django.apps.sync.push import PushBackend, takes
 from isik.django.apps.sync.reading import view_for, viewset_of
 from isik.django.conf import django_setting
 
@@ -116,6 +116,11 @@ def _offline_problems():
     return problems
 
 
+def creates(viewset):
+    """Whether `viewset` creates rows - and so takes the id a client made."""
+    return takes(viewset, "POST")
+
+
 def _serializer_problems(synced, viewset):
     label = synced.model._meta.label
     problems = []
@@ -136,6 +141,8 @@ def _serializer_problems(synced, viewset):
             )
             % {"model": label, "fields": ", ".join(missing)}
         )
+    if not creates(viewset):
+        return problems
     create = view_for(viewset, None, "create").get_serializer_class()
     if not issubclass(create, ClientPrimaryKeyMixin):
         problems.append(

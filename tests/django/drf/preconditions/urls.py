@@ -14,6 +14,7 @@ router.register("squads", views.SquadViewSet, basename="squad")
 router.register("rosters", views.RosterViewSet, basename="roster")
 router.register("versioned-widgets", views.VersionedWidgetViewSet, basename="versioned-widget")
 router.register("idempotent-first-widgets", views.IdempotentFirstWidgetViewSet, basename="idempotent-first-widget")
+router.register("body-keeping-widgets", views.BodyKeepingWidgetViewSet, basename="body-keeping-widget")
 router.register(
     "precondition-first-widgets", views.PreconditionFirstWidgetViewSet, basename="precondition-first-widget"
 )

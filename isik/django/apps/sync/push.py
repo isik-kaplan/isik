@@ -6,6 +6,8 @@ model's REST view, in a transaction of its own.
     ISIK['DJANGO']['SYNC']['PUSH'] = {"BACKEND": "acme.sync.QueuedPushBackend", "OPTIONS": {"MAX_ENTRIES": 200}}
 
 Whatever the backend, an entry's result is `{key, status, etag?, data? | current? | errors?}`, in entry order.
+An entry naming a model nothing syncs is answered `404 {"code": "sync_model_unknown"}`, and one whose method its
+model's viewset doesn't take `405 {"code": "sync_action_not_allowed"}`.
 """
 
 import contextlib
@@ -20,7 +22,6 @@ from rest_framework import status
 from rest_framework.renderers import JSONRenderer
 from rest_framework.schemas.generators import EndpointEnumerator
 
-from isik.django.apps.common.db.concurrency import current_concurrency_etag
 from isik.django.apps.sync.declarations import synced_models
 from isik.django.apps.sync.reading import viewset_of
 
@@ -65,6 +66,12 @@ _OWN_ATTRIBUTES = {
     "_upload_handlers",
     "headers",
 }
+
+
+def takes(viewset, method):
+    """Whether `viewset` answers an entry's `method` - it has the action, and allows the method."""
+    handler, action = ACTIONS[method]
+    return callable(getattr(viewset, action, None)) and handler in viewset.http_method_names
 
 
 def entry_key(key):
@@ -153,6 +160,13 @@ class ViewPushBackend(PushBackend):
         synced = synced_models().get(entry["model"])
         if synced is None:
             return {"key": entry["key"], "status": status.HTTP_404_NOT_FOUND, "errors": {"code": "sync_model_unknown"}}
+        if not takes(viewset_of(synced), entry["method"]):
+            # Answered for good, as a 4xx: a client retries a 5xx, and this one would never go through.
+            return {
+                "key": entry["key"],
+                "status": status.HTTP_405_METHOD_NOT_ALLOWED,
+                "errors": {"code": "sync_action_not_allowed"},
+            }
         try:
             with transaction.atomic(), entry_context(index):
                 response = self.dispatch(request, synced, entry, routes)
@@ -222,7 +236,7 @@ def result(entry, response):
     answered = {"key": entry["key"], "status": response.status_code}
     data = response.data
     if status.is_success(response.status_code):
-        etag = response.get(ETAG) or _etag_of(data)
+        etag = response.get(ETAG)
         if etag is not None:
             answered["etag"] = etag
         if data is not None:
@@ -237,13 +251,4 @@ def result(entry, response):
     return answered
 
 
-def _etag_of(data):
-    # A replay answered by reference re-serializes the row as it is now, without the ETag a write sends: the
-    # row's own is read again.
-    instance = getattr(getattr(data, "serializer", None), "instance", None)
-    if instance is None:
-        return None
-    return current_concurrency_etag(type(instance), instance.pk)
-
-
-__all__ = ["PushBackend", "ViewPushBackend", "entry_context", "entry_key", "route"]
+__all__ = ["PushBackend", "ViewPushBackend", "entry_context", "entry_key", "route", "takes"]

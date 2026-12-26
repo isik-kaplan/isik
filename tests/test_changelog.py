@@ -294,6 +294,25 @@ class TestProblems:
             "RELEASE_NOTES/en.md: 1.0.0 lists nothing",
         ]
 
+    def test_a_project_not_released_yet(self):
+        assert problems(changelog(), {"en": notes(), "tr": notes()}, None) == []
+        assert problems(changelog(unreleased=""), {"en": notes(unreleased="")}, None) == []
+
+    def test_not_released_yet_still_checks_the_rest(self):
+        assert problems("", {"en": "## [Unreleased]\n### Added\n"}, None) == [
+            "CHANGELOG.md: there's no [Unreleased] heading",
+            "RELEASE_NOTES/en.md line 2: expected a '- ' note or a blank line",
+        ]
+        assert problems(changelog(), {}, None) == ["RELEASE_NOTES/en.md: the English release notes are required"]
+
+    def test_once_released_the_version_is_named(self):
+        both = [("1.1.0", "2026-02-01"), ("1.0.0", "2026-01-01")]
+
+        assert problems(changelog(*both), {"en": notes(*both)}, None) == [
+            "CHANGELOG.md: 1.1.0 is released, so the version is named",
+            "RELEASE_NOTES/en.md: 1.1.0 is released, so the version is named",
+        ]
+
     def test_every_notes_file_lists_the_changelogs_releases_on_its_dates(self):
         both = [("1.1.0", "2026-02-01"), ("1.0.0", "2026-01-01")]
 

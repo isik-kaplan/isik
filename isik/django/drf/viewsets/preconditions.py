@@ -373,10 +373,12 @@ class PreconditionMixin:
         self._require_precondition_checked(request, response)
         self._require_version_read(request, response)
         instance = self.precondition_instance
-        if instance is None and request.method == "POST" and self.precondition_action in ("create", None):
+        created = request.method == "POST" and self.precondition_action in ("create", None)
+        if instance is None and (created or self.idempotent_replayed):
             # A create's row is its serializer's, which DRF's `serializer.data` - the response's data -
             # still carries. Read there rather than remembered from get_serializer(): overriding that
-            # flips drf-spectacular onto calling it for every view, with no request to give it.
+            # flips drf-spectacular onto calling it for every view, with no request to give it. A replay
+            # by reference serializes its row as it is now, and is sent that row's version.
             serializer = getattr(response.data, "serializer", None)
             instance = getattr(serializer, "instance", None)
         if instance is not None and has_concurrency_token(instance) and status.is_success(response.status_code):

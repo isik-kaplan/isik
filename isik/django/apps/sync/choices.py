@@ -16,3 +16,12 @@ class Operation(models.TextChoices):
 
 ROW_OPERATIONS = (Operation.UPSERT, Operation.DELETE)
 SCOPE_OPERATIONS = (Operation.SCOPE_GRANTED, Operation.SCOPE_REVOKED)
+
+
+class PushMethod(models.TextChoices):
+    """The HTTP method a pushed entry is run as."""
+
+    POST = "POST", gettext_lazy("create")
+    PUT = "PUT", gettext_lazy("replace")
+    PATCH = "PATCH", gettext_lazy("change")
+    DELETE = "DELETE", gettext_lazy("delete")

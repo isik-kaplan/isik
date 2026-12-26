@@ -184,6 +184,25 @@ class TestPushing:
         assert not SyncTask.objects.exists()
         assert caplog.messages == ["Push entry k (POST tasks) raised."]
 
+    def test_an_entry_its_viewset_has_no_action_for_is_a_405_for_good(self, client, monkeypatch, caplog):
+        monkeypatch.setattr(TaskViewSet, "create", None)
+        with caplog.at_level(logging.ERROR, logger="isik.django.apps.sync.push"):
+            response = pushed(client, created("a", 1), created("b", 2))
+
+        refused = {"status": 405, "errors": {"code": "sync_action_not_allowed"}}
+        assert response.json() == {"results": [{"key": "a", **refused}, {"key": "b", **refused}]}
+        assert not SyncTask.objects.exists()
+        assert caplog.messages == []
+
+    def test_an_entry_whose_method_its_viewset_refuses_is_a_405(self, client, monkeypatch):
+        monkeypatch.setattr(TaskViewSet, "http_method_names", ["get", "post", "head", "options"])
+        task = created()
+
+        response = pushed(client, task, {"key": "p", "method": "PATCH", "model": "tasks", "id": task["id"], "body": {}})
+
+        assert [each["status"] for each in response.json()["results"]] == [201, 405]
+        assert response.json()["results"][1]["errors"] == {"code": "sync_action_not_allowed"}
+
     def test_an_entry_refused_commits_nothing_and_the_next_runs(self, client):
         response = pushed(client, created("a", 1, title=""), created("b", 2))
 
@@ -255,6 +274,30 @@ class Echo(PushBackend):
         return [{"key": entry["key"], "status": 202} for entry in entries]
 
 
+class TestWhatAViewsetTakes:
+    @pytest.mark.parametrize(
+        ("method", "action"),
+        [("POST", "create"), ("PUT", "update"), ("PATCH", "partial_update"), ("DELETE", "destroy")],
+    )
+    def test_its_action_and_its_method(self, monkeypatch, method, action):
+        assert pushing.takes(TaskViewSet, method)
+        monkeypatch.setattr(TaskViewSet, action, None)
+        assert not pushing.takes(TaskViewSet, method)
+
+    def test_a_method_it_refuses(self, monkeypatch):
+        monkeypatch.setattr(TaskViewSet, "http_method_names", ["get", "put"])
+
+        assert [pushing.takes(TaskViewSet, method) for method in ("POST", "PUT", "PATCH", "DELETE")] == [
+            False,
+            True,
+            False,
+            False,
+        ]
+
+    def test_none(self):
+        assert not pushing.takes(None, "POST")
+
+
 @pytest.mark.django_db
 class TestPushsThrottle:
     @pytest.fixture(autouse=True)
@@ -316,6 +359,35 @@ class TestTheEndpoints:
             response = APIClient().get("/sync/changes", headers=HEADERS)
 
         assert (response.status_code, response["WWW-Authenticate"]) == (401, 'Session realm="api"')
+
+    def test_push_is_no_write_an_idempotency_key_is_asked_of(self, client):
+        response = pushed(client, created())
+
+        assert response.status_code == 200
+        assert "Idempotent-Replayed" not in response
+        assert str(SyncViewSet.idempotency_exempt_actions["push"].reason) == (
+            "each entry carries its own Idempotency-Key, which its write honors - a push is no write itself"
+        )
+        assert list(SyncViewSet.idempotency_exempt_actions) == ["push"]
+
+    def test_its_own_exemption(self):
+        from isik.django.apps.sync import drf
+
+        own = drf._own_exemptions()
+
+        assert {name: exemption.reason for name, exemption in own.items()} == {
+            "push": "each entry carries its own Idempotency-Key, which its write honors - a push is no write itself"
+        }
+
+    def test_push_passes_the_idempotency_check(self):
+        from isik.django.apps.idempotency.coverage import idempotency_coverage
+        from isik.django.drf.coverage import CoverageStatus
+
+        report = [
+            entry for entry in idempotency_coverage("tests.testapp.sync_urls") if entry.routed.view is SyncViewSet
+        ]
+
+        assert [(entry.routed.action, entry.status) for entry in report] == [("push", CoverageStatus.EXEMPT)]
 
     def test_name_their_protocol_on_every_answer(self, client):
         response = client.get("/sync/changes")

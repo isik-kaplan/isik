@@ -56,7 +56,8 @@ loads `request.user` itself, say - raises `ImproperlyConfigured` afterwards. Und
 which the lock needs anyway, its database writes roll back, as `GuardedFieldsMixin` does for a write
 that skipped its guards. Fetch the row with `self.get_object()` (set `self.kwargs[self.lookup_field]`
 first, for a `detail=False` action), or exempt the action. A replay under `IdempotencyMixin` is left
-alone: it answers with a write that was checked when it was made.
+alone: it answers with a write that was checked when it was made. A replay by reference sends the `ETag`
+of the row it serializes, as it is now; one from a kept body, the `ETag` it kept.
 
 `precondition_exempt_actions = {action: NoPrecondition(reason=...)}` leaves an action out - a
 `NoPrecondition` exemption (rule `isik.django.precondition`), held to its 40-character floor and listed by

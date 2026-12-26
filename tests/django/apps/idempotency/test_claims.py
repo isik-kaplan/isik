@@ -240,7 +240,7 @@ def test_the_two_claims_differ_only_in_what_they_keep():
 
     shared = {"id", "claimed_by", "key", "fingerprint", "status", "claimed_at"}
     assert columns(IdempotencyClaim) == shared | {"object_id"}
-    assert columns(IdempotencyClaimWithBody) == shared | {"body"}
+    assert columns(IdempotencyClaimWithBody) == shared | {"body", "etag"}
 
 
 def test_a_key_is_unique_per_caller():

@@ -215,7 +215,8 @@ def problems(changelog_text, notes_texts, version):
     """Everything wrong with releasing `version` as the files stand - each naming its file - or [] when CHANGELOG.md
     and every RELEASE_NOTES/<lang>.md (`notes_texts`, by language, en among them) parse, each has an [Unreleased]
     heading and its newest release is `version` listing something, the notes list CHANGELOG.md's releases on its
-    dates, and no release's store text runs over STORE_LIMIT."""
+    dates, and no release's store text runs over STORE_LIMIT. `version` None is a project not released yet: every file
+    holds [Unreleased] and no release - once one is released, it names its version."""
     found, changelog = [], None
     if ENGLISH not in notes_texts:
         found.append(_at(notes_file(ENGLISH), None, _("the English release notes are required")))
@@ -239,7 +240,10 @@ def _release_problems(releases, version, filled):
     if not releases or releases[0]["version"] != UNRELEASED:
         yield _("there's no [Unreleased] heading")
     released = [each for each in releases if each["version"] != UNRELEASED]
-    if not released:
+    if version is None:
+        if released:
+            yield _("%(newest)s is released, so the version is named") % {"newest": released[0]["version"]}
+    elif not released:
         yield _("there's no release; the newest should be %(version)s") % {"version": version}
     elif released[0]["version"] != version:
         yield _("the newest release is %(newest)s, not %(version)s") % {

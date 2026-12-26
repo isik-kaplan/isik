@@ -23,6 +23,8 @@ from tests.testapp.models import Widget
 
 
 VOTE = [(1, "up"), (-1, "down")]
+FILTER_TYPE = "isik.django.apps.common.db.richtext.references.ReferenceFilterType"
+PUSH_METHOD = "isik.django.apps.sync.choices.PushMethod"
 
 
 class Shade(models.TextChoices):
@@ -134,19 +136,41 @@ class TestTheMapping:
         overrides = enum_name_overrides({"VoteValueEnum": shades})
 
         assert overrides["VoteValueEnum"] is shades
-        assert len(overrides) == 1
+        assert list(overrides) == ["ReferenceFilterTypeEnum", "SyncPushMethodEnum", "VoteValueEnum"]
 
     def test_without_generated_choice_fields_its_only_the_projects(self, monkeypatch):
         monkeypatch.setattr(spectacular, "generated_models", lambda: [Widget])
 
-        assert dict(enum_name_overrides({"ShadeEnum": shades})) == {"ShadeEnum": shades}
+        assert dict(enum_name_overrides({"ShadeEnum": shades})) == {
+            "ReferenceFilterTypeEnum": FILTER_TYPE,
+            "SyncPushMethodEnum": PUSH_METHOD,
+            "ShadeEnum": shades,
+        }
 
     def test_read_when_used_not_when_made(self, monkeypatch):
         monkeypatch.setattr(spectacular, "generated_models", lambda: [])
         overrides = enum_name_overrides()
         monkeypatch.setattr(spectacular, "generated_models", lambda: [vote_model()])
 
-        assert dict(overrides) == {"PostVotesVoteValueEnum": VOTE}
+        assert dict(overrides) == {
+            "ReferenceFilterTypeEnum": FILTER_TYPE,
+            "SyncPushMethodEnum": PUSH_METHOD,
+            "PostVotesVoteValueEnum": VOTE,
+        }
+
+    def test_isik_s_own_named_ones(self):
+        overrides = enum_name_overrides()
+
+        assert overrides["ReferenceFilterTypeEnum"] == FILTER_TYPE
+        assert overrides["SyncPushMethodEnum"] == PUSH_METHOD
+
+    def test_a_project_naming_isik_s_own_choices_or_name_wins(self):
+        renamed = enum_name_overrides({"FilterKindEnum": FILTER_TYPE})
+        taken = enum_name_overrides({"ReferenceFilterTypeEnum": shades})
+
+        assert "ReferenceFilterTypeEnum" not in renamed
+        assert renamed["FilterKindEnum"] == FILTER_TYPE
+        assert taken["ReferenceFilterTypeEnum"] is shades
 
     def test_a_missing_name_is_a_key_error(self):
         with pytest.raises(KeyError):

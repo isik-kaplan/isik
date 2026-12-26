@@ -116,6 +116,8 @@ SPECTACULAR_SETTINGS = {
 - Each distinct choice set of the [generated models](../apps/common/generated.md) gets one name,
   after the words its models' names end with in common and its field - `VoteValueEnum` - or after
   its one model (`<Model><Field>Enum`).
+- isik's own enums in its endpoints are named too (`NAMED_ENUMS`): `ReferenceFilterTypeEnum`, a reference
+  filter's `type`, and `SyncPushMethodEnum`, a pushed entry's `method`.
 - The project's own overrides, given as the argument, win: a choice set one of them already names,
   or a name one of them takes, is left to it.
 - It's read when a schema is generated - after every model is loaded - not when the settings are.

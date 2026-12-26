@@ -213,6 +213,13 @@ class IdempotentFirstWidgetViewSet(IdempotencyMixin, PreconditionMixin, ModelVie
     idempotency_claim_model = "idempotency_by_reference.IdempotencyClaim"
 
 
+class BodyKeepingWidgetViewSet(IdempotencyMixin, PreconditionMixin, ModelViewSet):
+    queryset = Widget.objects.all()
+    serializer_class = WidgetSerializer
+    idempotent_methods = ("POST", "PATCH")
+    idempotency_claim_model = "idempotency_with_body.IdempotencyClaimWithBody"
+
+
 class PreconditionFirstWidgetViewSet(PreconditionMixin, IdempotencyMixin, ModelViewSet):
     queryset = Widget.objects.all()
     serializer_class = WidgetSerializer
