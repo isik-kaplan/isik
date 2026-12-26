@@ -155,6 +155,8 @@ snapshot is never a replay of the log.
   response) and may mint a new one after any definite non-`2xx` result, since that committed
   nothing.
 - An entry naming a model that is not syncable gets `404 { "code": "sync_model_unknown" }`.
+- An entry whose method the model does not take gets `405 { "code": "sync_action_not_allowed" }`. It is refused for
+  good: sending it again gets the same answer.
 
 Whole-request answers:
 
