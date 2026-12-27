@@ -18,12 +18,13 @@ from celery import current_app, current_task
 from django.core.files.base import ContentFile, File
 from django.db import transaction
 from django.utils import timezone
+from django.utils.encoding import force_bytes
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.tasks import conf
 from isik.django.apps.tasks.choices import FINISHED, UNFINISHED, Log, RunState
 from isik.django.apps.tasks.declarations import HIDDEN, NOTHING_DONE, arguments, declaration_of, json_safe
-from isik.django.apps.tasks.starters import STARTER_HEADER, Starter, starter_for
+from isik.django.apps.tasks.starters import STARTER_HEADER, starter_for
 from isik.django.apps.tasks.swapping import get_run_model, get_task_model
 
 
@@ -145,12 +146,7 @@ def published(sender=None, headers=None, body=None, **kwargs):
 
 def _sent_with(task):
     headers = task.request.headers or {}
-    starter = headers.get(STARTER_HEADER)
-    return (
-        Starter.from_header(starter) if starter else starter_for(headers),
-        headers.get(PARTITION_HEADER),
-        task.request.parent_id,
-    )
+    return starter_for(headers), headers.get(PARTITION_HEADER), task.request.parent_id
 
 
 def _written(task, **fields):
@@ -181,7 +177,8 @@ def started(sender=None, task_id=None, task=None, **kwargs):
     log = effective_log(task.name)
     if log == Log.NEVER:
         return
-    if log == Log.ALWAYS or _runs().filter(task_id=task_id, state__in=UNFINISHED).exists():
+    # A finished run is left as it is - `_written` answers None for it.
+    if log == Log.ALWAYS or _runs().filter(task_id=task_id).exists():
         run = _written(task, state=RunState.RUNNING, started_at=timezone.now())
         if run is not None:
             _runs().filter(pk=run.pk).update(attempts=run.attempts + 1)
@@ -299,7 +296,7 @@ def attach_file(content, name, *, keep_for=TASKS_OWN):
     if keep_for is not TASKS_OWN and not declaration.keep_files_for_bounds.holds(keep_for):
         raise ValueError(_("%(name)s doesn't keep a file that long, or that short.") % {"name": declaration.name})
     if not isinstance(content, File):
-        content = ContentFile(content.encode() if isinstance(content, str) else content)
+        content = ContentFile(force_bytes(content))
     run = _written(current_task)
     if keep_for is not TASKS_OWN:
         keep = keep_for
@@ -307,9 +304,8 @@ def attach_file(content, name, *, keep_for=TASKS_OWN):
         keep = run.keep_file_for
     else:
         keep = effective_period(run.task_name, "keep_files_for")
-    run.file.save(name, content, save=False)
     run.file_expires_at = None if keep is None else timezone.now() + keep
-    run.save()
+    run.file.save(name, content)
     return run
 
 
@@ -325,11 +321,8 @@ def forget_person(person_id):
         started_runs = list(_runs().filter(person_id=person_id))
         for run in started_runs:
             changes = forget(run, person_id) if forget is not None else {}
-            for name in ("input", "result"):
-                if name in changes:
-                    setattr(run, name, changes[name])
-            run.person_id, run.person_name = None, ""
-            run.save(update_fields=["person_id", "person_name", "input", "result", "updated_at"])
+            kept = {name: changes[name] for name in ("input", "result") if name in changes}
+            _runs().filter(pk=run.pk).update(person_id=None, person_name="", **kept)
         acted = _runs().filter(impersonator_id=person_id).update(impersonator_id=None, impersonator_name="")
     return len(started_runs) + acted
 

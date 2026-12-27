@@ -78,7 +78,7 @@ FOREVER_TEXT = "forever"
 def refused(view, error):
     """Raises `error`, a `starting.Refused`, as the API answers it - `missing` where the caller may know it."""
     data = {}
-    if error.missing is not None and shows_missing(view.request, view):
+    if shows_missing(view.request, view) and error.missing is not None:
         data["missing"] = error.missing.as_data()
     raise refusal(str(error), code=error.code, status=STATUSES.get(error.code, status.HTTP_403_FORBIDDEN), **data)
 
@@ -233,7 +233,7 @@ class TaskSerializer(serializers.Serializer):
             "files": False,
             "one_at_a_time": None,
             "takes": [],
-            "log": {"effective": effective_log(row.name, row), "code": None, "choices": []},
+            "log": {"effective": conf.setting("UNDECLARED"), "code": None, "choices": []},
             "keep_runs_for": None,
             "keep_files_for": None,
         }
@@ -342,7 +342,8 @@ class TaskRunSerializer(serializers.ModelSerializer):
         elif run.parent_task_id is None:
             parent = None
         else:
-            parent = type(run)._default_manager.filter(task_id=run.parent_task_id).values_list("pk", flat=True).first()
+            sender = type(run)._default_manager.filter(task_id=run.parent_task_id).first()
+            parent = None if sender is None else sender.pk
         return None if parent is None else str(parent)
 
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=RunAction.choices)))
@@ -353,8 +354,11 @@ class TaskRunSerializer(serializers.ModelSerializer):
 @cache
 def run_serializer_class():
     """`TaskRunSerializer` over the project's run model - one class, which a replay of a run's answer reads."""
-    meta = type("Meta", (TaskRunSerializer.Meta,), {"model": get_run_model()})
-    return type("TaskRunSerializer", (TaskRunSerializer,), {"Meta": meta})
+
+    class Meta(TaskRunSerializer.Meta):
+        model = get_run_model()
+
+    return type("TaskRunSerializer", (TaskRunSerializer,), {"Meta": Meta})
 
 
 def _undeclared_seen(user):
@@ -411,7 +415,7 @@ class TaskViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
             missing = configurable and configurable.missing(request.user)
             message = _("You may not change this task.")
             refused(self, starting.Refused(message, code="configure_not_allowed", missing=missing))
-        serializer = self.get_serializer(row, data=request.data, partial=True)
+        serializer = self.get_serializer(row, data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(self.get_serializer(row).data)
@@ -445,7 +449,8 @@ class TaskRunViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
         if _undeclared_seen(user):
             visible |= ~Q(task_name__in=list(declared))
         runs = get_run_model()._default_manager
-        parent = runs.filter(task_id=OuterRef("parent_task_id")).values("pk")[:1]
+        # A task's id names one run.
+        parent = runs.filter(task_id=OuterRef("parent_task_id")).values("pk")
         return runs.filter(visible).annotate(kept_parent_id=Subquery(parent)).order_by("-created_at")
 
     def list(self, request):
@@ -508,4 +513,4 @@ class TaskRunViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
             starting.check_download(run, request.user)
         except starting.Refused as error:
             refused(self, error)
-        return FileResponse(run.file.open("rb"), as_attachment=True, filename=run.file.name.rsplit("/", 1)[-1])
+        return FileResponse(run.file.open(), as_attachment=True)

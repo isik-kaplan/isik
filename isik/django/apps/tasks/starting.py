@@ -109,7 +109,7 @@ def _start(name, kwargs, starter, *, one_at_a_time, keep):
     with transaction.atomic():
         row = task_row(name)
         # Held while the run is written, so two starts of a task one at a time can't both find none unfinished.
-        type(row)._default_manager.select_for_update().filter(pk=row.pk).first()
+        type(row)._default_manager.select_for_update().get(pk=row.pk)
         if one_at_a_time is not None and _under_way(name, one_at_a_time, starter, kwargs):
             raise Refused(_("A run of %(name)s is under way.") % {"name": name}, code="task_running")
         run = new_run(name, uuid(), starter, kwargs=kwargs, partition=partition, queued_at=timezone.now(), **keep)

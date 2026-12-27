@@ -1,6 +1,7 @@
 from django.core.checks import Error
 
 from isik.django.apps.tasks.checks import task_problems, tasks_can_work
+from isik.django.apps.tasks.declarations import adopt_task
 from isik.django.conf import override_isik
 from tests.testapp.models import Widget
 
@@ -55,6 +56,14 @@ class TestTheTasksApp:
         area = {key: value for key, value in AREA.items() if key != "STORAGE"}
         assert problems(**area) == [
             "testapp.export_people keep files, and ISIK['DJANGO']['TASKS'] names no STORAGE for them."
+        ]
+
+    def test_every_task_keeping_files_named(self, registry):
+        adopt_task("testapp.more_files", title="More", secret=[], files=True)
+        area = {key: value for key, value in AREA.items() if key != "STORAGE"}
+        assert problems(**area) == [
+            "testapp.export_people, testapp.more_files keep files, "
+            "and ISIK['DJANGO']['TASKS'] names no STORAGE for them."
         ]
 
     def test_no_area_at_all(self, registry):

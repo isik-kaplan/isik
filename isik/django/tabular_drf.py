@@ -56,7 +56,9 @@ def _schema(view_class):
             "key": serializers.CharField(),
             "label": serializers.CharField(),
             "fields": serializers.ListField(child=field, required=False),
-            "layouts": serializers.ListField(child=serializers.ChoiceField(["joined", "numbered"]), required=False),
+            "layouts": serializers.ListField(
+                child=serializers.ChoiceField([tabular.JOINED, tabular.NUMBERED]), required=False
+            ),
         },
     )
     group = inline_serializer(
@@ -127,7 +129,7 @@ class TabularMixin:
         try:
             count = min(int(request.query_params.get(ROWS_PARAMETER, self.preview_most)), self.preview_most)
         except ValueError:
-            count = -1
+            count = 0
         if count < 1:
             raise refusal(
                 _("%(parameter)s is a number of rows, 1 or more.") % {"parameter": ROWS_PARAMETER},

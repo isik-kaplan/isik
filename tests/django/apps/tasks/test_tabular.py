@@ -7,6 +7,7 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 from django.utils import translation
+from rest_framework.viewsets import GenericViewSet
 
 from isik.django import tabular as tabular_module
 from isik.django.apps.tasks.choices import RunState
@@ -24,6 +25,7 @@ from isik.django.tabular import (
     render_value,
     table_task,
 )
+from isik.django.tabular_drf import viewset_rows
 from tests.django.apps.tasks.conftest import Person
 from tests.testapp.models import EmailUser
 
@@ -31,9 +33,6 @@ from tests.testapp.models import EmailUser
 SEE_EMAIL = "testapp:see:emails"
 EXPORT = "testapp:export:people"
 REPORTS = ["reports.username", "reports.email"]
-# Who a table task asked the language of - kept here, as a run in the same process again gets the task first
-# registered under its name, closing over the list of the run before.
-LANGUAGES_ASKED = []
 
 
 @pytest.fixture(autouse=True)
@@ -232,11 +231,12 @@ class TestChoosing:
             table().choose(Person(), keys)
         assert refused.value.keys == missing
 
-    @pytest.mark.parametrize("key", ["email", "reports.email"])
-    def test_a_key_hidden_from_them(self, key):
-        with pytest.raises(Refused, match=f"^You may not export {key}.$") as refused:
-            table().choose(Person(), [key])
-        assert refused.value.keys == [key]
+    @pytest.mark.parametrize("keys", [["email"], ["reports.email"], ["email", "username", "reports.email"]])
+    def test_a_key_hidden_from_them(self, keys):
+        hidden = [key for key in keys if "email" in key]
+        with pytest.raises(Refused, match=f"^You may not export {', '.join(hidden)}.$") as refused:
+            table().choose(Person(), keys)
+        assert refused.value.keys == hidden
 
     @pytest.mark.parametrize(
         ("keys", "numbered", "wrong"),
@@ -244,10 +244,11 @@ class TestChoosing:
             (["username"], ["reports"], ["reports"]),
             (["groups.name"], ["groups"], ["groups"]),
             (["username"], ["age"], ["age"]),
+            (["username"], ["reports", "age"], ["reports", "age"]),
         ],
     )
     def test_a_layout_it_cant_take(self, keys, numbered, wrong):
-        with pytest.raises(Refused, match=f"^{wrong[0]} can't be laid out so.$") as refused:
+        with pytest.raises(Refused, match=f"^{', '.join(wrong)} can't be laid out so.$") as refused:
             table().choose(None, keys, numbered)
         assert refused.value.keys == wrong
 
@@ -365,6 +366,23 @@ class TestLayingOut:
 
         items = laid(people_table, numbered=["groups"])
         assert (items[0].numbered, items[0].rest) == (1, True)
+
+    @pytest.mark.parametrize("ordered", [True, False])
+    def test_counting_two_relations_at_once(self, people, ordered):
+        def related(key, label, model):
+            queryset = (lambda: model.objects.order_by("pk")) if ordered else None
+            return Related(key, label, fields=[Column("pk", "pk")], most=9, queryset=queryset)
+
+        people_table = declare_table(
+            "both",
+            model=EmailUser,
+            title="B",
+            columns=[related("reports", "R", EmailUser), related("groups", "G", Group)],
+            rows=bosses,
+        )
+
+        items = laid(people_table, numbered=["reports", "groups"])
+        assert [each.numbered for each in items] == [4, 2]
 
     def test_none_wide_where_no_row_has_any(self, people):
         people_table = table(rows=lambda user, filters: EmailUser.objects.filter(username="ann"))
@@ -523,6 +541,49 @@ class TestTheRows:
             [[cell]] = list(people_table.lines(items, people_table.queryset_for(None)))
         assert sorted(cell.split(", ")) == ["+ops", "team"]
 
+    @pytest.mark.parametrize("ordered", [True, False])
+    def test_a_related_rows_query_following_what_its_fields_read(self, ordered):
+        queryset = (lambda: EmailUser.objects.order_by("username")) if ordered else None
+        fields = [Column("manager__username", "m"), Column("n", "n", value=lambda row: 0, prefetch_related=("groups",))]
+
+        prefetch = Related("reports", "R", fields=fields, most=1, queryset=queryset).prefetch(fields, EmailUser)
+        plain = Related("reports", "R", fields=fields, most=1, queryset=queryset).prefetch([], EmailUser)
+
+        assert (prefetch.prefetch_through, prefetch.queryset.model) == ("reports", EmailUser)
+        assert prefetch.queryset.query.select_related == {"manager": {}}
+        assert prefetch.queryset._prefetch_related_lookups == ("groups",)
+        assert (plain.queryset.query.select_related, plain.queryset._prefetch_related_lookups) == (False, ())
+        assert prefetch.queryset.query.order_by == (("username",) if ordered else ())
+
+    def test_rows_asked_with_no_filters_as_none_given(self, people):
+        asked = []
+        people_table = table(rows=lambda user, filters: asked.append(filters) or EmailUser.objects.all())
+
+        people_table.queryset_for(None)
+        people_table.queryset_for(None, "search=a")
+
+        assert asked == ["", "search=a"]
+
+    def test_a_field_paths_relation_followed_to_its_last(self):
+        assert Column("manager__manager__username", "M").selects() == ("manager__manager",)
+
+    def test_a_related_columns_fields_kept_as_a_tuple(self):
+        fields = [Column("username", "u")]
+        assert Related("reports", "R", fields=fields, most=1).fields == tuple(fields)
+
+    def test_numbered_as_wide_as_its_most_without_a_rest(self, people):
+        people_table = declare_table(
+            "wide",
+            model=EmailUser,
+            title="Wide",
+            columns=[Related("reports", "Report", fields=[Column("username", "username")], most=4)],
+            rows=bosses,
+        )
+
+        [item] = laid(people_table, ["reports.username"], ["reports"])
+
+        assert (item.numbered, item.rest) == (4, False)
+
     def test_every_row_of_the_model_without_rows(self, people):
         people_table = declare_table("all", model=EmailUser, title="All", columns=[Column("username", "U")])
         assert people_table.queryset_for(None).count() == 5
@@ -557,6 +618,14 @@ class TestPreviewAndCsv:
     def test_a_preview_of_rows_given(self, people):
         given = EmailUser.objects.filter(username="ann")
         assert table().preview(None, ["username"], count=5, queryset=given)["rows"] == [["ann"]]
+
+    def test_a_preview_as_the_person_asking(self, people):
+        people_table = table(rows=lambda user, filters: EmailUser.objects.filter(first_name=user.name))
+        user("liddell", first_name="Alice Liddell")
+
+        assert people_table.preview(Person(), ["username"], count=5)["rows"] == [["liddell"]]
+        with pytest.raises(Refused, match="^You may not export email.$"):
+            people_table.preview(Person(), ["email"], count=5)
 
     def test_csv_and_how_far_it_is(self, people):
         out, told = StringIO(), []
@@ -625,19 +694,24 @@ class TestATableTask:
             columns=[Column("language", "Language", value=lambda row: translation.get_language())],
             rows=bosses,
         )
-        LANGUAGES_ASKED.clear()
+        asked = []
         export = table_task(
             "testapp.export_table_8",
             people_table,
             title="Export",
             secret=[],
             filename="p.csv",
-            language=lambda user: LANGUAGES_ASKED.append(user) or "de",
+            language=lambda user: asked.append(user) or "de",
+            may_start=EXPORT,
         )
+        people.is_superuser = True
+        run = start("testapp.export_table_8", by=people, via="app")
 
+        export.apply(task_id=run.task_id)
         export.apply(task_id="t-8")
 
-        assert (runs.get().file.read(), LANGUAGES_ASKED) == (b"Language\r\nde\r\n", [None])
+        assert [run.file.read() for run in runs.order_by("created_at")] == [b"Language\r\nde\r\n"] * 2
+        assert asked == [people, None]
 
     @override_settings(LANGUAGE_CODE="en")
     def test_else_the_workers(self, registry, runs, people, celery):
@@ -693,8 +767,9 @@ class TestATableTask:
             secret=[],
             filename="p.csv",
             may_start=EXPORT,
-            may_start_if=lambda user, kwargs: asked.append(kwargs) or True,
+            may_start_if=lambda user, kwargs: asked.append((user, kwargs)) or True,
         )
+        starter = Person(EXPORT)
 
         with pytest.raises(StartRefused):
             start("testapp.export_table_3", by=Person(EXPORT), kwargs={"columns": ["email"]}, via="app")
@@ -705,8 +780,26 @@ class TestATableTask:
                 kwargs={"columns": ["groups.name"], "numbered": ["groups"]},
                 via="app",
             )
-        start("testapp.export_table_3", by=Person(EXPORT), kwargs={"columns": ["username"]}, via="app")
-        assert asked == [{"columns": ["username"]}]
+        start("testapp.export_table_3", by=starter, kwargs={"columns": ["username"]}, via="app")
+        assert asked == [(starter, {"columns": ["username"]})]
+
+    def test_numbered_as_its_starter_chose(self, registry, runs, people, celery):
+        export = table_task("testapp.export_table_11", table(), title="Export", secret=[], filename="p.csv")
+
+        export.apply(kwargs={"columns": ["username", "reports.username"], "numbered": ["reports"]}, task_id="t-11")
+
+        assert runs.get().file.read() == (
+            b'Username,Report 1,Report 2,"Report, the rest"\r\nboss,\'=dan,ann,bea; cid\r\n'
+        )
+
+    def test_its_title_and_its_functions_name(self, registry):
+        export = table_task("testapp.exports.people", table(), title="Export", secret=[], filename="p.csv")
+
+        assert (registry["testapp.exports.people"].title, export.run.__name__, export.run.__qualname__) == (
+            "Export",
+            "people",
+            "people",
+        )
 
     def test_by_the_system_every_column(self, registry, runs, people, celery):
         export = table_task("testapp.export_table_4", table(), title="Export", secret=[], filename="p.csv")
@@ -769,21 +862,29 @@ class TestOverAListViewset:
     def test_at_most_preview_most_rows(self, client):
         assert len(client.get("/people/preview/?tabular_rows=50").data["rows"]) == 3
         assert len(client.get("/people/preview/?tabular_rows=2").data["rows"]) == 2
+        assert len(client.get("/people/preview/?tabular_rows=1").data["rows"]) == 1
 
     @pytest.mark.parametrize("rows", ["0", "x"])
     def test_a_number_of_rows_it_cant_read(self, client, rows):
         response = client.get(f"/people/preview/?tabular_rows={rows}")
-        assert (response.status_code, response.data["code"]) == (400, "preview_rows_invalid")
+        assert (response.status_code, response.data["code"], response.data["detail"]) == (
+            400,
+            "preview_rows_invalid",
+            "tabular_rows is a number of rows, 1 or more.",
+        )
 
     def test_a_column_they_may_not_export(self, client):
         response = client.get("/people/preview/?tabular_columns=email&tabular_columns=age")
         numbered = client.get("/people/preview/?tabular_columns=groups.name&tabular_numbered=groups")
         assert (numbered.status_code, numbered.data["columns"]) == (403, ["groups"])
-        assert (response.status_code, response.data["code"], response.data["columns"]) == (
+        assert (response.status_code, response.data["code"], response.data["columns"], response.data["detail"]) == (
             403,
             "columns_refused",
             ["age"],
+            "people has no column age.",
         )
+        hidden = client.get("/people/preview/?tabular_columns=email")
+        assert (hidden.status_code, hidden.data["columns"]) == (403, ["email"])
 
     def test_refused_without_the_export_permission(self, client, people):
         from isik.django.conf import override_isik
@@ -797,6 +898,14 @@ class TestOverAListViewset:
             {"all_of": [{"name": EXPORT, "title": EXPORT}]},
         )
         assert client.get("/people/").status_code == 200
+        assert client.get("/people/preview/").status_code == 403
+
+    def test_a_preview_of_the_rows_the_list_reads_for_its_caller(self, client, monkeypatch):
+        from tests.django.apps.tasks.tabular_views import PersonViewSet
+
+        monkeypatch.setattr(PersonViewSet, "get_queryset", lambda self: EmailUser.objects.filter(username="ann"))
+
+        assert client.get("/people/preview/?tabular_columns=username").data["rows"] == [["ann"]]
 
     def test_without_an_export_permission_or_a_preview_most(self, client, monkeypatch):
         from tests.django.apps.tasks.tabular_views import PersonViewSet
@@ -838,6 +947,39 @@ class TestOverAListViewset:
         export.apply(kwargs=run.input, task_id=run.task_id)
 
         assert runs.get().file.read() == b"Username\r\nboss\r\n"
+
+
+class Recording(GenericViewSet):
+    """A list viewset writing down what it was made with, its rows those of the person it's asked as."""
+
+    seen = []
+
+    def get_queryset(self):
+        request = self.request
+        Recording.seen.append(
+            (self.action, self.args, self.kwargs, self.format_kwarg, request.query_params.dict(), request.user)
+        )
+        return EmailUser.objects.filter(pk=request.user.pk) if request.user.is_authenticated else EmailUser.objects
+
+    def filter_queryset(self, queryset):
+        return queryset.order_by("username")
+
+
+class TestViewsetRows:
+    @pytest.fixture(autouse=True)
+    def cleared(self):
+        Recording.seen = []
+
+    def test_as_the_person_through_the_lists_own_query(self, people):
+        rows = viewset_rows("tests.django.apps.tasks.test_tabular.Recording")
+
+        assert list(rows(people, "a=1")) == [people]
+        assert Recording.seen == [("list", (), {}, None, {"a": "1"}, people)]
+
+    def test_as_nobody_and_with_no_query(self, people):
+        assert [row.username for row in viewset_rows(Recording)(None, None)][:2] == ["=dan", "ann"]
+        [(_, _, _, _, query, anonymous)] = Recording.seen
+        assert (query, anonymous.is_authenticated) == ({}, False)
 
 
 class TestOverAListReadingTheSameRelations:

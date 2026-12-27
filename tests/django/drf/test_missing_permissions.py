@@ -279,6 +279,14 @@ class TestRequiredBy:
         both = AND(guard(), django_permission("d:e:f")())
         assert required_by(both, acting("destroy")) == all_of("a:b:c", "d:e:f")
         assert required_by(both, acting("list")) == all_of("d:e:f")
+        either = AND(django_permission("d:e:f")(), guard())
+        assert required_by(either, acting("destroy")) == all_of("d:e:f", "a:b:c")
+
+    def test_a_guard_inside_a_guard_is_read_with_the_view(self):
+        inner = guarding(django_permission("a:b:c"), actions=["destroy"])
+        outer = guarding(inner, actions=["destroy", "list"])()
+        assert required_by(outer, acting("destroy")) == all_of("a:b:c")
+        assert required_by(outer, acting("list")) is None
 
 
 class TestDjangoPermissionOfARequirement:

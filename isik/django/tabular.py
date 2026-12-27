@@ -48,10 +48,10 @@ A value is written as its column's `render(value)` says - by default `render_val
 import csv
 import re
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from functools import reduce
-from io import TextIOWrapper
+from types import SimpleNamespace
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File
@@ -174,16 +174,18 @@ class Related:
     def field_key(self, each):
         return f"{self.key}.{each.key}"
 
-    def prefetch(self, fields):
-        """How its rows are read: one query, following what `fields` read."""
-        queryset = self.queryset() if self.queryset is not None else None
+    def prefetch(self, fields, model):
+        """How its rows - related to `model`'s - are read: one query, following what `fields` read."""
+        if self.queryset is not None:
+            queryset = self.queryset()
+        else:
+            queryset = model._meta.get_field(self.key).related_model._default_manager.all()
         selects = [path for each in fields for path in each.selects()]
-        prefetches = [path for each in fields for path in each.prefetch_related]
-        if queryset is not None and selects:
+        if selects:
             queryset = queryset.select_related(*selects)
-        if queryset is not None and prefetches:
-            queryset = queryset.prefetch_related(*prefetches)
-        return Prefetch(self.key, queryset=queryset)
+        return Prefetch(
+            self.key, queryset=queryset.prefetch_related(*[path for each in fields for path in each.prefetch_related])
+        )
 
     def count(self):
         """How many related rows a row has - of `queryset()`'s where it's given."""
@@ -319,12 +321,13 @@ class Table:
         if hidden:
             raise Refused(_("You may not export %(keys)s.") % {"keys": ", ".join(hidden)}, keys=hidden)
         numbered = list(dict.fromkeys(numbered or ()))
-        chosen = list(dict.fromkeys(key.split(".", 1)[0] for key in keys if "." in key))
+        items = self._items(keys, numbered)
+        chosen = [each.related.key for each in items if isinstance(each, Laid)]
         wrong = [key for key in numbered if key not in chosen or NUMBERED not in self.by_key[key].layouts]
         wrong += [key for key in chosen if key not in numbered and JOINED not in self.by_key[key].layouts]
         if wrong:
             raise Refused(_("%(keys)s can't be laid out so.") % {"keys": ", ".join(wrong)}, keys=wrong)
-        return self._items(keys, numbered)
+        return items
 
     def _known(self, key):
         own, _dot, related_field = key.partition(".")
@@ -362,10 +365,8 @@ class Table:
         most = counted.aggregate(**{f"most_{index}": Max(f"count_{index}") for index in range(len(numbered))})
         widths = {each.related.key: most[f"most_{index}"] or 0 for index, each in enumerate(numbered)}
         return [
-            Laid(
-                each.related,
-                each.fields,
-                NUMBERED,
+            replace(
+                each,
                 numbered=min(widths[each.related.key], each.related.most),
                 rest=widths[each.related.key] > each.related.most,
             )
@@ -389,11 +390,11 @@ class Table:
         columns = [each for each in items if isinstance(each, Column)]
         selects = [path for each in columns for path in each.selects()]
         prefetches = [path for each in columns for path in each.prefetch_related]
-        prefetches += [each.related.prefetch(each.fields) for each in items if isinstance(each, Laid)]
+        prefetches += [each.related.prefetch(each.fields, self.model) for each in items if isinstance(each, Laid)]
         queryset = queryset.select_related(None).prefetch_related(None)
         if selects:
             queryset = queryset.select_related(*selects)
-        return queryset.prefetch_related(*prefetches) if prefetches else queryset
+        return queryset.prefetch_related(*prefetches)
 
     def lines(self, items, queryset):
         """Each row of `queryset` as its cells of laid-out `items`, formula-safe."""
@@ -494,16 +495,14 @@ def table_task(name, table, *, title, secret, filename, language=None, may_start
         run = current_run()
         user = _starter(run)
         with tempfile.TemporaryFile() as raw:
-            out = TextIOWrapper(raw, encoding="utf-8", newline="")
+            # UTF-8, each line ended as the csv module ends it - on every platform.
+            out = SimpleNamespace(write=lambda text: raw.write(text.encode()))
             with translation.override(language(user) if language is not None else translation.get_language()):
                 done = table.write_csv(out, user, columns, numbered=numbered, filters=filters, progress=progress)
-            out.flush()
-            out.detach()
-            raw.seek(0)
             attach_file(File(raw), filename(run) if callable(filename) else filename)
         return done
 
-    export.__name__ = export.__qualname__ = name.rsplit(".", 1)[-1]
+    export.__name__ = export.__qualname__ = name.rpartition(".")[2]
     return declare_task(name, title=title, secret=secret, files=True, may_start_if=may_export, **options)(export)
 
 

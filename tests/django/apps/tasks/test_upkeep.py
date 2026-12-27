@@ -59,6 +59,9 @@ class TestMirroring:
         mirror_tasks()
         assert tasks.get(name="testapp.gone").retired_at is not None
         assert tasks.get(name="library.seen").retired_at is None
+        retired = tasks.get(name="testapp.gone").retired_at
+        mirror_tasks()
+        assert tasks.get(name="testapp.gone").retired_at == retired
 
         adopt_task("testapp.gone", title="Back", secret=[])
         mirror_tasks()
@@ -80,6 +83,23 @@ class TestCleaningUp:
         assert clean_up(NOW) == {"runs": 1}
         assert set(runs.values_list("pk", flat=True)) == {recent.pk, kept.pk, unfinished.pk, forever.pk}
         assert not runs.filter(pk=old.pk).exists()
+
+    def test_every_tasks_whatever_their_order(self, registry, runs, tasks, celery):
+        adopt_task("testapp.short", title="Short", secret=[], keep_runs_for=DAY)
+        mirror_tasks()
+        tasks.create(name="library.anything")
+        finished(runs, "testapp.export_people", 91)
+        finished(runs, "testapp.short", 2)
+
+        assert clean_up(NOW) == {"runs": 2}
+
+    def test_each_tasks_row_read_once(self, runs, tasks, celery, django_assert_num_queries):
+        finished(runs, "testapp.export_people", 91)
+
+        # The tasks, each one's period read off its row; the one keeping runs for a time - its runs' files, its
+        # runs deleted, and the trigger it ignores put back.
+        with django_assert_num_queries(4):
+            assert clean_up(NOW) == {"runs": 1}
 
     def test_staffs_forever(self, runs, tasks, celery):
         finished(runs, "testapp.export_people", 91)
@@ -120,6 +140,7 @@ class TestCleaningUp:
 
     def test_calls_a_run_unfinished_past_lost_after_lost(self, runs, celery):
         stale = start_as_system("testapp.export_people")
+        ended = finished(runs, "testapp.tidy", 9)
         later = timezone.now() + 2 * DAY
 
         assert sweep(later)["lost"] == 0
@@ -130,6 +151,27 @@ class TestCleaningUp:
 
         stale.refresh_from_db()
         assert (stale.state, stale.finished_at) == (RunState.LOST, later)
+        ended.refresh_from_db()
+        assert ended.state == RunState.SUCCEEDED
+
+    def test_deleting_only_the_files_runs_kept(self, runs, celery, monkeypatch):
+        storage = TaskRun._meta.get_field("file").storage
+        deleted = []
+        monkeypatch.setattr(storage, "delete", deleted.append)
+        old = finished(runs, "testapp.export_people", 91)
+        old.file.save("old.csv", ContentFile(b"x"), save=True)
+        finished(runs, "testapp.export_people", 91, file="")
+        finished(runs, "testapp.export_people", 91, file=None)
+        due = finished(runs, "testapp.export_people", 1, file_expires_at=NOW - DAY)
+        due.file.save("due.csv", ContentFile(b"x"), save=True)
+        finished(runs, "testapp.export_people", 1, file="", file_expires_at=NOW - DAY)
+        finished(runs, "testapp.export_people", 1, file=None, file_expires_at=NOW - DAY)
+        before = due.updated_at
+
+        assert (clean_up(NOW), sweep(NOW)) == ({"runs": 3}, {"files": 1, "lost": 0})
+        assert deleted == [old.file.name, due.file.name]
+        due.refresh_from_db()
+        assert due.updated_at > before
 
     def test_now_by_default(self, runs, celery):
         finished(runs, "testapp.export_people", 91)

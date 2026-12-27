@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from celery import shared_task
+from django.utils import timezone
 
 from isik.django.apps.accounts.signals import account_deleted
 from isik.django.apps.tasks import runs as recording
@@ -193,6 +194,18 @@ class TestARunKeptAlways:
         assert (runs.get().state, runs.get().attempts) == (RunState.CANCELLED, 0)
         assert declared_tasks.CALLED == []
 
+    def test_its_callback_called_once(self, registry, runs):
+        called = []
+
+        @declare_task("testapp.once", title="Once", secret=[], on_done=called.append)
+        def once():
+            return 1
+
+        once.apply(task_id="t-1")
+        once.apply(task_id="t-1")
+
+        assert called == [runs.get()]
+
     def test_staff_keeping_fewer_runs(self, registry, runs, tasks):
         @declare_task("testapp.plain", title="Plain", secret=[])
         def plain(fail=False):
@@ -231,6 +244,12 @@ class TestARunKeptWhenUseful:
         tidy.apply((0,), task_id="t-1")
 
         assert not runs.exists()
+
+    def test_one_not_written_isnt_for_another_written(self, runs):
+        published(headers=headers_of("testapp.tidy", "t-0", **{BY_HAND_HEADER: True}), body=((), {}, {}))
+        tidy.apply((0,), task_id="t-1")
+
+        assert list(runs.values_list("task_id", flat=True)) == ["t-0"]
 
     def test_one_a_person_started_from_its_start(self, runs):
         published(headers=headers_of("testapp.tidy", **{BY_HAND_HEADER: True}), body=((), {}, {}))
@@ -288,6 +307,45 @@ class TestRevoked:
         run = runs.get()
         assert (run.state, run.finished_at is not None) == (RunState.CANCELLED, True)
 
+    def test_that_run_alone_and_never_one_finished(self, runs):
+        for task_id in ("t-1", "t-2", "t-3"):
+            published(headers=headers_of("testapp.export_people", task_id=task_id), body=(([],), {}, {}))
+        runs.filter(task_id="t-3").update(state=RunState.SUCCEEDED, finished_at=timezone.now())
+
+        revoked(request=SimpleNamespace(id="t-1"))
+        revoked(request=SimpleNamespace(id="t-3"))
+
+        assert dict(runs.values_list("task_id", "state")) == {
+            "t-1": RunState.CANCELLED,
+            "t-2": RunState.QUEUED,
+            "t-3": RunState.SUCCEEDED,
+        }
+
+
+class TestSentFromARunningTask:
+    def test_carries_its_starter(self, runs, monkeypatch):
+        from isik.django.apps.tasks import runs as module
+        from isik.django.apps.tasks.starters import STARTER_HEADER, Starter
+
+        header = Starter(via="app", person_id="1", person_name="Alice").as_header()
+        running = SimpleNamespace(request=SimpleNamespace(id="t-0", headers={STARTER_HEADER: header}))
+        monkeypatch.setattr(module, "current_task", running)
+        headers = headers_of("testapp.export_people")
+
+        published(headers=headers, body=(([],), {}, {}))
+
+        assert Starter.from_header(headers[STARTER_HEADER]) == Starter(via="task", person_id="1", person_name="Alice")
+
+
+class TestANewRun:
+    def test_its_schedule_and_kept_forever_as_declared(self, registry, db):
+        declare_task("testapp.forever", title="Forever", secret=[], keep_run_forever=True)(nothing)
+
+        run = recording.new_run("testapp.forever", "t-1", Starter(via="schedule", schedule="nightly"))
+
+        assert (run.schedule, run.keep_forever) == ("nightly", True)
+        assert recording.new_run("testapp.export_people", "t-2", ALICE).keep_forever is False
+
 
 class TestProgress:
     def test_outside_a_run_is_nothing(self, runs):
@@ -302,6 +360,22 @@ class TestProgress:
         noted.apply(task_id="t-1")
 
         assert len(runs.get().progress_note) == 255
+
+    def test_without_a_note_none(self, registry, runs):
+        @declare_task("testapp.unnoted", title="Unnoted", secret=[])
+        def unnoted():
+            progress(1)
+
+        unnoted.apply(task_id="t-1")
+
+        assert (runs.get().progress_done, runs.get().progress_note) == (1, "")
+
+    def test_running_while_it_runs(self, registry, runs):
+        @declare_task("testapp.watched", title="Watched", secret=[])
+        def watched():
+            return current_run().state
+
+        assert watched.apply(task_id="t-1").get() == RunState.RUNNING
 
     def test_of_a_run_not_written_down_is_nothing(self, registry, runs):
         @declare_task("testapp.unseen", title="Unseen", secret=[], log=Log.NEVER)
@@ -332,6 +406,15 @@ class TestAttachingAFile:
 
         assert filed.apply(task_id="t-1").get() is None
         assert runs.get().file.read() == b"whole"
+
+    def test_text_as_utf_8(self, registry, runs):
+        @declare_task("testapp.texted", title="Texted", secret=[], files=True)
+        def texted():
+            attach_file("çay", "a.txt")
+
+        texted.apply(task_id="t-1")
+
+        assert runs.get().file.read() == "çay".encode()
 
     def test_refused_for_a_task_without_files(self, registry, runs):
         @declare_task("testapp.fileless", title="Fileless", secret=[])
@@ -431,6 +514,15 @@ class TestForgettingAPerson:
         run = runs.get()
         assert (run.input, run.result, asked) == ({"columns": "gone"}, {"columns": []}, [("t-1", "1")])
 
+    def test_the_projects_hook_changes_their_runs_result(self, runs):
+        self.finished_run("t-1", ALICE)
+
+        with tasks_area(FORGET=lambda run, person_id: {"result": "gone"}):
+            forget_person("1")
+
+        run = runs.get()
+        assert (run.input, run.result, run.person_id) == ({"columns": [], "token": HIDDEN}, "gone", None)
+
     def test_when_their_account_is_deleted(self, runs):
         self.finished_run("t-1", ALICE)
 
@@ -470,8 +562,18 @@ class TestWhatMayLeak:
             return "plain"
 
         empty.apply(task_id="t-1")
+        empty.apply(kwargs={"token": ""}, task_id="t-2")
 
-        assert runs.get().result == "plain"
+        assert list(runs.order_by("task_id").values_list("result", flat=True)) == ["plain", "plain"]
+
+    def test_only_a_secrets_value_is_hidden(self, registry, runs):
+        @declare_task("testapp.open", title="Open", secret=["token"])
+        def opened(token, label):
+            return label
+
+        opened.apply(("s3cret", "shown"), task_id="t-1")
+
+        assert runs.get().result == "shown"
 
     def test_arguments_its_signature_doesnt_take(self, registry, runs):
         @declare_task("testapp.loose", title="Loose", secret=["token"])

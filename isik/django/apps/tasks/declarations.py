@@ -42,6 +42,10 @@ class _NothingDone:
     def __repr__(self):
         return "NOTHING_DONE"
 
+    # kombu's JSON encoder calls this, so a result backend stores null.
+    def __json__(self):
+        return None
+
 
 # What a run returns that had nothing to do - a sweep finding nothing due.
 NOTHING_DONE = _NothingDone()

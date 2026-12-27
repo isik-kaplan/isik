@@ -2,6 +2,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from celery import current_app
 
 from isik.django.apps.tasks import declarations
 from isik.django.apps.tasks.swapping import get_run_model, get_task_model
@@ -39,6 +40,8 @@ def runs(db):
 
 @pytest.fixture
 def tasks(db):
+    # Migrating writes a row for each declared task; a test starts from none.
+    get_task_model().objects.all().delete()
     return get_task_model().objects
 
 
@@ -57,7 +60,11 @@ def registry(monkeypatch):
         target = __import__(f"isik.django.apps.tasks.{module}", fromlist=["declared"])
         if hasattr(target, "declared"):
             monkeypatch.setattr(target, "declared", declarations.declared)
-    return declarations.declared
+    known = set(current_app.tasks)
+    yield declarations.declared
+    # Celery hands back the task it has under a name, so a test's own task is new in the next test that declares it.
+    for name in set(current_app.tasks) - known:
+        current_app.tasks.pop(name)
 
 
 class Celery:

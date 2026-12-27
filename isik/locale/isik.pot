@@ -482,7 +482,7 @@ msgstr ""
 msgid "%(key)s has no question text - give it help text"
 msgstr ""
 
-#: isik/django/tabular.py:326
+#: isik/django/tabular.py:329
 #, python-format
 msgid "%(keys)s can't be laid out so."
 msgstr ""
@@ -1353,12 +1353,12 @@ msgstr ""
 msgid "%(name)s can't be used with %(other)s"
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:178
+#: isik/django/apps/tasks/declarations.py:182
 #, python-format
 msgid "%(name)s declares no secret= - name the arguments to hide, or give [] for none."
 msgstr ""
 
-#: isik/django/apps/tasks/runs.py:300
+#: isik/django/apps/tasks/runs.py:297
 #: isik/django/apps/tasks/starting.py:85
 #, python-format
 msgid "%(name)s doesn't keep a file that long, or that short."
@@ -1439,7 +1439,7 @@ msgstr ""
 msgid "%(name)s is synced already, by %(model)s."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:211
+#: isik/django/apps/tasks/declarations.py:215
 #, python-format
 msgid "%(name)s keeps %(log)s runs, so it can't take files= or may_start= - a run nobody can find."
 msgstr ""
@@ -1449,7 +1449,7 @@ msgstr ""
 msgid "%(name)s keeps no file."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:216
+#: isik/django/apps/tasks/declarations.py:220
 #, python-format
 msgid "%(name)s lets staff choose Log.NEVER - only code keeps no runs."
 msgstr ""
@@ -1504,7 +1504,7 @@ msgstr ""
 msgid "%(name)s requires %(required)s, which isn't declared."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:224
+#: isik/django/apps/tasks/declarations.py:228
 #, python-format
 msgid "%(name)s's %(period)s is outside its own bounds."
 msgstr ""
@@ -1514,7 +1514,7 @@ msgstr ""
 msgid "%(name)s's declaration doesn't let staff %(wanted)s it - it allows: %(allowed)s."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:189
+#: isik/django/apps/tasks/declarations.py:193
 #, python-format
 msgid "%(name)s's one_at_a_time is EVERYWHERE, PER_PERSON or argument names."
 msgstr ""
@@ -1614,7 +1614,7 @@ msgstr ""
 msgid "%(owner)s.precondition_read_from takes {write action: read action}, not %(value)r."
 msgstr ""
 
-#: isik/django/tabular_drf.py:133
+#: isik/django/tabular_drf.py:135
 #, python-format
 msgid "%(parameter)s is a number of rows, 1 or more."
 msgstr ""
@@ -1659,22 +1659,22 @@ msgstr ""
 msgid "%(policy)s is the project's, and %(kept)s still isik's - whose shipped guard reads isik's policy table. Own those too."
 msgstr ""
 
-#: isik/django/tabular.py:225
+#: isik/django/tabular.py:227
 #, python-format
 msgid "%(related)s %(field)s"
 msgstr ""
 
-#: isik/django/tabular.py:218
+#: isik/django/tabular.py:220
 #, python-format
 msgid "%(related)s %(number)s"
 msgstr ""
 
-#: isik/django/tabular.py:216
+#: isik/django/tabular.py:218
 #, python-format
 msgid "%(related)s, the rest"
 msgstr ""
 
-#: isik/django/tabular.py:226
+#: isik/django/tabular.py:228
 #, python-format
 msgid "%(related)s: %(field)s"
 msgstr ""
@@ -1889,12 +1889,12 @@ msgstr ""
 msgid "%(strict)s guards %(fields)s on %(serializer)s, but %(lenient)s uses the same serializer without guarding them - guard them there too, or name them in %(lenient)s.unguarded_fields with the reason they're open there."
 msgstr ""
 
-#: isik/django/tabular.py:316
+#: isik/django/tabular.py:318
 #, python-format
 msgid "%(table)s has no column %(keys)s."
 msgstr ""
 
-#: isik/django/tabular.py:464
+#: isik/django/tabular.py:465
 #, python-format
 msgid "%(table)s has two columns called %(key)s, or one with a dot."
 msgstr ""
@@ -1904,7 +1904,7 @@ msgstr ""
 msgid "%(target)s is named in rich text, so it can't be deleted."
 msgstr ""
 
-#: isik/django/apps/tasks/runs.py:286
+#: isik/django/apps/tasks/runs.py:283
 #, python-format
 msgid "%(task)s was asked to stop."
 msgstr ""
@@ -2115,12 +2115,12 @@ msgstr ""
 msgid "%(view)s honors idempotency keys, which needs its request served in a transaction - turn on ATOMIC_REQUESTS."
 msgstr ""
 
-#: isik/django/tabular_drf.py:113
+#: isik/django/tabular_drf.py:115
 #, python-format
 msgid "%(view)s names no export_permission for its table."
 msgstr ""
 
-#: isik/django/tabular_drf.py:126
+#: isik/django/tabular_drf.py:128
 #, python-format
 msgid "%(view)s names no preview_most."
 msgstr ""
@@ -2714,12 +2714,12 @@ msgstr ""
 msgid "A subscription is the person's own choice or a force's, never neither."
 msgstr ""
 
-#: isik/django/tabular.py:459
+#: isik/django/tabular.py:460
 #, python-format
 msgid "A table called %(name)s is declared already."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:175
+#: isik/django/apps/tasks/declarations.py:179
 #, python-format
 msgid "A task called %(name)s is declared already."
 msgstr ""
@@ -3943,7 +3943,7 @@ msgstr ""
 msgid "One per entry, in entry order."
 msgstr ""
 
-#: isik/django/apps/tasks/runs.py:298
+#: isik/django/apps/tasks/runs.py:295
 msgid "Only a run of a task declared with files= keeps a file."
 msgstr ""
 
@@ -5459,7 +5459,7 @@ msgstr ""
 msgid "This subscription is forced by staff, so it can't be changed."
 msgstr ""
 
-#: isik/django/apps/tasks/drf.py:408
+#: isik/django/apps/tasks/drf.py:412
 msgid "This task can't be changed."
 msgstr ""
 
@@ -6324,7 +6324,7 @@ msgstr ""
 msgid "You may not change this field."
 msgstr ""
 
-#: isik/django/apps/tasks/drf.py:412
+#: isik/django/apps/tasks/drf.py:416
 msgid "You may not change this task."
 msgstr ""
 
@@ -6332,7 +6332,7 @@ msgstr ""
 msgid "You may not download this run's file."
 msgstr ""
 
-#: isik/django/tabular.py:320
+#: isik/django/tabular.py:322
 #, python-format
 msgid "You may not export %(keys)s."
 msgstr ""

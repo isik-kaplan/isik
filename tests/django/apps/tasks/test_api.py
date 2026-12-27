@@ -41,7 +41,7 @@ def urls(settings, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def mirrored(db):
+def mirrored(tasks):
     mirror_tasks()
 
 
@@ -164,6 +164,14 @@ class TestListingTasks:
             names = [task["name"] for task in signed_in(CONFIGURE).get("/tasks/").data]
         assert "testapp.ping" in names
 
+    def test_read_in_a_fixed_number_of_queries(self, django_assert_num_queries):
+        client = signed_in(SEE, CONFIGURE)
+        client.get("/tasks/testapp.export_people/")
+
+        # The task's row inside the request's transaction - its log and periods read off that row.
+        with django_assert_num_queries(3):
+            assert client.get("/tasks/testapp.export_people/").status_code == 200
+
     def test_one_not_offered_is_not_found(self):
         assert signed_in(SEE).get("/tasks/testapp.ping/").status_code == 404
 
@@ -222,7 +230,30 @@ class TestConfiguring:
         )
 
         assert response.status_code == 400
-        assert set(response.data) == {"log", "keep_files_for"}
+        assert {key: [str(each) for each in value] for key, value in response.data.items()} == {
+            "log": ["failures isn't one this task's runs may be kept by."],
+            "keep_files_for": ["Outside what this task allows."],
+        }
+
+    def test_zero_seconds_read_and_bounded_like_any(self, registry):
+        from isik.django.apps.tasks.declarations import adopt_task
+
+        adopt_task(
+            "testapp.bounded",
+            title="Bounded",
+            secret=[],
+            may_configure=CONFIGURE,
+            keep_runs_for=timedelta(days=2),
+            keep_runs_for_bounds=(timedelta(days=1), timedelta(days=3)),
+        )
+        mirror_tasks()
+
+        response = signed_in(CONFIGURE).patch("/tasks/testapp.bounded/", {"keep_runs_for": 0}, format="json")
+
+        assert (response.status_code, [str(each) for each in response.data["keep_runs_for"]]) == (
+            400,
+            ["Outside what this task allows."],
+        )
 
     def test_forever_where_the_bounds_end(self):
         response = signed_in(CONFIGURE).patch(
@@ -244,7 +275,11 @@ class TestConfiguring:
         with_missing = isik_with(
             DJANGO={
                 "IDEMPOTENCY": {"CLAIM_MODEL": "idempotency_by_reference.IdempotencyClaim"},
-                "DRF": {"SHOWS_MISSING_PERMISSIONS": lambda request, view: True},
+                "DRF": {
+                    "SHOWS_MISSING_PERMISSIONS": lambda request, view: (
+                        request.user.is_authenticated and view.action == "partial_update"
+                    )
+                },
             }
         )
         client = signed_in(SEE)
@@ -258,6 +293,7 @@ class TestConfiguring:
             "configure_not_allowed",
             {"all_of": [{"name": CONFIGURE, "title": CONFIGURE}]},
         )
+        assert response.data["detail"] == "You may not change this task."
 
     def test_missing_shown_only_where_the_project_says(self):
         response = signed_in(SEE).patch("/tasks/testapp.export_people/", {"log": Log.ALWAYS}, format="json")
@@ -283,6 +319,7 @@ class TestConfiguring:
         assert client.get("/tasks/testapp.locked/").data["may_configure"] is False
         response = client.patch("/tasks/testapp.locked/", {"log": Log.ALWAYS}, format="json")
         assert refusal(response) == (409, "task_locked", None)
+        assert response.data["detail"] == "This task can't be changed."
 
 
 class TestStarting:
@@ -312,6 +349,12 @@ class TestStarting:
 
         assert (again.status_code, again.data["id"], again["Idempotent-Replayed"]) == (201, first.data["id"], "true")
         assert runs.count() == 1
+
+    def test_a_body_it_cant_read(self, celery, runs):
+        response = signed_in(EXPORT).post("/task-runs/", {"kwargs": {}}, format="json")
+
+        assert (response.status_code, list(response.data)) == (400, ["task"])
+        assert runs.count() == 0
 
     def test_without_kwargs(self, celery, runs):
         assert signed_in(EXPORT).post("/task-runs/", {"task": "testapp.tidy"}, format="json").status_code == 201
@@ -359,6 +402,22 @@ class TestRuns:
         assert [run["id"] for run in alice.get("/task-runs/?task_name=testapp.tidy").data] == [str(tidy.pk)]
         assert [run["id"] for run in alice.get("/task-runs/?state=running").data] == [str(export.pk)]
         assert len(alice.get("/task-runs/?task_name=").data) == 2
+
+    def test_a_page_at_a_time_under_a_projects_pagination(self, celery, runs, monkeypatch):
+        from rest_framework.pagination import PageNumberPagination
+
+        from isik.django.apps.tasks.drf import TaskRunViewSet
+
+        monkeypatch.setattr(
+            TaskRunViewSet, "pagination_class", type("Pages", (PageNumberPagination,), {"page_size": 1})
+        )
+        alice = signed_in(EXPORT)
+        first = start("testapp.tidy", by=alice.user, via="app")
+        second = start("testapp.tidy", by=alice.user, via="app")
+
+        page = alice.get("/task-runs/").data
+        assert (page["count"], [run["id"] for run in page["results"]]) == (2, [str(second.pk)])
+        assert [run["id"] for run in alice.get("/task-runs/?page=2").data["results"]] == [str(first.pk)]
 
     def test_newest_first(self, celery, runs):
         alice = signed_in(EXPORT)
@@ -414,6 +473,7 @@ class TestRuns:
         run.file.save("people.csv", ContentFile(b"name\n"), save=True)
         response = alice.get(f"/task-runs/{run.pk}/download/")
         assert (response.status_code, b"".join(response.streaming_content)) == (200, b"name\n")
+        assert alice.get(f"/task-runs/{run.pk}/").data["has_file"] is True
         assert response["Content-Disposition"] == 'attachment; filename="people.csv"'
         assert refusal(signed_in(SEE, name="bob").get(f"/task-runs/{run.pk}/download/")) == (
             403,
@@ -440,7 +500,9 @@ class TestStartingWithMore:
         from isik.django.apps.tasks.drf import TaskRunViewSet
 
         staff = EmailUser.objects.create(username="staff", email="staff@example.com", first_name="Staff")
-        monkeypatch.setattr(TaskRunViewSet, "impersonator", lambda self, request: staff)
+        monkeypatch.setattr(
+            TaskRunViewSet, "impersonator", lambda self, request: staff if request.user.is_authenticated else None
+        )
         alice = signed_in(EXPORT)
 
         first = alice.post("/task-runs/", {"task": "testapp.tidy"}, format="json").data
@@ -470,7 +532,8 @@ class TestARunsMayAndParent:
         runs.filter(pk=child.pk).update(parent_task_id=parent.task_id)
         runs.filter(pk=orphan.pk).update(parent_task_id="gone")
 
-        listed = {run["id"]: run["parent_id"] for run in alice.get("/task-runs/").data}
+        with django_assert_max_num_queries(3):
+            listed = {run["id"]: run["parent_id"] for run in alice.get("/task-runs/").data}
 
         assert listed == {str(parent.pk): None, str(child.pk): str(parent.pk), str(orphan.pk): None}
 
@@ -486,6 +549,9 @@ class TestARunsMayAndParent:
 
         assert run_serializer_class()(child, context={"request": request}).data["parent_id"] == str(parent.pk)
         assert run_serializer_class()(parent, context={"request": request}).data["parent_id"] is None
+        runs.filter(pk=child.pk).update(parent_task_id="not-kept")
+        child.refresh_from_db()
+        assert run_serializer_class()(child, context={"request": request}).data["parent_id"] is None
 
 
 class TestUndeclaredRuns:
@@ -499,6 +565,8 @@ class TestUndeclaredRuns:
         assert client.get("/task-runs/").data == []
         with override_isik(DJANGO={"TASKS": {"MAY_SEE": SEE}}):
             assert [run["task_name"] for run in client.get("/task-runs/").data] == ["library.task"]
+            start("testapp.tidy", by=client.user, via="app")
+            assert [run["task_name"] for run in client.get("/task-runs/").data] == ["testapp.tidy", "library.task"]
 
     def test_never_configured(self, tasks):
         tasks.create(name="library.task")

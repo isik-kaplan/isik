@@ -2,7 +2,9 @@ from datetime import timedelta
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from kombu.utils.json import dumps
 
+from isik.django.apps.tasks import declarations
 from isik.django.apps.tasks.choices import Log
 from isik.django.apps.tasks.declarations import (
     EVERYWHERE,
@@ -230,6 +232,11 @@ class TestJsonSafe:
 class TestNothingDone:
     def test_reads_as_its_name(self):
         assert (repr(NOTHING_DONE), repr(STARTER_ONLY)) == ("NOTHING_DONE", "STARTER_ONLY")
+        assert (repr(EVERYWHERE), repr(PER_PERSON)) == ("EVERYWHERE", "PER_PERSON")
+        assert repr(declarations._Marker("ANY")) == "ANY"
+
+    def test_a_result_backend_stores_nothing_done_as_null(self):
+        assert dumps({"result": [NOTHING_DONE]}) == '{"result": [null]}'
 
 
 class TestImportingTheDeclarations:

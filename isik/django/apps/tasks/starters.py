@@ -57,7 +57,7 @@ def display_name(user):
 
 def person(user):
     """`user` as a starter's (pk, name) - (None, "") for nobody."""
-    if user is None or not getattr(user, "is_authenticated", False):
+    if user is None or not user.is_authenticated:
         return None, ""
     return str(user.pk), display_name(user)
 

@@ -135,3 +135,86 @@ def test_the_tasks_listed_whole_under_a_projects_pagination_and_filters(monkeypa
     assert "parameters" not in listed
     runs = paths["/task-runs/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert runs == {"$ref": "#/components/schemas/PaginatedTaskRunList"}
+
+
+def test_a_tables_answers_and_query_typed_in_full():
+    from rest_framework.routers import SimpleRouter
+    from rest_framework.viewsets import GenericViewSet
+
+    from isik.django.tabular_drf import TabularMixin
+    from tests.testapp.models import EmailUser
+
+    # Made here, so its schema is written while the test runs.
+    class ThingViewSet(TabularMixin, GenericViewSet):
+        queryset = EmailUser.objects.all()
+        export_permission = "testapp:export:people"
+
+    router = SimpleRouter()
+    router.register("things", ThingViewSet, basename="things")
+    with override_settings(REST_FRAMEWORK={"DEFAULT_SCHEMA_CLASS": "isik.django.drf.spectacular.AutoSchema"}):
+        described = SchemaGenerator(patterns=router.urls).get_schema(request=None, public=True)
+
+    components = described["components"]["schemas"]
+    assert {name: value for name, value in components.items() if name.startswith("Thing")} == {
+        "ThingColumns": {
+            "properties": {
+                "groups": {"items": {"$ref": "#/components/schemas/ThingColumnsGroup"}, "type": "array"},
+                "name": {"type": "string"},
+                "title": {"type": "string"},
+            },
+            "required": ["groups", "name", "title"],
+            "type": "object",
+        },
+        "ThingColumnsColumn": {
+            "properties": {
+                "fields": {"items": {"$ref": "#/components/schemas/ThingColumnsField"}, "type": "array"},
+                "key": {"type": "string"},
+                "label": {"type": "string"},
+                "layouts": {"items": {"$ref": "#/components/schemas/LayoutsEnum"}, "type": "array"},
+            },
+            "required": ["key", "label"],
+            "type": "object",
+        },
+        "ThingColumnsField": {
+            "properties": {"key": {"type": "string"}, "label": {"type": "string"}},
+            "required": ["key", "label"],
+            "type": "object",
+        },
+        "ThingColumnsGroup": {
+            "properties": {
+                "columns": {"items": {"$ref": "#/components/schemas/ThingColumnsColumn"}, "type": "array"},
+                "label": {"type": "string"},
+            },
+            "required": ["columns", "label"],
+            "type": "object",
+        },
+        "ThingPreview": {
+            "properties": {
+                "header": {"items": {"type": "string"}, "type": "array"},
+                "rows": {"items": {"items": {"type": "string"}, "type": "array"}, "type": "array"},
+                "total": {"type": "integer"},
+            },
+            "required": ["header", "rows", "total"],
+            "type": "object",
+        },
+    }
+    assert components["LayoutsEnum"]["enum"] == ["joined", "numbered"]
+    assert described["paths"]["/things/preview/"]["get"]["parameters"] == [
+        {
+            "explode": True,
+            "in": "query",
+            "name": "tabular_columns",
+            "schema": {"items": {"type": "string"}, "type": "array"},
+        },
+        {
+            "explode": True,
+            "in": "query",
+            "name": "tabular_numbered",
+            "schema": {"items": {"type": "string"}, "type": "array"},
+        },
+        {"in": "query", "name": "tabular_rows", "schema": {"minimum": 1, "type": "integer"}},
+    ]
+    assert [
+        described["paths"][route]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        for route in ("/things/columns/", "/things/preview/")
+    ] == [{"$ref": "#/components/schemas/ThingColumns"}, {"$ref": "#/components/schemas/ThingPreview"}]

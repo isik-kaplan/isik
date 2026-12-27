@@ -178,6 +178,7 @@ class TestCancelling:
     def test_a_finished_run(self, runs, celery, alice):
         run = start("testapp.export_people", by=alice, via="app")
         runs.filter(pk=run.pk).update(state=RunState.SUCCEEDED, finished_at=timezone.now())
+        run.refresh_from_db()
 
         assert refusal(cancel, run, alice)[:2] == ("The run is finished.", "run_finished")
 
@@ -224,6 +225,26 @@ class TestRunningAgain:
         run.refresh_from_db()
 
         assert run_again(run, alice, via="app").input == {}
+
+    def test_asked_of_may_start_if_with_its_input(self, registry, runs, celery):
+        asked = []
+        adopt_task(
+            "testapp.sized",
+            title="Sized",
+            secret=[],
+            may_start=EXPORT,
+            may_start_if=lambda user, kwargs: asked.append(kwargs) or True,
+        )
+        alice = Person(EXPORT)
+        run = start("testapp.sized", by=alice, kwargs={"size": 1}, via="app")
+        asked.clear()
+
+        run_again(run, alice, via="app")
+        runs.filter(pk=run.pk).update(input=None)
+        run.refresh_from_db()
+        run_again(run, alice, via="app")
+
+        assert asked == [{"size": 1}, {"size": 1}, {}, {}]
 
 
 class TestSeeing:
@@ -370,11 +391,20 @@ class TestMayDo:
         run.refresh_from_db()
         assert may_do(run, alice) == ["run_again", "download"]
 
+    def test_that_run_alone(self, runs, celery, alice):
+        run = start("testapp.tidy", by=alice, via="app")
+        other = start("testapp.tidy", by=alice, via="app")
+
+        cancel(run, alice)
+
+        other.refresh_from_db()
+        assert (other.state, other.cancel_asked_at) == (RunState.QUEUED, None)
+
     def test_a_stale_run_finished_meanwhile_isnt_cancelled(self, runs, celery, alice):
         run = start("testapp.tidy", by=alice, via="app")
         runs.filter(pk=run.pk).update(state=RunState.SUCCEEDED, finished_at=timezone.now())
 
-        assert refusal(cancel, run, alice)[1] == "run_finished"
+        assert refusal(cancel, run, alice)[:2] == ("The run is finished.", "run_finished")
 
 
 class TestImpersonating:
