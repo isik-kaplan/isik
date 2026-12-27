@@ -13,6 +13,7 @@ from isik.django.apps.inbound import pipeline, tasks
 from isik.django.apps.inbound.choices import EventState
 from isik.django.apps.inbound.models import InboundEvent
 from isik.django.apps.inbound.sources import handlers
+from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 from tests.testapp.models import Widget
 
@@ -392,8 +393,10 @@ class TestTasks:
         assert tasks.process(None, str(event.pk)) == EventState.PROCESSED
         assert tasks.process(None, str(event.pk)) is None
 
-    def test_work(self, asked):
-        assert tasks.work() == {"asked": 0, "taken_back": 0, "pruned": 0}
+    def test_work(self, asked, monkeypatch):
+        assert tasks.work() is NOTHING_DONE
+        monkeypatch.setattr(pipeline, "work", lambda: {"asked": 0, "taken_back": 1, "pruned": 0})
+        assert tasks.work() == {"asked": 0, "taken_back": 1, "pruned": 0}
 
 
 def test_a_db_round_trip_for_an_event_naming_its_source_and_id():

@@ -24,6 +24,7 @@ from isik.django.apps.notifications.models import (
     Notice,
     PushDelivery,
 )
+from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 from tests.django.apps.notifications import kind_named
 from tests.testapp.models import EmailUser, ForceableSubscription, Upload, UserOverrides, Widget, WidgetEvent
@@ -187,7 +188,10 @@ class TestSwept:
         assert sweep_deletions() == 1
 
     def test_the_task(self, alice):
-        assert tasks.sweep_deletions() == 0
+        assert tasks.sweep_deletions() is NOTHING_DONE
+        request_deletion(alice)
+        EmailUser.objects.filter(pk=alice.pk).update(deletes_at=timezone.now() - timedelta(seconds=1))
+        assert tasks.sweep_deletions() == 1
 
 
 class TestErased:

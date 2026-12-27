@@ -166,7 +166,8 @@ def export_people(columns):
 `progress(done, total=None, note="")` says how far the run is, and raises `Cancelled` once somebody asked it to
 stop: a run stops where it says how far it is, and ends cancelled. `attach_file(content, name, keep_for=)` keeps a
 file - a `File`, bytes or text - for `keep_for` (within the task's bounds, None for forever), else as long as its
-starter chose, else its task's `keep_files_for`. A run that had nothing to do returns `NOTHING_DONE`.
+starter chose, else its task's `keep_files_for`. A run that had nothing to do returns `NOTHING_DONE` -
+`done_or_nothing(found)` turns counts that are all zero into it.
 
 ## Starting, cancelling, running again
 

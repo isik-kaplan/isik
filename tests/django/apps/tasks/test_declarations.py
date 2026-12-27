@@ -249,3 +249,13 @@ class TestImportingTheDeclarations:
             import_declarations_module()
 
         assert imported == ["tests.testapp.declared_tasks"]
+
+
+@pytest.mark.parametrize("found", [0, (0, 0), {"a": 0, "b": 0}, (), {}])
+def test_nothing_found_is_nothing_done(found):
+    assert declarations.done_or_nothing(found) is declarations.NOTHING_DONE
+
+
+@pytest.mark.parametrize("found", [1, (0, 1), (1, 0), {"a": 0, "b": 2}])
+def test_anything_found_is_what_was_found(found):
+    assert declarations.done_or_nothing(found) == found

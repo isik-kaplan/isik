@@ -11,7 +11,7 @@ check_extra("notifications", "celery")
 from celery import shared_task  # noqa: E402
 
 from isik.django.apps.notifications import conf, pipeline  # noqa: E402
-from isik.django.apps.tasks.declarations import NOTHING_DONE  # noqa: E402
+from isik.django.apps.tasks.declarations import done_or_nothing  # noqa: E402
 from isik.django.celery.tasks import HistoryContextTask  # noqa: E402
 
 
@@ -21,7 +21,7 @@ def fan_out():
     fanned = pipeline.fan_out()
     if fanned >= conf.setting("BATCH_SIZE"):
         fan_out.delay()
-    return fanned or NOTHING_DONE
+    return done_or_nothing(fanned)
 
 
 @shared_task(base=HistoryContextTask, name="isik.notifications.fan_out_shard", bind=True)
@@ -38,8 +38,7 @@ def send(delivery_id, triggered_by="send"):
 
 @shared_task(base=HistoryContextTask, name="isik.notifications.reap_stranded")
 def reap_stranded():
-    reaped = pipeline.reap_stranded()
-    return reaped if any(reaped.values()) else NOTHING_DONE
+    return done_or_nothing(pipeline.reap_stranded())
 
 
 @shared_task(base=HistoryContextTask, name="isik.notifications.prune_attempts")
@@ -48,7 +47,7 @@ def prune_attempts():
     pruned = pipeline.prune_attempts()
     if pruned >= conf.setting("HOUSEKEEPING_BATCH"):
         prune_attempts.delay()
-    return pruned or NOTHING_DONE
+    return done_or_nothing(pruned)
 
 
 @shared_task(base=HistoryContextTask, name="isik.notifications.prune_notices")
@@ -57,4 +56,4 @@ def prune_notices():
     pruned = pipeline.prune_notices()
     if pruned >= conf.setting("HOUSEKEEPING_BATCH"):
         prune_notices.delay()
-    return pruned or NOTHING_DONE
+    return done_or_nothing(pruned)

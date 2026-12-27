@@ -9,6 +9,7 @@ check_extra("celery", "celery")
 from celery import shared_task  # noqa: E402
 
 from isik.django.apps.exports import exporting  # noqa: E402
+from isik.django.apps.tasks.declarations import done_or_nothing  # noqa: E402
 from isik.django.celery.tasks import HistoryContextTask  # noqa: E402
 
 
@@ -19,4 +20,4 @@ def build(pk):
 
 @shared_task(base=HistoryContextTask, name="isik.exports.sweep")
 def sweep():
-    return exporting.sweep_exports()
+    return done_or_nothing(exporting.sweep_exports())

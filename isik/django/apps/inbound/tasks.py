@@ -11,6 +11,7 @@ check_extra("inbound", "celery")
 from celery import shared_task  # noqa: E402
 
 from isik.django.apps.inbound import pipeline  # noqa: E402
+from isik.django.apps.tasks.declarations import done_or_nothing  # noqa: E402
 from isik.django.celery.tasks import HistoryContextTask  # noqa: E402
 
 
@@ -22,4 +23,4 @@ def process(partition, event_id):
 
 @shared_task(base=HistoryContextTask, name="isik.inbound.work")
 def work():
-    return pipeline.work()
+    return done_or_nothing(pipeline.work())

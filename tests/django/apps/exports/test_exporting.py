@@ -27,6 +27,7 @@ from isik.django.apps.exports.exporting import (
 )
 from isik.django.apps.exports.signals import export_failed, export_ready
 from isik.django.apps.exports.views import download
+from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 from tests.testapp.models import DataExport, EmailUser, Parcel, Upload, Widget
 
@@ -379,6 +380,9 @@ class TestSwept:
         self.ready(alice, timezone.now())
 
         assert tasks.sweep() == (1, 0)
+
+    def test_by_the_task_with_nothing_to_do(self):
+        assert tasks.sweep() is NOTHING_DONE
 
 
 class TestDownloaded:

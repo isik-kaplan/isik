@@ -42,6 +42,7 @@ from isik.django.apps.features.resolution import (
     held_features,
     holds_every_feature,
 )
+from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 from tests.testapp.models import EmailUser, UserOverrides
 
@@ -1224,9 +1225,11 @@ def test_the_command_sweeps(capsys):
     assert capsys.readouterr().out == "Told 0 boundaries.\n"
 
 
-def test_the_task_sweeps():
-    assert tasks.sweep_boundaries() == 0
+def test_the_task_sweeps(monkeypatch):
+    assert tasks.sweep_boundaries() is NOTHING_DONE
     assert operations.sweep_boundaries() == 0
+    monkeypatch.setattr(operations, "sweep_boundaries", lambda: 2)
+    assert tasks.sweep_boundaries() == 2
 
 
 class TestAFixedValueWithoutTheFeature:

@@ -1353,7 +1353,7 @@ msgstr ""
 msgid "%(name)s can't be used with %(other)s"
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:182
+#: isik/django/apps/tasks/declarations.py:191
 #, python-format
 msgid "%(name)s declares no secret= - name the arguments to hide, or give [] for none."
 msgstr ""
@@ -1439,7 +1439,7 @@ msgstr ""
 msgid "%(name)s is synced already, by %(model)s."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:215
+#: isik/django/apps/tasks/declarations.py:224
 #, python-format
 msgid "%(name)s keeps %(log)s runs, so it can't take files= or may_start= - a run nobody can find."
 msgstr ""
@@ -1449,7 +1449,7 @@ msgstr ""
 msgid "%(name)s keeps no file."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:220
+#: isik/django/apps/tasks/declarations.py:229
 #, python-format
 msgid "%(name)s lets staff choose Log.NEVER - only code keeps no runs."
 msgstr ""
@@ -1504,7 +1504,7 @@ msgstr ""
 msgid "%(name)s requires %(required)s, which isn't declared."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:228
+#: isik/django/apps/tasks/declarations.py:237
 #, python-format
 msgid "%(name)s's %(period)s is outside its own bounds."
 msgstr ""
@@ -1514,7 +1514,7 @@ msgstr ""
 msgid "%(name)s's declaration doesn't let staff %(wanted)s it - it allows: %(allowed)s."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:193
+#: isik/django/apps/tasks/declarations.py:202
 #, python-format
 msgid "%(name)s's one_at_a_time is EVERYWHERE, PER_PERSON or argument names."
 msgstr ""
@@ -2719,7 +2719,7 @@ msgstr ""
 msgid "A table called %(name)s is declared already."
 msgstr ""
 
-#: isik/django/apps/tasks/declarations.py:179
+#: isik/django/apps/tasks/declarations.py:188
 #, python-format
 msgid "A task called %(name)s is declared already."
 msgstr ""

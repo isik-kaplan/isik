@@ -21,7 +21,8 @@ The tasks a project runs, each declared once - its own with `declare_task()`, a 
 
 A run is written down as its task's `log` says (`Log`), with its input - each argument by name, those in `secret`
 hidden - who started it and how. `secret` is required, an empty list where nothing is: a task nobody declared has its
-input hidden whole. A run that had nothing to do returns `NOTHING_DONE`.
+input hidden whole. A run that had nothing to do returns `NOTHING_DONE` - `done_or_nothing()` gives it for counts
+all zero.
 """
 
 import inspect
@@ -49,6 +50,14 @@ class _NothingDone:
 
 # What a run returns that had nothing to do - a sweep finding nothing due.
 NOTHING_DONE = _NothingDone()
+
+
+def done_or_nothing(found):
+    """
+    `found` - a count, a tuple of counts or a dict of them - as it is where any is non-zero, else `NOTHING_DONE`.
+    """
+    counts = found.values() if isinstance(found, dict) else found if isinstance(found, tuple) else (found,)
+    return found if any(counts) else NOTHING_DONE
 
 
 class _StarterOnly:

@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A task run's `partition` in `TaskRunSerializer`, read-only - null where `PARTITION` gave none.
+- `done_or_nothing(found)` in `isik.django.apps.tasks.declarations`: a count, a tuple of counts or a dict of them as
+  it is where any is non-zero, else `NOTHING_DONE`.
+
+### Changed
+
+- The rest of isik's scheduled tasks return `NOTHING_DONE` when they find nothing to do: `isik.inbound.work`,
+  `isik.exports.sweep`, `isik.features.sweep` and `isik.accounts.sweep_deletions`.
 
 ## [0.84.0] - 2026-12-27
 
