@@ -369,6 +369,9 @@ class TaskViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
     model = SwappedModel(get_task_model)
     permission_classes = [IsAuthenticated]
     precondition_exempt_actions = {"partial_update": _EXEMPT["configure"]}
+    # The tasks a person is offered are few, listed whole and unfiltered.
+    pagination_class = None
+    filter_backends = []
     lookup_field = "name"
     lookup_value_regex = "[^/]+"
     serializer_class = TaskSerializer

@@ -30,8 +30,8 @@ def fresh_overrides():
     plumbing._load_enum_name_overrides.cache_clear()
 
 
-def schema():
-    rest_framework = {"DEFAULT_SCHEMA_CLASS": "isik.django.drf.spectacular.AutoSchema"}
+def schema(**options):
+    rest_framework = {"DEFAULT_SCHEMA_CLASS": "isik.django.drf.spectacular.AutoSchema", **options}
     with (
         override_settings(REST_FRAMEWORK=rest_framework),
         patched_settings({"ENUM_NAME_OVERRIDES": enum_name_overrides()}),
@@ -115,3 +115,23 @@ def test_a_tables_columns_and_preview_named_by_their_viewset():
     assert preview["tabular_columns"] == {"type": "array", "items": {"type": "string"}}
     assert preview["tabular_numbered"] == {"type": "array", "items": {"type": "string"}}
     assert preview["tabular_rows"] == {"type": "integer", "minimum": 1}
+
+
+def test_the_tasks_listed_whole_under_a_projects_pagination_and_filters(monkeypatch):
+    from rest_framework.filters import OrderingFilter
+    from rest_framework.generics import GenericAPIView
+    from rest_framework.pagination import PageNumberPagination
+
+    # A project's defaults, as DRF reads them - into GenericAPIView, once, as it's imported.
+    monkeypatch.setattr(GenericAPIView, "pagination_class", PageNumberPagination)
+    monkeypatch.setattr(GenericAPIView, "filter_backends", [OrderingFilter])
+    paths = schema(PAGE_SIZE=2)["paths"]
+
+    listed = paths["/tasks/"]["get"]
+    assert listed["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "type": "array",
+        "items": {"$ref": "#/components/schemas/TaskRead"},
+    }
+    assert "parameters" not in listed
+    runs = paths["/task-runs/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert runs == {"$ref": "#/components/schemas/PaginatedTaskRunList"}
