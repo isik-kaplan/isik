@@ -198,6 +198,10 @@ class TestWritingMarkdown:
             ([text("a", {"type": "bold"}), text("b", {"type": "bold"}, {"type": "italic"})], "**a*b***"),
             ([text("a", {"type": "bold"}, {"type": "italic"}), text("b", {"type": "bold"})], "***a*b**"),
             (
+                [text("a"), text("b", {"type": "bold"}, {"type": "italic"}), text("c", {"type": "bold"})],
+                "a***b*c**",
+            ),
+            (
                 [text("a", {"type": "italic"}, {"type": "link", "attrs": {"href": "u", "title": None}})],
                 "[*a*](u)",
             ),
