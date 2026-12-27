@@ -45,6 +45,11 @@ class TestBuilding:
         assert all_of(all_of("a", "b"), "c") == AllOf(("a", "b", "c"))
         assert any_of("a", any_of("b", "c")) == AnyOf(("a", "b", "c"))
 
+    def test_a_member_said_twice_is_said_once(self):
+        assert any_of("a", any_of("a", "b"), "b") == AnyOf(("a", "b"))
+        assert all_of("a", "a") == AllOf(("a",))
+        assert all_of(any_of("a", "b"), any_of("a", "b")) == AnyOf(("a", "b"))
+
     def test_a_group_of_one_is_its_member(self):
         assert any_of("a", all_of("b")) == AnyOf(("a", "b"))
         assert all_of(any_of(all_of("a"))) == AllOf(("a",))

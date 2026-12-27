@@ -62,6 +62,7 @@ from isik.django.apps.notifications.models import Policy, Source
 from isik.django.apps.notifications.partitions import Follow
 from isik.django.apps.sync.declarations import Memberships, syncs
 from isik.django.apps.tags.tags import AbstractTag, TaggableMixin, tags
+from isik.django.apps.tasks.bases import AbstractTask, AbstractTaskRun
 from isik.django.apps.templated_fields import TemplateCharField, TemplatePolicy, TemplateTextField
 from tests.testapp.exemptions import NoComment, NoHelpText
 from tests.testapp.libraries import LEGAL, SHARED
@@ -1161,3 +1162,17 @@ class Upload(UUIDPrimaryKeyModel):
         upload_to="uploads", storage=export_test_storage, help_text="The file.", db_comment="Its file."
     )
     api_password = models.CharField(max_length=64, default="", help_text="A secret.", db_comment="A secret.")
+
+
+class Task(AbstractTask):
+    """A task that runs - the task model a project owns."""
+
+    class Meta(AbstractTask.Meta):
+        db_table = "testapp_task"
+
+
+class TaskRun(AbstractTaskRun):
+    """One run of a task - the run model a project owns."""
+
+    class Meta(AbstractTaskRun.Meta):
+        db_table = "testapp_task_run"

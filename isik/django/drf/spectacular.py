@@ -384,7 +384,7 @@ class AutoSchema(_BaseAutoSchema):
 
     def _required_permissions(self):
         """What the view's permission checks require of a caller's permissions, together - None for none."""
-        each = [found for found in map(required_by, self.view.get_permissions()) if found is not None]
+        each = [found for each in self.view.get_permissions() if (found := required_by(each, self.view)) is not None]
         if len(each) < 2:
             return each[0] if each else None
         return all_of(*each)

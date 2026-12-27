@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured
@@ -161,7 +163,7 @@ class TestGuardingArguments:
     def test_setting_name_and_message(self):
         guard = guarding(IsSuperUser, setting={"name": "x", "count": guarding.values(5, 7)})
         assert guard.__name__ == "IsSuperUserForSettingCountAndName"
-        assert guard.message == "You may not change this field."
+        assert guard().message == "You may not change this field."
 
     def test_a_flat_field_list_guards_any_value_and_setting_guards_its_targets(self):
         from isik.django.drf.permissions import ANY_VALUE
@@ -176,11 +178,45 @@ class TestGuardingArguments:
         assert guarding(IsSuperUser, setting={"count": ANY_VALUE}).fields == {"count": ANY_VALUE}
 
     def test_default_messages_depend_on_the_scope(self):
-        assert guarding(IsSuperUser, fields=["count"]).message == "You may not change this field."
-        assert guarding(IsSuperUser, actions=["destroy"]).message == "You may not perform this action."
+        assert guarding(IsSuperUser, fields=["count"])().message == "You may not change this field."
+        assert guarding(IsSuperUser, actions=["destroy"])().message == "You may not perform this action."
 
     def test_a_custom_message(self):
-        assert guarding(IsSuperUser, actions=["destroy"], message="nope").message == "nope"
+        assert guarding(IsSuperUser, actions=["destroy"], message="nope")().message == "nope"
+
+    def test_an_action_guard_tells_its_predicates_message_and_code(self):
+        class SwitchedOff(BasePermission):
+            message = "Switched off."
+            code = "switched_off"
+
+        guard = guarding(SwitchedOff, actions=["destroy"])()
+        assert (guard.message, guard.code) == ("Switched off.", "switched_off")
+
+    def test_given_message_and_code_win_over_the_predicates(self):
+        class SwitchedOff(BasePermission):
+            message = "Switched off."
+            code = "switched_off"
+
+        guard = guarding(SwitchedOff, actions=["destroy"], message="nope", code="no")()
+        assert (guard.message, guard.code) == ("nope", "no")
+
+    def test_a_field_guard_tells_its_own_message_and_no_code(self):
+        class SwitchedOff(BasePermission):
+            message = "Switched off."
+            code = "switched_off"
+
+        guard = guarding(SwitchedOff, fields=["count"])()
+        assert (guard.message, guard.code) == ("You may not change this field.", None)
+
+    def test_a_message_the_predicate_sets_as_it_refuses_is_told(self):
+        class Telling(BasePermission):
+            def has_permission(self, request, view):
+                self.message = "Told now."
+                return False
+
+        guard = guarding(Telling, actions=["destroy"])()
+        guard.allows(None, SimpleNamespace(action="destroy"))
+        assert guard.message == "Told now."
 
     def test_is_a_guard(self):
         assert issubclass(guarding(IsSuperUser, actions=["destroy"]), Guard)

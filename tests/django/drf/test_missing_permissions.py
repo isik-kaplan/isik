@@ -1,9 +1,9 @@
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import AND, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from isik.django.conf import override_isik
-from isik.django.drf.permissions import IsSuperUser, django_permission, is_owner, required_by
+from isik.django.drf.permissions import IsSuperUser, django_permission, guarding, is_owner, required_by
 from isik.django.drf.viewsets import BaseViewSet
 from isik.django.drf.viewsets.missing_permissions import shows_missing
 from isik.django.permissions import all_of, any_of
@@ -44,6 +44,23 @@ class Refuses(BasePermission):
 
 class Row:
     owner = None
+
+
+class SaysItsOwn(BasePermission):
+    required = all_of("a:b:c", "d:e:f")
+
+    def has_permission(self, request, view):
+        return self.required.held_by(request.user)
+
+
+class SaysItsOwnAsAProperty(BasePermission):
+    @property
+    def required(self):
+        return any_of("a:b:c", "d:e:f")
+
+
+def acting(action):
+    return type("View", (), {"action": action})()
 
 
 def view_with(*permissions, row=None):
@@ -187,6 +204,26 @@ class TestRefused:
         assert ask(view_with(django_permission("a:b:c")), Holding("a:b:c")).status_code == 200
 
 
+class TestRefusedByAGuard:
+    def test_names_what_its_predicate_requires(self):
+        view = view_with(guarding(django_permission("a:b:c"), actions=["list"]))
+        with override_isik(**SHOWN):
+            response = ask(view, Holding())
+        assert response.data["missing"] == {"all_of": [{"name": "a:b:c", "title": "a:b:c"}]}
+
+    def test_tells_its_predicates_code(self):
+        view = view_with(guarding(Refuses, actions=["list"]))
+        with override_isik(**SHOWN):
+            response = ask(view, Holding())
+        assert (str(response.data["detail"]), response.data["detail"].code) == ("Refused by its own rule.", "own_rule")
+        assert "missing" not in response.data
+
+    def test_a_permission_saying_its_own(self):
+        with override_isik(**SHOWN):
+            response = ask(view_with(SaysItsOwn), Holding("a:b:c"))
+        assert response.data["missing"] == {"all_of": [{"name": "d:e:f", "title": "d:e:f"}]}
+
+
 class TestShowsMissing:
     def test_asks_the_hook_with_the_request_and_view(self):
         asked = []
@@ -220,6 +257,28 @@ class TestRequiredBy:
 
     def test_not_requires_nothing(self):
         assert required_by((~django_permission("a:b:c"))()) is None
+
+    def test_a_permission_saying_its_own(self):
+        assert required_by(SaysItsOwn()) == all_of("a:b:c", "d:e:f")
+        assert required_by(SaysItsOwnAsAProperty()) == any_of("a:b:c", "d:e:f")
+
+    def test_an_action_guard_requires_its_predicates_on_its_actions(self):
+        guard = guarding(django_permission("a:b:c") | SaysItsOwnAsAProperty, actions=["destroy"])()
+        assert required_by(guard, acting("destroy")) == any_of("a:b:c", "d:e:f")
+
+    def test_an_action_guard_requires_nothing_elsewhere(self):
+        guard = guarding(django_permission("a:b:c"), actions=["destroy"])()
+        assert required_by(guard, acting("list")) is None
+        assert required_by(guard) is None
+
+    def test_a_field_guard_requires_nothing(self):
+        assert required_by(guarding(django_permission("a:b:c"), fields=["count"])(), acting("update")) is None
+
+    def test_a_guard_inside_and_or_is_read_with_the_view(self):
+        guard = guarding(django_permission("a:b:c"), actions=["destroy"])
+        both = AND(guard(), django_permission("d:e:f")())
+        assert required_by(both, acting("destroy")) == all_of("a:b:c", "d:e:f")
+        assert required_by(both, acting("list")) == all_of("d:e:f")
 
 
 class TestDjangoPermissionOfARequirement:
@@ -262,6 +321,17 @@ class OnePermission(BaseViewSet):
         return Response([])
 
 
+class GuardedGadgets(BaseViewSet):
+    endpoint = "things"
+    permission_classes = [IsAuthenticated, guarding(django_permission("a:b:c"), actions=["retrieve"])]
+
+    def list(self, request):
+        return Response([])
+
+    def retrieve(self, request, pk=None):
+        return Response({})
+
+
 class TestSchema:
     def operation(self, viewset):
         from tests.django.drf.test_spectacular import generate_schema
@@ -284,3 +354,11 @@ class TestSchema:
 
     def test_none_where_no_permission_is_required(self):
         assert "x-permissions" not in self.operation(Open)
+
+    def test_a_guard_on_its_actions_only(self):
+        from tests.django.drf.test_spectacular import generate_schema
+
+        paths = generate_schema((GuardedGadgets, "things"))["paths"]
+        retrieve = next(operations["get"] for path, operations in paths.items() if path != "/things/")
+        assert retrieve["x-permissions"] == {"all_of": [{"name": "a:b:c", "title": "a:b:c"}]}
+        assert "x-permissions" not in paths["/things/"]["get"]

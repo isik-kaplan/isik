@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Permission requirements: `all_of()` and `any_of()` in `isik.django.permissions`, nested as far as needed -
   `held_by(user)`, `missing(user)` in the shape declared, `as_data()` naming each permission with its title.
-  `django_permission()` takes one whole, and `required_by()` reads one off a DRF permission tree, `&` all of and `|`
-  any of.
+  `django_permission()` takes one whole, and `required_by(permission, view=None)` reads one off a DRF permission
+  tree, `&` all of and `|` any of - a permission's own `required`, and an `actions=` guard's predicate on its
+  actions. A member said twice is said once.
 - A refused request's `missing` permissions (`MissingPermissionsMixin`, on `BaseViewSet`): what the check that
   refused it requires and the caller lacks, `all_of` and `any_of` kept apart - shown to whom
   `ISIK['DJANGO']['DRF']['SHOWS_MISSING_PERMISSIONS']` says. The schema names each operation's in `x-permissions`.
@@ -23,10 +24,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inbound: `declare_source(events=)` for a sender posting many events in one request, each written down as its own
   and all of them or none; `BodySignature` (an HMAC-SHA256 of the body, hex or base64); `content_id()`, an event's
   id out of its content.
-- `declare_stalwart_source()`: Stalwart's webhooks, its delivery refusals sent as `email_bounced`.
+- `declare_stalwart_source()`: Stalwart's webhooks, each permanent failure (`delivery.dsn-perm-fail`, one per
+  recipient) sent as `email_bounced` with its stage, code and enhanced status.
+- The tasks app (`isik.django.apps.tasks`, the `tasks` extra): each run of a Celery task written down as its
+  declaration's `Log` says - `ALWAYS`, `WHEN_USEFUL` (not a run returning `NOTHING_DONE`), `FAILURES`, `NEVER` - with
+  who started it and who acted as them, how (`via`: a schedule, a task, a request, code, or what the project names),
+  its partition, its input by argument with `secret` ones hidden, progress, result or error, attempts and a file.
+  `declare_task()` and `adopt_task()` with `may_start` (a superuser holds it), `may_start_if` and `one_at_a_time`
+  (a superuser too), `may_see`, `may_cancel`, `may_download` (`STARTER_ONLY` by default), `may_configure` within
+  `log_choices` and the periods' bounds unless `locked`, `keep_runs_for`, `keep_files_for`, `keep_run_forever`,
+  `on_done` and `on_failed`; `MAY_SEE`, `MAY_CANCEL` and `MAY_CONFIGURE` where a declaration names none;
+  `one_at_a_time` `EVERYWHERE`, `PER_PERSON` or per argument names. A secret's value is hidden wherever it shows
+  in a result or error, and a task nobody declared keeps its result hidden. `start(by=, impersonator=,
+  keep_files_for=)` holds the rules and `start_as_system()` none; `cancel()`, `run_again()`, `may_do()`,
+  `progress()` (raising `Cancelled`), `attach_file(keep_for=)`, and `forget_person()` on `account_deleted` with a
+  `FORGET` hook. The database holds the rules: runs deleted by the clean-up alone, never one kept forever, a
+  finished run's record kept as it ended. `TaskViewSet`, `TaskRunViewSet`; `isik.tasks.clean_up` and
+  `isik.tasks.sweep`, with no schedule of isik's; `isik.E038` (`Check.TASKS`). The project owns both models:
+  `ISIK['DJANGO']['TASKS']`.
 
 ### Changed
 
+- A task sent from inside a running `HistoryContextTask` carries that run's cause on, where it was sent as the
+  system's.
+- `guarding(code=)`; an `actions=` guard without `message=` or `code=` tells its predicate's own, read as it refuses.
 - An email a server refuses (`SMTPRecipientsRefused`, `SMTPSenderRefused`, `SMTPDataError`) is a bounce in the
   email channel and `record_email()`: a 5xx fails the delivery for good where it was tried again, the attempt
   keeping the bounces in its `response` and the code as its `status_code`. `Outcome` gains `bounces`.

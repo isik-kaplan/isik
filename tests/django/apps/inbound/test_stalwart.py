@@ -131,140 +131,174 @@ class TestReceiving:
         assert handler_for("stalwart", "delivery.delivered") is None
 
 
+def failed(details, to="nobody@gone.test", sender="admin@ours.test"):
+    """A permanent failure as Stalwart 1.3.1 sends it - each form recorded from a real one."""
+    return {
+        "id": "17983304880105",
+        "createdAt": "2026-12-27T10:00:00Z",
+        "type": "delivery.dsn-perm-fail",
+        "data": {
+            "spanId": 348233114400587776,
+            "to": to,
+            "hostname": "sw-trial-hook",
+            "details": details,
+            "total": 0,
+            "queueId": 348233114398490624,
+            "queueName": "remote",
+            "from": sender,
+            "size": 95,
+        },
+    }
+
+
+NO_SUCH_USER = (
+    "Unexpected response for RCPT TO:<nobody@gone.test>: Code: 550, Enhanced code: 5.1.1, Message: No such user"
+)
+
+
 class TestHandling:
     def test_a_bounce_event_sends_email_bounced(self, asked, seen):
-        post([rejected()])
+        post([failed(NO_SUCH_USER)])
         event = InboundEvent.objects.get()
 
         assert pipeline.process(None, str(event.pk)).state == "processed"
         [(sender, bounce)] = seen
         assert sender is bounced
         assert bounce == Bounce(
-            address="a@example.com",
+            address="nobody@gone.test",
             stage=BounceStage.RCPT_TO,
             code=550,
             enhanced="5.1.1",
-            text="5.1.1 No such user",
+            text="No such user",
             permanent=True,
             when=datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
-            sender="us@example.com",
-            hostname="mx.example.com",
+            sender="admin@ours.test",
+            hostname="sw-trial-hook",
         )
+        assert bounce.against_address is True
 
 
 class TestBouncesOf:
-    def test_types_and_stages(self):
-        assert BOUNCES == {
-            "delivery.rcpt-to-rejected": BounceStage.RCPT_TO,
-            "delivery.mail-from-rejected": BounceStage.MAIL_FROM,
-            "delivery.message-rejected": BounceStage.DATA,
-            "delivery.dsn-perm-fail": BounceStage.RCPT_TO,
-        }
+    def test_the_one_bounce_type(self):
+        assert BOUNCES == ("delivery.dsn-perm-fail",)
 
-    def failed(self, details):
-        return {
-            "createdAt": "2026-12-27T10:00:00Z",
-            "type": "delivery.dsn-perm-fail",
-            "data": {"to": "a@nowhere.example", "hostname": "nowhere.example", "details": details, "from": "us@x.com"},
-        }
+    @pytest.mark.parametrize(
+        ("details", "stage", "code", "enhanced", "text"),
+        [
+            (NO_SUCH_USER, BounceStage.RCPT_TO, 550, "5.1.1", "No such user"),
+            (
+                "Unexpected response for RCPT TO:<full@gone.test>: Code: 552, Enhanced code: 5.2.2, "
+                "Message: Mailbox full",
+                BounceStage.RCPT_TO,
+                552,
+                "5.2.2",
+                "Mailbox full",
+            ),
+            (
+                "Unexpected response for MAIL FROM:<blocked@ours.test>: Code: 550, Enhanced code: 5.7.1, "
+                "Message: Not from you",
+                BounceStage.MAIL_FROM,
+                550,
+                "5.7.1",
+                "Not from you",
+            ),
+            (
+                "Unexpected response for DATA: Code: 554, Enhanced code: 5.6.0, Message: Looks like spam",
+                BounceStage.DATA,
+                554,
+                "5.6.0",
+                "Looks like spam",
+            ),
+            (
+                "Unexpected response for RCPT TO:<bare@gone.test>: Code: 550, Enhanced code: 0.0.0, Message: No thanks",
+                BounceStage.RCPT_TO,
+                550,
+                None,
+                "No thanks",
+            ),
+            (
+                "Unexpected response for DATA: Code: 554, Enhanced code: 5.7.100, Message: two\nlines",
+                BounceStage.DATA,
+                554,
+                "5.7.100",
+                "two\nlines",
+            ),
+        ],
+    )
+    def test_a_servers_refusal(self, details, stage, code, enhanced, text):
+        [bounce] = bounces_of(failed(details))
+
+        assert (bounce.stage, bounce.code, bounce.enhanced, bounce.text, bounce.permanent) == (
+            stage,
+            code,
+            enhanced,
+            text,
+            True,
+        )
 
     def test_a_domain_not_found_is_no_such_address(self):
-        [bounce] = bounces_of(self.failed("DNS lookup failed: Domain not found: NXDomain"))
+        [bounce] = bounces_of(failed("DNS lookup failed: no MX record found.", to="a@no-such-domain.test"))
 
         assert bounce == Bounce(
-            address="a@nowhere.example",
+            address="a@no-such-domain.test",
             stage=BounceStage.RCPT_TO,
             code=None,
             enhanced="5.1.2",
-            text="DNS lookup failed: Domain not found: NXDomain",
+            text="DNS lookup failed: no MX record found.",
             permanent=True,
             when=datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
-            sender="us@x.com",
-            hostname="nowhere.example",
+            sender="admin@ours.test",
+            hostname="sw-trial-hook",
         )
         assert bounce.against_address is True
 
     def test_a_null_mx_takes_no_mail(self):
-        [bounce] = bounces_of(self.failed("DNS lookup failed: Domain does not accept messages (null MX)"))
+        [bounce] = bounces_of(failed("DNS lookup failed: Domain does not accept messages (null MX)"))
 
-        assert (bounce.enhanced, bounce.permanent) == ("5.1.10", True)
+        assert bounce.enhanced == "5.1.10"
+
+    def test_stalwarts_own_report_failing_names_the_null_sender(self):
+        [bounce] = bounces_of(failed("DNS lookup failed: no MX record found.", to="admin@ours.test", sender="<>"))
+
+        assert (bounce.address, bounce.sender) == ("admin@ours.test", "<>")
 
     def test_its_sender_and_host_may_be_unknown(self):
-        event = self.failed("DNS lookup failed: x")
+        event = failed("DNS lookup failed: x")
         del event["data"]["from"], event["data"]["hostname"]
 
         [bounce] = bounces_of(event)
         assert (bounce.sender, bounce.hostname) == (None, None)
 
-    @pytest.mark.parametrize("details", ["Unexpected SMTP Response: 550 no", "", None, "dns lookup failed: x"])
-    def test_any_other_permanent_failure_was_reported_already(self, details):
-        assert bounces_of(self.failed(details)) == []
+    @pytest.mark.parametrize(
+        "details",
+        [
+            "Unexpected SMTP Response: 550 no",
+            "",
+            None,
+            "dns lookup failed: x",
+            "Unexpected response for RCPT TO:<a@b>: Code: 550, Enhanced code: 5.1, Message: x",
+            "Unexpected response for HELO: Code: 550, Enhanced code: 5.1.1, Message: x",
+            "Unexpected response for DATA: Code: x, Enhanced code: 5.1.1, Message: x",
+            "Before Unexpected response for DATA: Code: 550, Enhanced code: 5.1.1, Message: x",
+        ],
+    )
+    def test_a_form_it_doesnt_read_is_logged(self, details, caplog):
+        assert bounces_of(failed(details)) == []
+        assert caplog.messages == [f"A Stalwart permanent failure this doesn't read: {details or ''!r}"]
 
-    def test_a_recipient_refused_for_now(self):
-        [bounce] = bounces_of(rejected(code=452, details="Mailbox full"))
-        assert (bounce.permanent, bounce.enhanced, bounce.against_address) == (False, None, False)
-
-    def test_the_message_refused_names_every_recipient_of_the_attempt(self):
-        event = rejected() | {"type": "delivery.message-rejected"}
-        event["data"]["to"] = ["a@example.com", "b@example.com"]
-
-        found = bounces_of(event)
-        assert [(bounce.address, bounce.stage, bounce.against_address) for bounce in found] == [
-            ("a@example.com", BounceStage.DATA, False),
-            ("b@example.com", BounceStage.DATA, False),
-        ]
-
-    def test_a_refusal_with_no_reply_of_its_own_reads_what_caused_it(self):
-        event = {
-            "createdAt": "2026-12-27T10:00:00Z",
-            "type": "delivery.mail-from-rejected",
-            "data": {
-                "to": ["a@example.com"],
-                "causedBy": {
-                    "type": "smtp.error",
-                    "data": {"details": "Unexpected SMTP Response", "code": 553, "reason": "5.7.1 Not allowed"},
-                },
-            },
-        }
-
-        [bounce] = bounces_of(event)
-        assert (bounce.stage, bounce.code, bounce.text, bounce.enhanced, bounce.permanent) == (
-            BounceStage.MAIL_FROM,
-            553,
-            "5.7.1 Not allowed",
-            "5.7.1",
-            True,
-        )
-        assert (bounce.sender, bounce.hostname) == (None, None)
-
-    def test_a_cause_with_details_alone(self):
-        event = {
-            "createdAt": "2026-12-27T10:00:00Z",
-            "type": "delivery.message-rejected",
-            "data": {"to": ["a@example.com"], "causedBy": {"type": "smtp.error", "data": {"details": "Rate Limited"}}},
-        }
-
-        [bounce] = bounces_of(event)
-        assert (bounce.code, bounce.text, bounce.permanent) == (None, "Rate Limited", False)
-
-    def test_a_refusal_saying_nothing(self):
-        event = {"createdAt": "2026-12-27T10:00:00Z", "type": "delivery.message-rejected", "data": {"to": "a@x.com"}}
-
-        [bounce] = bounces_of(event)
-        assert (bounce.code, bounce.text) == (None, "")
-
-    def test_its_own_code_over_its_causes(self):
-        event = rejected(causedBy={"type": "smtp.error", "data": {"code": 421, "reason": "other"}})
-
-        [bounce] = bounces_of(event)
-        assert (bounce.code, bounce.text) == (550, "5.1.1 No such user")
-
-    @pytest.mark.parametrize("event", [{"type": "delivery.delivered", "data": {}}, {"data": {}}])
-    def test_none_for_an_event_that_is_no_refusal(self, event):
+    @pytest.mark.parametrize(
+        "event",
+        [
+            {"type": "delivery.delivered", "data": {}},
+            {"data": {}},
+            {"type": "delivery.rcpt-to-rejected", "data": {"to": "a@b", "code": 550, "details": "No such user"}},
+        ],
+    )
+    def test_none_for_any_other_event(self, event):
         assert bounces_of(event) == []
 
-    def test_none_for_a_refusal_naming_no_recipient(self):
-        assert bounces_of({"createdAt": "2026-12-27T10:00:00Z", "type": "delivery.message-rejected"}) == []
+    def test_an_event_without_data_is_a_form_it_doesnt_read(self):
+        assert bounces_of({"type": "delivery.dsn-perm-fail"}) == []
 
 
 def request_with(body, **headers):

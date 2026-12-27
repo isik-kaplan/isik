@@ -1,7 +1,7 @@
 import json
 
 import pghistory
-from celery import Task
+from celery import Task, current_task
 from celery.utils import uuid
 from django.db import transaction
 from pghistory import config
@@ -26,6 +26,8 @@ class HistoryContextTask(Task):
 
     - Only `carried_history_keys` travel. The request's `url` is not the task, and copying it would
       claim something false. Add your own `get_context()` keys here as they apply.
+    - A task sent from inside a running one carries that one's cause on, so the rows its children write name who
+      asked for the first.
     - `caused_by` is `"request"` for a task dispatched while serving one, and `"system"` otherwise
       (a beat schedule, a shell), because "nobody asked" and "we lost who asked" would otherwise be
       the same empty value. A message without the header, sent before this was deployed or by a
@@ -49,11 +51,22 @@ class HistoryContextTask(Task):
     dispatch_on_commit = None
 
     def history_cause(self):
-        """What the message carries of who asked for it - read when the task is dispatched."""
+        """
+        What the message carries of who asked for it - read when the task is dispatched: the request's, else that
+        of the task running here, which a task it sends is caused by too, else the system's.
+        """
         opened = open_history_context()
-        if opened is None:
-            return {"caused_by": "system"}
-        return {**{key: opened[key] for key in self.carried_history_keys if key in opened}, "caused_by": "request"}
+        if opened is not None:
+            return {**self._carried(opened), "caused_by": "request"}
+        # current_task is a proxy: false outside a running task, never None.
+        running = current_task if current_task and current_task.request.id else None
+        carried = (running.request.headers or {}).get(self.history_context_header) if running is not None else None
+        if carried:
+            return {**self._carried(carried), "caused_by": carried.get("caused_by", "system")}
+        return {"caused_by": "system"}
+
+    def _carried(self, context):
+        return {key: context[key] for key in self.carried_history_keys if key in context}
 
     def worker_history_context(self):
         """

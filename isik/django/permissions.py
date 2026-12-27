@@ -116,14 +116,14 @@ def _members(members, caller):
 def _requirement(kind, members):
     """
     `kind` of `members`, said the shortest way it means the same: a group of one is its member, and a member of
-    the same kind gives its own members - `all_of(all_of(a, b), c)` is `all_of(a, b, c)`. Where that leaves one
-    group, it's the requirement.
+    the same kind gives its own members - `all_of(all_of(a, b), c)` is `all_of(a, b, c)` - and a member said twice
+    is said once. Where that leaves one group, it's the requirement.
     """
     flat = []
     for member in members:
         while isinstance(member, Requirement) and len(member.members) == 1:
             member = member.members[0]
-        flat.extend(member.members if type(member) is kind else (member,))
+        flat.extend(each for each in (member.members if type(member) is kind else (member,)) if each not in flat)
     if len(flat) == 1 and isinstance(flat[0], Requirement):
         return flat[0]
     return kind(tuple(flat))

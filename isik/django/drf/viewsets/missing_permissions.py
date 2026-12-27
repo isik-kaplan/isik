@@ -60,7 +60,7 @@ class MissingPermissionsMixin:
     def handle_exception(self, exc):
         response = super().handle_exception(exc)
         if isinstance(exc, PermissionDenied) and self.refused_permission is not None:
-            required = required_by(self.refused_permission)
+            required = required_by(self.refused_permission, self)
             missing = None if required is None else required.missing(self.request.user)
             if missing is not None and shows_missing(self.request, self):
                 response.data["missing"] = missing.as_data()

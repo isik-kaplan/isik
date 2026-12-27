@@ -441,18 +441,27 @@ def _words(permission):
     return str(permission).replace("&", "and").replace("|", "or")
 
 
-def required_by(permission):
+def required_by(permission, view=None):
     """
     What `permission` - an instance, as a view's `get_permissions()` gives it, or a `&`/`|` of them - requires of
     a caller's permissions, as a requirement; None for a check that requires none (an owner's, an action's).
     `&` is `all_of` and `|` `any_of` of the sides requiring any; `~` requires nothing it could name.
+
+    A permission says what it requires with `required` - an attribute or a property, a requirement or None. An
+    `actions=` guard requires what its predicate does where `view`'s action is one of its actions, and nothing
+    elsewhere or without a view; a `fields=` or `setting=` guard refuses with a field's error, and requires nothing.
     """
+    if isinstance(permission, Guard):
+        guarded = permission.actions is not None and view is not None and permission.in_scope(view)
+        return required_by(permission.predicate_instance, view) if guarded else None
     own = getattr(permission, "required", None)
     if own is not None:
         return own
     if not isinstance(permission, (AND, OR)):
         return None
-    sides = [side for side in (required_by(permission.op1), required_by(permission.op2)) if side is not None]
+    sides = [
+        side for side in (required_by(permission.op1, view), required_by(permission.op2, view)) if side is not None
+    ]
     if len(sides) < 2:
         return sides[0] if sides else None
     return all_of(*sides) if isinstance(permission, AND) else any_of(*sides)
@@ -515,9 +524,26 @@ class Guard(BasePermission, metaclass=_GuardMetaclass):
     predicate = None
     fields = None  # {field name: a target - see `_as_target`}
     actions = None
+    given_message = None
+    given_code = None
+    default_message = None
 
     def __init__(self):
         self.predicate_instance = self.predicate()
+
+    def _predicates(self, name):
+        # An actions= guard refuses as its predicate would; a field's guard refuses that field.
+        return getattr(self.predicate_instance, name, None) if self.actions is not None else None
+
+    @property
+    def message(self):
+        """`message=`, else an `actions=` predicate's own - read as it refuses - else the default."""
+        return self.given_message or self._predicates("message") or self.default_message
+
+    @property
+    def code(self):
+        """`code=`, else an `actions=` predicate's own."""
+        return self.given_code or self._predicates("code")
 
     def allows(self, request, view, obj=None):
         """False only when the predicate definitely refuses - see `evaluate_permission` for the unknown case."""
@@ -676,7 +702,7 @@ def permission_name(predicate):
 
 
 @with_attrs(values=guarding_values, other_than=guarding_other_than, matching=guarding_matching)
-def guarding(predicate, fields=None, setting=None, actions=None, message=None, name=None):
+def guarding(predicate, fields=None, setting=None, actions=None, message=None, code=None, name=None):
     """
     Narrows a permission - anything a `permission_classes` entry can be, `&`/`|`/`~` compositions
     included - to some fields or some actions. Exactly one of `fields`/`setting`/`actions`:
@@ -708,6 +734,10 @@ def guarding(predicate, fields=None, setting=None, actions=None, message=None, n
     an object-level permission (it doesn't under DRF's own operators). Where there is no object -
     `create`, `list`, a non-detail action - an object-only part of it is unknown, and a guard whose
     answer is unknown allows: `is_owner` has nothing to hold against a row that doesn't exist yet.
+
+    A refusing guard tells `message=` and `code=`. Without them an `actions=` guard tells its predicate's own, read
+    as it refuses, else "You may not perform this action."; a field's guard tells "You may not change this field.".
+    An `actions=` guard requires what its predicate requires (`required_by()`) on its actions, nothing elsewhere.
 
     A guard must stay a top-level `permission_classes` entry; composing one raises `TypeError`.
 
@@ -741,6 +771,8 @@ def guarding(predicate, fields=None, setting=None, actions=None, message=None, n
         predicate=predicate,
         fields=fields,
         actions=actions,
-        message=message or default_message,
+        given_message=message,
+        given_code=code,
+        default_message=default_message,
     )
     return _GuardMetaclass(name or f"{permission_name(predicate)}For{scope}", (Guard,), attrs)

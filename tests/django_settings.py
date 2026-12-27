@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "isik.django.apps.references",
     "isik.django.apps.billing",
     "isik.django.apps.exports",
+    "isik.django.apps.tasks",
     "tests.testapp",
 ]
 
@@ -117,6 +118,7 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     "exports": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "task_files": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
 }
 
 ISIK = {
@@ -144,6 +146,14 @@ ISIK = {
             "SETTINGS": "tests.testapp.feature_settings",
             "GRANT_SOURCES": ("manual", "trial", "subscription", "revenuecat"),
             "OVERRIDES_MODEL": "testapp.UserOverrides",
+        },
+        "TASKS": {
+            "TASK_MODEL": "testapp.Task",
+            "RUN_MODEL": "testapp.TaskRun",
+            "DECLARATIONS": "tests.testapp.declared_tasks",
+            # Every other test's tasks leave no runs; the tasks app's own tests say otherwise where they need to.
+            "UNDECLARED": "never",
+            "STORAGE": "task_files",
         },
         "EXPORTS": {
             "MODEL": "testapp.DataExport",

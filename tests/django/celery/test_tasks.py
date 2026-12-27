@@ -65,6 +65,16 @@ def echo_at_once(*args, **kwargs):
     return list(args), kwargs
 
 
+@app.task(base=HistoryContextTask, name="widgets.relay")
+def relay():
+    return make_widget.delay("bolt")
+
+
+@app.task(base=TenantTask, name="widgets.relay_for_tenant")
+def relay_for_tenant():
+    return make_widget_for_tenant.delay("bolt")
+
+
 @pytest.fixture(autouse=True)
 def sent_at_once(settings):
     # How a task is dispatched is what most of these are about; TestDispatchOnCommit says when it waits.
@@ -350,3 +360,30 @@ class TestDispatchOnCommit:
         committed[0]()
 
         assert sent[0]["headers"]["isik_history_context"]["caused_by"] == "request"
+
+
+class TestATaskSentFromARunningOne:
+    @pytest.mark.django_db
+    def test_carries_the_running_ones_cause_on(self, sent):
+        relay.apply(headers={"isik_history_context": {"user": 7, "caused_by": "request"}})
+
+        assert sent[0]["headers"] == {"isik_history_context": {"user": 7, "caused_by": "request"}}
+
+    @pytest.mark.django_db
+    def test_carries_its_own_keys_of_it(self, sent):
+        cause = {"user": 7, "schema": "acme", "organization": 3, "caused_by": "request"}
+        relay.apply(headers={"isik_history_context": cause})
+
+        assert sent[0]["headers"] == {"isik_history_context": {"user": 7, "caused_by": "request"}}
+
+    @pytest.mark.django_db
+    def test_a_running_ones_cause_without_caused_by_is_the_systems(self, sent):
+        relay_for_tenant.apply(headers={"isik_history_context": {"schema": "acme"}})
+
+        assert sent[0]["headers"] == {"isik_history_context": {"schema": "acme", "caused_by": "system"}}
+
+    @pytest.mark.django_db
+    def test_a_running_one_without_a_cause_leaves_the_systems(self, sent):
+        relay.apply()
+
+        assert sent[0]["headers"] == {"isik_history_context": {"caused_by": "system"}}

@@ -199,6 +199,20 @@ ISIK_TASKS = {
             ),
         ),
     ),
+    "isik.django.apps.tasks": (
+        _isik_task(
+            "isik.tasks.clean_up",
+            title=gettext_lazy("Clean up task runs"),
+            description=gettext_lazy("Deletes finished runs, and their files, kept as long as their task says."),
+        ),
+        _isik_task(
+            "isik.tasks.sweep",
+            title=gettext_lazy("Sweep task runs"),
+            description=gettext_lazy(
+                "Deletes runs' files kept as long as their run says, and marks runs a stopped worker left lost."
+            ),
+        ),
+    ),
     "isik.django.apps.inbound": (
         _isik_task(
             "isik.inbound.work",

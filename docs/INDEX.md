@@ -68,6 +68,9 @@ The `django` and `drf` extras assume PostgreSQL - see [installing](../README.md#
   (`billing` extra)
 - [django/apps/exports/](django/apps/exports/README.md) - a person's data exported for them: a zip of one JSON file
   per registered model, their files, and a page they read - asked by them or staff, downloaded by them alone
+- [django/apps/tasks/](django/apps/tasks/README.md) - each run of a project's Celery tasks written down - who started
+  it and how, its input with secrets hidden, its progress, result and file - and started, cancelled, run again and
+  downloaded by hand as its declaration allows (`tasks` extra)
 - [django/apps/scheduling/](django/apps/scheduling/README.md) - scheduled tasks declared in code
   (`isik.django.scheduling`, merged into beat), and staff controls over them: isik's beat scheduler, each task's
   state in a row, and an API pausing, running and rescheduling as each declaration allows (`scheduling` extra)
