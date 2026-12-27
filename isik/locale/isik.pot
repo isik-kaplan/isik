@@ -5459,7 +5459,7 @@ msgstr ""
 msgid "This subscription is forced by staff, so it can't be changed."
 msgstr ""
 
-#: isik/django/apps/tasks/drf.py:412
+#: isik/django/apps/tasks/drf.py:413
 msgid "This task can't be changed."
 msgstr ""
 
@@ -6324,7 +6324,7 @@ msgstr ""
 msgid "You may not change this field."
 msgstr ""
 
-#: isik/django/apps/tasks/drf.py:416
+#: isik/django/apps/tasks/drf.py:417
 msgid "You may not change this task."
 msgstr ""
 

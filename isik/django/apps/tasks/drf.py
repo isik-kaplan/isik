@@ -305,6 +305,7 @@ class TaskRunSerializer(serializers.ModelSerializer):
             "task_id",
             "parent_task_id",
             "parent_id",
+            "partition",
             "may",
             "state",
             "via",

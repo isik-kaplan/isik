@@ -553,6 +553,18 @@ class TestARunsMayAndParent:
         child.refresh_from_db()
         assert run_serializer_class()(child, context={"request": request}).data["parent_id"] is None
 
+    def test_its_partition_read(self, celery, runs):
+        from isik.django.apps.tasks.drf import run_serializer_class
+
+        alice = signed_in(EXPORT)
+        run = start("testapp.tidy", by=alice.user, via="app")
+        request = type("Request", (), {"user": alice.user})()
+
+        assert run_serializer_class()(run, context={"request": request}).data["partition"] is None
+        runs.filter(pk=run.pk).update(partition="acme")
+        run.refresh_from_db()
+        assert run_serializer_class()(run, context={"request": request}).data["partition"] == "acme"
+
 
 class TestUndeclaredRuns:
     def test_listed_where_may_see_lets_them(self, runs, tasks):

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-27
+
+### Added
+
+- A task run's `partition` in `TaskRunSerializer`, read-only - null where `PARTITION` gave none.
+
 ## [0.84.0] - 2026-12-27
 
 ### Changed

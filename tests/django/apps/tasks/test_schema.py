@@ -82,6 +82,11 @@ def test_a_run_says_what_may_be_done_and_its_parent():
         "readOnly": True,
     }
     assert (run["parent_id"]["nullable"], run["has_file"]["type"]) == (True, "boolean")
+    assert (run["partition"]["type"], run["partition"]["nullable"], run["partition"]["readOnly"]) == (
+        "string",
+        True,
+        True,
+    )
 
 
 def test_each_body_and_answer():
