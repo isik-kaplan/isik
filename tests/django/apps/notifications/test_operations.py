@@ -17,6 +17,7 @@ from isik.django.apps.common.db import (
 )
 from isik.django.apps.notifications import pipeline, tasks
 from isik.django.apps.notifications.models import NoticeKindPolicy
+from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 
 
@@ -98,16 +99,35 @@ class TestTheTasks:
     def test_each_runs_its_pipeline_step(self, monkeypatch):
         called = []
         for name, value in [
-            ("reap_stranded", {"deliveries": 0, "shards": 0}),
+            ("reap_stranded", {"deliveries": 1, "shards": 0}),
             ("prune_attempts", 2),
             ("prune_notices", 3),
         ]:
             monkeypatch.setattr(pipeline, name, lambda _value=value, _name=name: called.append(_name) or _value)
 
-        assert tasks.reap_stranded() == {"deliveries": 0, "shards": 0}
+        assert tasks.reap_stranded() == {"deliveries": 1, "shards": 0}
         assert tasks.prune_attempts() == 2
         assert tasks.prune_notices() == 3
         assert called == ["reap_stranded", "prune_attempts", "prune_notices"]
+
+    def test_each_with_nothing_found_returns_nothing_done(self, monkeypatch):
+        for name, value in [
+            ("fan_out", 0),
+            ("reap_stranded", {"deliveries": 0, "shards": 0}),
+            ("prune_attempts", 0),
+            ("prune_notices", 0),
+        ]:
+            monkeypatch.setattr(pipeline, name, lambda _value=value: _value)
+
+        assert [tasks.fan_out(), tasks.reap_stranded(), tasks.prune_attempts(), tasks.prune_notices()] == [
+            NOTHING_DONE
+        ] * 4
+
+    def test_reap_stranded_with_one_kind_found_returns_its_counts(self, monkeypatch):
+        for reaped in ({"deliveries": 1, "shards": 0}, {"deliveries": 0, "shards": 1}):
+            monkeypatch.setattr(pipeline, "reap_stranded", lambda _reaped=reaped: _reaped)
+
+            assert tasks.reap_stranded() == reaped
 
     def test_a_full_batch_starts_another_fan_out(self, monkeypatch, settings, dispatched):
         isik_areas(settings).NOTIFICATIONS = {"BATCH_SIZE": 2}

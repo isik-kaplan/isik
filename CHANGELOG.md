@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-27
+
+### Changed
+
+- The notifications' scheduled tasks return `NOTHING_DONE` when they find nothing to do, so a task logged
+  `Log.WHEN_USEFUL` writes down only the ticks that did something: `isik.notifications.fan_out`, `prune_attempts`
+  and `prune_notices` when their count is 0, and `reap_stranded` when each of its counts is 0.
+
 ## [0.83.0] - 2026-12-27
 
 ### Added
