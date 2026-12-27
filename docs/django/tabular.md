@@ -27,6 +27,7 @@ people = declare_table(
             fields=[Column("label__name", _("name")), Column("added_by__email", _("added by"))],
             separator="; ",
             most=20,
+            main="label__name",
             queryset=lambda: Labelling.objects.order_by("created_at"),
         ),
     ],
@@ -63,9 +64,12 @@ table_task(
     - `joined`: one column per field, with the rows' values one after another and `separator` between them;
     - `numbered`: a column per field for each related row, as many as the row with the most has, up to `most`.
       One more column per field joins the rest, only where some row has more.
+  - `main` names the field that names a related row. Its heading is the related column's alone ("Label 1"), and the
+    other fields' headings follow it ("Label 1 added by"). Without `main`, where more than one field is chosen,
+    each heading follows a colon ("Label 1: added by"). The picker (`as_data()`) shows each field's own label.
   - Related rows are prefetched, in `queryset()`'s order where it is given.
 
-A table reads its rows in a fixed number of queries, however many there are. With `chunk_size`, it reads that many
+A table reads its rows in a fixed number of queries, however many there are, following only the relations its chosen columns read: what a list viewset's queryset selects or prefetches for its own answers is left out. With `chunk_size`, it reads that many
 rows at a time. Every text cell is formula-safe (`formula_safe()`): one that starts a formula (`=`, `+`, `-`, `@`, a
 tab or a carriage return) is written after a `'`. A text of only a sign, digits, spaces and `().-` is left as it
 is, such as a phone number.

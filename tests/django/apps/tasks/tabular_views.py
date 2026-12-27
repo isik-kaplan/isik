@@ -20,7 +20,8 @@ class PersonViewSet(TabularMixin, BaseModelViewSet):
     model = EmailUser
     serializer_class = PersonSerializer
     permission_classes = [IsAuthenticated]
-    queryset = EmailUser.objects.order_by("username")
+    # Reads for its own answers the relations a table reads too, other ways.
+    queryset = EmailUser.objects.select_related("manager").prefetch_related("reports", "groups").order_by("username")
     filterset_fields = ["manager__username", "username"]
     search_fields = ["username"]
     table = "people"

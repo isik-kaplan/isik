@@ -31,6 +31,9 @@ from tests.testapp.models import EmailUser
 SEE_EMAIL = "testapp:see:emails"
 EXPORT = "testapp:export:people"
 REPORTS = ["reports.username", "reports.email"]
+# Who a table task asked the language of - kept here, as a run in the same process again gets the task first
+# registered under its name, closing over the list of the run before.
+LANGUAGES_ASKED = []
 
 
 @pytest.fixture(autouse=True)
@@ -387,6 +390,44 @@ class TestLayingOut:
         assert people_table.header(people_table.choose(None, REPORTS)) == ["Report: username", "Report: email"]
 
 
+class TestAMainField:
+    def related(self, **options):
+        return Related(
+            "reports",
+            "Report",
+            fields=[Column("username", "name"), Column("email", "email")],
+            most=1,
+            main="username",
+            **options,
+        )
+
+    def test_names_the_row_and_the_others_follow(self, people):
+        people_table = declare_table("mained", model=EmailUser, title="M", columns=[self.related()], rows=bosses)
+
+        assert people_table.header(laid(people_table, numbered=["reports"])) == [
+            "Report 1",
+            "Report 1 email",
+            "Report, the rest",
+            "Report, the rest email",
+        ]
+        assert people_table.header(laid(people_table, ["reports.email", "reports.username"])) == [
+            "Report email",
+            "Report",
+        ]
+        assert people_table.header(laid(people_table, ["reports.email"])) == ["Report email"]
+
+    def test_offered_by_its_own_label(self):
+        people_table = declare_table("mained", model=EmailUser, title="M", columns=[self.related()])
+        assert people_table.as_data(None)["groups"][0]["columns"][0]["fields"][0] == {
+            "key": "reports.username",
+            "label": "name",
+        }
+
+    def test_one_of_its_fields(self):
+        with pytest.raises(ImproperlyConfigured, match="^Related reports's main is none of its fields: age.$"):
+            Related("reports", "Report", fields=[Column("username", "name")], most=1, main="age")
+
+
 class TestTheRows:
     def test_each_cell_formula_safe_in_a_fixed_number_of_queries(self, people, django_assert_num_queries):
         people_table = table()
@@ -584,19 +625,19 @@ class TestATableTask:
             columns=[Column("language", "Language", value=lambda row: translation.get_language())],
             rows=bosses,
         )
-        asked = []
+        LANGUAGES_ASKED.clear()
         export = table_task(
             "testapp.export_table_8",
             people_table,
             title="Export",
             secret=[],
             filename="p.csv",
-            language=lambda user: asked.append(user) or "de",
+            language=lambda user: LANGUAGES_ASKED.append(user) or "de",
         )
 
         export.apply(task_id="t-8")
 
-        assert (runs.get().file.read(), asked) == (b"Language\r\nde\r\n", [None])
+        assert (runs.get().file.read(), LANGUAGES_ASKED) == (b"Language\r\nde\r\n", [None])
 
     @override_settings(LANGUAGE_CODE="en")
     def test_else_the_workers(self, registry, runs, people, celery):
@@ -797,3 +838,61 @@ class TestOverAListViewset:
         export.apply(kwargs=run.input, task_id=run.task_id)
 
         assert runs.get().file.read() == b"Username\r\nboss\r\n"
+
+
+class TestOverAListReadingTheSameRelations:
+    @pytest.fixture(autouse=True)
+    def urls(self, settings, monkeypatch):
+        settings.ROOT_URLCONF = "tests.django.apps.tasks.tabular_views"
+        monkeypatch.setattr(EmailUser, "has_perm", lambda self, name, obj=None: name in getattr(self, "granted", ()))
+
+    @pytest.fixture
+    def client(self, people):
+        from rest_framework.test import APIClient
+
+        people.granted = {EXPORT}
+        client = APIClient()
+        client.force_authenticate(people)
+        return client
+
+    @pytest.fixture(autouse=True)
+    def declared(self):
+        from isik.django.tabular_drf import viewset_rows
+
+        return table(rows=viewset_rows("tests.django.apps.tasks.tabular_views.PersonViewSet"))
+
+    @pytest.mark.parametrize("numbered", ["", "&tabular_numbered=reports"])
+    def test_a_preview_reads_them_its_own_way(self, client, numbered):
+        response = client.get(
+            f"/people/preview/?tabular_columns=reports.username&tabular_columns=groups.name&username=boss{numbered}"
+        )
+
+        assert response.status_code == 200
+        assert response.data["rows"][0][-1] == "'+ops, team"
+
+    @pytest.mark.parametrize("numbered", [[], ["reports"]])
+    def test_so_does_the_export(self, registry, runs, people, celery, declared, numbered):
+        export = table_task(
+            f"testapp.export_prefetching_{len(numbered)}",
+            declared,
+            title="Export",
+            secret=[],
+            filename="p.csv",
+            may_start=EXPORT,
+        )
+        people.granted = {EXPORT}
+        kwargs = {"columns": ["reports.username", "groups.name"], "numbered": numbered, "filters": "username=boss"}
+        run = start(f"testapp.export_prefetching_{len(numbered)}", by=people, kwargs=kwargs, via="app")
+
+        export.apply(kwargs=run.input, task_id=run.task_id)
+
+        assert runs.get().error == ""
+        assert list(csv.reader(StringIO(runs.get().file.read().decode())))[1][-1] == "'+ops, team"
+
+    def test_without_its_own_relations(self, people, declared, django_assert_num_queries):
+        from tests.django.apps.tasks.tabular_views import PersonViewSet
+
+        people_table = declared
+        items = people_table.choose(None, ["username"])
+        with django_assert_num_queries(1):
+            assert len(list(people_table.lines(items, PersonViewSet.queryset.all()))) == 5

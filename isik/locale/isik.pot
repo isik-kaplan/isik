@@ -482,7 +482,7 @@ msgstr ""
 msgid "%(key)s has no question text - give it help text"
 msgstr ""
 
-#: isik/django/tabular.py:314
+#: isik/django/tabular.py:326
 #, python-format
 msgid "%(keys)s can't be laid out so."
 msgstr ""
@@ -1659,27 +1659,22 @@ msgstr ""
 msgid "%(policy)s is the project's, and %(kept)s still isik's - whose shipped guard reads isik's policy table. Own those too."
 msgstr ""
 
-#: isik/django/tabular.py:213
+#: isik/django/tabular.py:225
+#, python-format
+msgid "%(related)s %(field)s"
+msgstr ""
+
+#: isik/django/tabular.py:218
 #, python-format
 msgid "%(related)s %(number)s"
 msgstr ""
 
-#: isik/django/tabular.py:213
-#, python-format
-msgid "%(related)s %(number)s: %(field)s"
-msgstr ""
-
-#: isik/django/tabular.py:211
+#: isik/django/tabular.py:216
 #, python-format
 msgid "%(related)s, the rest"
 msgstr ""
 
-#: isik/django/tabular.py:211
-#, python-format
-msgid "%(related)s, the rest: %(field)s"
-msgstr ""
-
-#: isik/django/tabular.py:214
+#: isik/django/tabular.py:226
 #, python-format
 msgid "%(related)s: %(field)s"
 msgstr ""
@@ -1894,12 +1889,12 @@ msgstr ""
 msgid "%(strict)s guards %(fields)s on %(serializer)s, but %(lenient)s uses the same serializer without guarding them - guard them there too, or name them in %(lenient)s.unguarded_fields with the reason they're open there."
 msgstr ""
 
-#: isik/django/tabular.py:304
+#: isik/django/tabular.py:316
 #, python-format
 msgid "%(table)s has no column %(keys)s."
 msgstr ""
 
-#: isik/django/tabular.py:448
+#: isik/django/tabular.py:464
 #, python-format
 msgid "%(table)s has two columns called %(key)s, or one with a dot."
 msgstr ""
@@ -2719,7 +2714,7 @@ msgstr ""
 msgid "A subscription is the person's own choice or a force's, never neither."
 msgstr ""
 
-#: isik/django/tabular.py:443
+#: isik/django/tabular.py:459
 #, python-format
 msgid "A table called %(name)s is declared already."
 msgstr ""
@@ -3767,7 +3762,7 @@ msgstr ""
 msgid "New exception must be a subclass of HTTPException."
 msgstr ""
 
-#: isik/django/tabular.py:90
+#: isik/django/tabular.py:92
 msgid "No"
 msgstr ""
 
@@ -4086,19 +4081,24 @@ msgstr ""
 msgid "References"
 msgstr ""
 
-#: isik/django/tabular.py:165
+#: isik/django/tabular.py:172
 #, python-format
 msgid "Related %(key)s is numbered up to most=, 1 or more."
 msgstr ""
 
-#: isik/django/tabular.py:159
+#: isik/django/tabular.py:166
 #, python-format
 msgid "Related %(key)s reads no fields."
 msgstr ""
 
-#: isik/django/tabular.py:161
+#: isik/django/tabular.py:168
 #, python-format
 msgid "Related %(key)s's layouts are joined, numbered or both."
+msgstr ""
+
+#: isik/django/tabular.py:161
+#, python-format
+msgid "Related %(key)s's main is none of its fields: %(main)s."
 msgstr ""
 
 #: isik/cli/prompts.py:206
@@ -6311,7 +6311,7 @@ msgstr ""
 msgid "Written %(when)s. Each section below is also a JSON file beside this page, and the files you uploaded are under files/."
 msgstr ""
 
-#: isik/django/tabular.py:90
+#: isik/django/tabular.py:92
 msgid "Yes"
 msgstr ""
 
@@ -6332,7 +6332,7 @@ msgstr ""
 msgid "You may not download this run's file."
 msgstr ""
 
-#: isik/django/tabular.py:308
+#: isik/django/tabular.py:320
 #, python-format
 msgid "You may not export %(keys)s."
 msgstr ""

@@ -37,8 +37,10 @@ A related column's field has a key of its own, the relation's and the field's: `
 chooses its fields, and lays them out joined - a column per field, its rows' values one after another, `separator`
 between - or numbered: a column per field for each related row, as many as the row with the most has up to `most`,
 and a last column joining the rest where a row has more. Its `layouts` say which a person may choose. Related rows
-are prefetched, in `queryset()`'s order where it's given: a table reads its rows in a fixed number of queries,
-whatever their number.
+are prefetched, in `queryset()`'s order where it's given. `main` names the field that names a related row: its
+heading is the related column's alone ("Label 1"), the others' follow it ("Label 1 added by"); without it, each
+field's heading follows a colon ("Label 1: added by") where more than one is chosen. A table reads its rows in a
+fixed number of queries, whatever their number.
 
 A value is written as its column's `render(value)` says - by default `render_value()`.
 """
@@ -150,9 +152,14 @@ class Related:
     may_see: Requirement = None
     queryset: object = None
     group: str = ""
+    main: str = None
 
     def __post_init__(self):
         object.__setattr__(self, "fields", tuple(self.fields))
+        if self.main is not None and self.main not in [each.key for each in self.fields]:
+            raise ImproperlyConfigured(
+                _("Related %(key)s's main is none of its fields: %(main)s.") % {"key": self.key, "main": self.main}
+            )
         object.__setattr__(self, "layouts", tuple(self.layouts))
         object.__setattr__(self, "may_see", _requirement(self.may_see))
         if not self.fields:
@@ -199,19 +206,24 @@ class Laid:
     rest: bool = False
 
     def header(self):
-        named = len(self.fields) > 1
         if self.layout == JOINED:
-            return [self._name(each, named) for each in self.fields]
-        cells = [self._name(each, named, number) for number in range(1, self.numbered + 1) for each in self.fields]
-        return cells + ([self._name(each, named, rest=True) for each in self.fields] if self.rest else [])
+            return [self._name(each) for each in self.fields]
+        cells = [self._name(each, number) for number in range(1, self.numbered + 1) for each in self.fields]
+        return cells + ([self._name(each, rest=True) for each in self.fields] if self.rest else [])
 
-    def _name(self, each, named, number=None, rest=False):
-        names = {"related": self.related.label, "number": number, "field": each.label}
+    def _name(self, each, number=None, rest=False):
         if rest:
-            return (_("%(related)s, the rest: %(field)s") if named else _("%(related)s, the rest")) % names
-        if number is not None:
-            return (_("%(related)s %(number)s: %(field)s") if named else _("%(related)s %(number)s")) % names
-        return _("%(related)s: %(field)s") % names if named else str(self.related.label)
+            related = _("%(related)s, the rest") % {"related": self.related.label}
+        elif number is not None:
+            related = _("%(related)s %(number)s") % {"related": self.related.label, "number": number}
+        else:
+            related = str(self.related.label)
+        main = self.related.main
+        if each.key == main or (main is None and len(self.fields) == 1):
+            return related
+        if main is not None:
+            return _("%(related)s %(field)s") % {"related": related, "field": each.label}
+        return _("%(related)s: %(field)s") % {"related": related, "field": each.label}
 
     def _joined(self, rows, each):
         return self.related.separator.join(each.cell(row) for row in rows)
@@ -370,11 +382,15 @@ class Table:
         return cells
 
     def query(self, items, queryset):
-        """`queryset` following every relation `items` read."""
+        """
+        `queryset` following every relation `items` read, and no other - the relations a list read for its own
+        answers are left out.
+        """
         columns = [each for each in items if isinstance(each, Column)]
         selects = [path for each in columns for path in each.selects()]
         prefetches = [path for each in columns for path in each.prefetch_related]
         prefetches += [each.related.prefetch(each.fields) for each in items if isinstance(each, Laid)]
+        queryset = queryset.select_related(None).prefetch_related(None)
         if selects:
             queryset = queryset.select_related(*selects)
         return queryset.prefetch_related(*prefetches) if prefetches else queryset

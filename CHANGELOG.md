@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tabular exports (`isik.django.tabular`): `declare_table()` of `Column`s and `Related` ones, each column's
   `may_see`; the exporting person chooses the columns, a related column's fields by their own keys
   (`labellings.name`), and each related one joined or numbered - numbered as wide as the rows need, up to `most`,
-  and a column of the rest where a row has more. Every cell formula-safe, a phone number left as it is; values
+  and a column of the rest where a row has more; `main` naming the field that names a related row. Every cell formula-safe, a phone number left as it is; values
   written by `render_value()` or a column's `render`. `Table.preview()` with the export's `total`,
   `Table.write_csv()` telling its progress; `table_task()` writing to a temporary file a chunk at a time, in
   `language(user)`, kept as `filename` or `filename(run)`, its result `{"rows", "columns"}`. `TabularMixin`
