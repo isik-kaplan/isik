@@ -48,7 +48,7 @@ def user(name, manager=None, **fields):
 @pytest.fixture
 def people(db):
     boss = user("boss", first_name="Big", last_name="Boss")
-    for name in ("ann", "bea", "cid", "=dan"):
+    for name in ("ann", "bea", "cid", "=and"):
         user(name, manager=boss)
     team = Group.objects.create(name="team")
     boss.groups.add(team, Group.objects.create(name="+ops"))
@@ -459,8 +459,8 @@ class TestTheRows:
                 "",
                 "Big Boss",
                 "boss@example.com",
-                "'=dan",
-                "'=dan@example.com",
+                "'=and",
+                "'=and@example.com",
                 "ann",
                 "ann@example.com",
                 "bea; cid",
@@ -475,7 +475,7 @@ class TestTheRows:
 
         items = laid(people_table, ["username", "reports.username"], ["reports"])
         assert list(people_table.lines(items, people_table.queryset_for(None)))[:2] == [
-            ["'=dan", "", "", ""],
+            ["'=and", "", "", ""],
             ["ann", "eve", "", ""],
         ]
 
@@ -604,16 +604,16 @@ class TestPreviewAndCsv:
 
         assert people_table.preview(Person(), ["username"], count=2, filters="reports") == {
             "header": ["Username"],
-            "rows": [["'=dan"], ["ann"]],
+            "rows": [["'=and"], ["ann"]],
             "total": 4,
         }
 
     def test_numbered_as_wide_as_the_previewed_rows_need(self, people):
         people_table = table(rows=lambda user, filters: EmailUser.objects.order_by("username"))
-        user("eve", manager=people.reports.get(username="=dan"))
+        user("eve", manager=people.reports.get(username="=and"))
 
         preview = people_table.preview(None, ["username", "reports.username"], numbered=["reports"], count=2)
-        assert preview == {"header": ["Username", "Report 1"], "rows": [["'=dan", "eve"], ["ann", ""]], "total": 6}
+        assert preview == {"header": ["Username", "Report 1"], "rows": [["'=and", "eve"], ["ann", ""]], "total": 6}
 
     def test_a_preview_of_rows_given(self, people):
         given = EmailUser.objects.filter(username="ann")
@@ -635,7 +635,7 @@ class TestPreviewAndCsv:
             out, Person(), ["username", "groups.name"], progress=lambda done, total: told.append((done, total))
         )
 
-        assert list(csv.reader(StringIO(out.getvalue())))[:2] == [["Username", "Groups"], ["'=dan", ""]]
+        assert list(csv.reader(StringIO(out.getvalue())))[:2] == [["Username", "Groups"], ["'=and", ""]]
         assert (written, told) == ({"rows": 5, "columns": 2}, [(2, 5), (4, 5), (5, 5)])
 
     def test_csv_without_chunks_tells_once(self, people):
@@ -648,7 +648,7 @@ class TestPreviewAndCsv:
         table().write_csv(out, None, ["reports.username"], numbered=["reports"])
         assert list(csv.reader(StringIO(out.getvalue()))) == [
             ["Report 1", "Report 2", "Report, the rest"],
-            ["'=dan", "ann", "bea; cid"],
+            ["'=and", "ann", "bea; cid"],
         ]
 
     def test_csv_refused_a_column(self, people):
@@ -789,7 +789,7 @@ class TestATableTask:
         export.apply(kwargs={"columns": ["username", "reports.username"], "numbered": ["reports"]}, task_id="t-11")
 
         assert runs.get().file.read() == (
-            b'Username,Report 1,Report 2,"Report, the rest"\r\nboss,\'=dan,ann,bea; cid\r\n'
+            b'Username,Report 1,Report 2,"Report, the rest"\r\nboss,\'=and,ann,bea; cid\r\n'
         )
 
     def test_its_title_and_its_functions_name(self, registry):
@@ -845,7 +845,7 @@ class TestOverAListViewset:
     def test_a_preview_of_the_lists_own_rows(self, client):
         response = client.get("/people/preview/?tabular_columns=username&manager__username=boss&search=n")
 
-        assert response.data == {"header": ["Username"], "rows": [["ann"], ["'=dan"]], "total": 2}
+        assert response.data == {"header": ["Username"], "rows": [["ann"], ["'=and"]], "total": 2}
 
     def test_a_preview_numbered(self, client):
         response = client.get(
@@ -855,7 +855,7 @@ class TestOverAListViewset:
 
         assert response.data == {
             "header": ["Username", "Report 1", "Report 2", "Report, the rest"],
-            "rows": [["boss", "'=dan", "ann", "bea; cid"]],
+            "rows": [["boss", "'=and", "ann", "bea; cid"]],
             "total": 1,
         }
 
@@ -938,7 +938,7 @@ class TestOverAListViewset:
         export.apply(kwargs=run.input, task_id=run.task_id)
 
         assert runs.get().error == ""
-        assert runs.get().file.read() == b"Username\r\nann\r\n'=dan\r\n"
+        assert runs.get().file.read() == b"Username\r\nann\r\n'=and\r\n"
 
     def test_the_systems_export_reads_as_nobody(self, registry, runs, people, celery, declared):
         export = table_task("testapp.export_table_6", declared, title="Export", secret=[], filename="p.csv")
@@ -977,7 +977,7 @@ class TestViewsetRows:
         assert Recording.seen == [("list", (), {}, None, {"a": "1"}, people)]
 
     def test_as_nobody_and_with_no_query(self, people):
-        assert [row.username for row in viewset_rows(Recording)(None, None)][:2] == ["=dan", "ann"]
+        assert [row.username for row in viewset_rows(Recording)(None, None)][:2] == ["=and", "ann"]
         [(_, _, _, _, query, anonymous)] = Recording.seen
         assert (query, anonymous.is_authenticated) == ({}, False)
 
