@@ -1,46 +1,60 @@
 """
-Tables of a model's rows a person exports - the columns each may see, their related rows laid out in columns, and
-every cell safe to open in a spreadsheet:
+Tables of a model's rows a person exports. The table declares the columns each person may see; the person chooses
+which, and how each related one is laid out. Every cell is safe to open in a spreadsheet:
 
     people = declare_table(
         "people",
         model=User,
         title=_("People"),
-        rows=lambda user, filters: User.objects.filter(is_active=True),
+        rows=viewset_rows("people.views.PersonViewSet"),
+        chunk_size=500,
         columns=[
             Column("email", _("Email")),
             Column("team__name", _("Team")),
             Column("name", _("Name"), value=lambda user: user.get_full_name()),
             Column("salary", _("Salary"), may_see=Permission.PEOPLE_SEE_SALARY),
             Related(
-                "phones",
-                _("Phone"),
-                fields=[Column("number", _("number")), Column("kind", _("kind"))],
-                layout=Numbered(most=3, rest=Joined("; ")),
+                "labellings",
+                _("Label"),
+                fields=[Column("label__name", _("name")), Column("added_by__email", _("added by"))],
+                separator="; ",
+                most=20,
+                queryset=lambda: Labelling.objects.order_by("created_at"),
             ),
-            Related("tags", _("Tags"), fields=[Column("name", _("name"))], layout=Joined(", ")),
         ],
     )
 
-    people.preview(user, ["email", "phones"], count=5)
-    people.write_csv(out, user, ["email", "phones"])
-    table_task("people.export_table", people, title=_("Export people"), secret=[], filename="people.csv",
-               may_start=Permission.PEOPLE_EXPORT_PEOPLE)
+    people.preview(user, ["email", "labellings.label__name"], numbered=["labellings"], count=5)
+    people.write_csv(out, user, ["email", "labellings.label__name"], numbered=["labellings"])
+    table_task("people.export_table", people, title=_("Export people"), secret=[],
+               filename=lambda run: f"people-{run.created_at:%Y-%m-%d}.csv", may_start=Permission.PEOPLE_EXPORT_PEOPLE)
 
-A column's `group` - a label, "" for none - says what it's offered beside (`Table.as_data()`). A column's key is a
-field path (`team__name`, read through `select_related`) or, with `value=`, a name of the
+A column's key is a field path (`team__name`, read through `select_related`) or, with `value=`, a name of the
 table's own - its value then read by `value(row)`, which names what it reads in `select_related` and
-`prefetch_related`. A related column's rows are prefetched, in `queryset()`'s order where it's given: a table reads
-its rows in a fixed number of queries, whatever their number.
+`prefetch_related`. A column's `group` - a label, "" for none - says what it's offered beside (`Table.as_data()`).
+
+A related column's field has a key of its own, the relation's and the field's: `labellings.label__name`. A person
+chooses its fields, and lays them out joined - a column per field, its rows' values one after another, `separator`
+between - or numbered: a column per field for each related row, as many as the row with the most has up to `most`,
+and a last column joining the rest where a row has more. Its `layouts` say which a person may choose. Related rows
+are prefetched, in `queryset()`'s order where it's given: a table reads its rows in a fixed number of queries,
+whatever their number.
+
+A value is written as its column's `render(value)` says - by default `render_value()`.
 """
 
 import csv
+import re
+import tempfile
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from functools import reduce
-from io import StringIO
+from io import TextIOWrapper
 
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import Prefetch
+from django.core.files import File
+from django.db.models import Count, Max, Prefetch, Q
+from django.utils import timezone, translation
 
 from isik._internal.translation import gettext as _
 from isik.django.permissions import Requirement, requirement_of
@@ -48,15 +62,37 @@ from isik.django.permissions import Requirement, requirement_of
 
 # What a spreadsheet reads as the start of a formula - a text cell starting with one is written after a "'".
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# A text no spreadsheet reads as a formula that calls anything - a phone number: a sign, digits, spaces and ().-
+NUMBER_LIKE = re.compile(r"[+-]?[\d ().-]*\d[\d ().-]*")
+
+JOINED = "joined"
+NUMBERED = "numbered"
 
 
 def formula_safe(value):
-    """`value` as a spreadsheet reads it as text: a text starting a formula after a "'"; anything else as it is."""
-    return f"'{value}" if isinstance(value, str) and value.startswith(FORMULA_STARTS) else value
+    """
+    `value` as a spreadsheet reads it as text: a text starting a formula after a "'" - unless it's only a sign,
+    digits, spaces and ().-, which call nothing; anything else as it is.
+    """
+    if not isinstance(value, str) or not value.startswith(FORMULA_STARTS) or NUMBER_LIKE.fullmatch(value):
+        return value
+    return f"'{value}"
 
 
-def _text(value):
-    return "" if value is None else str(value)
+def render_value(value):
+    """
+    A cell's text: "" for None; Yes or No; a time in the current time zone and a date, in ISO form without an
+    offset; anything else as its text.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return _("Yes") if value else _("No")
+    if isinstance(value, datetime):
+        return (timezone.localtime(value) if timezone.is_aware(value) else value).replace(tzinfo=None).isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
 
 
 def _requirement(value):
@@ -66,8 +102,8 @@ def _requirement(value):
 @dataclass(frozen=True)
 class Column:
     """
-    One column: `key`, its `label`, and `value(row)` - else the field path `key` names. `may_see`: what a person
-    must hold to export it; None, anybody who may export the table.
+    One column: `key`, its `label`, and `value(row)` - else the field path `key` names - written as `render(value)`
+    says. `may_see`: what a person must hold to export it; None, anybody who may export the table.
     """
 
     key: str
@@ -77,6 +113,7 @@ class Column:
     select_related: tuple = ()
     prefetch_related: tuple = ()
     group: str = ""
+    render: object = render_value
 
     def __post_init__(self):
         object.__setattr__(self, "may_see", _requirement(self.may_see))
@@ -87,6 +124,10 @@ class Column:
             return self.value(row)
         return reduce(lambda found, name: None if found is None else getattr(found, name), self.key.split("__"), row)
 
+    def cell(self, row):
+        """This column's cell of `row`: its value, written."""
+        return self.render(self.read(row))
+
     def selects(self):
         """The relations to follow in the rows' query - a field path's, and those `value` reads."""
         through = self.key.rsplit("__", 1)[0] if self.value is None and "__" in self.key else None
@@ -94,106 +135,99 @@ class Column:
 
 
 @dataclass(frozen=True)
-class Joined:
-    """A related column's rows in one column, each value joined by `separator`."""
-
-    separator: str
-
-
-@dataclass(frozen=True)
-class Numbered:
-    """
-    A related column's rows one each in numbered columns, the first `most` of them - and, with `rest`, a last
-    column joining the others.
-    """
-
-    most: int
-    rest: Joined = None
-
-    def __post_init__(self):
-        if not isinstance(self.most, int) or self.most < 1:
-            raise ImproperlyConfigured(_("Numbered(most=) is how many numbered columns: 1 or more."))
-
-
-@dataclass(frozen=True)
 class Related:
     """
-    The rows `key` relates a row to - a reverse foreign key or a many-to-many - each read by `fields`, laid out by
-    `layout` (`Joined` or `Numbered`), in `queryset()`'s order where it's given.
+    The rows `key` relates a row to - a reverse foreign key or a many-to-many - each read by `fields`, in
+    `queryset()`'s order where it's given; joined with `separator`, or numbered up to `most`, as `layouts` allow.
     """
 
     key: str
     label: str
     fields: tuple
-    layout: object
+    separator: str = ", "
+    most: int = None
+    layouts: tuple = (JOINED, NUMBERED)
     may_see: Requirement = None
     queryset: object = None
     group: str = ""
 
     def __post_init__(self):
         object.__setattr__(self, "fields", tuple(self.fields))
+        object.__setattr__(self, "layouts", tuple(self.layouts))
         object.__setattr__(self, "may_see", _requirement(self.may_see))
         if not self.fields:
             raise ImproperlyConfigured(_("Related %(key)s reads no fields.") % {"key": self.key})
-        if not isinstance(self.layout, (Joined, Numbered)):
-            raise ImproperlyConfigured(_("Related %(key)s's layout is Joined or Numbered.") % {"key": self.key})
+        if not self.layouts or set(self.layouts) - {JOINED, NUMBERED}:
+            raise ImproperlyConfigured(_("Related %(key)s's layouts are joined, numbered or both.") % {"key": self.key})
+        if NUMBERED in self.layouts and (
+            isinstance(self.most, bool) or not isinstance(self.most, int) or self.most < 1
+        ):
+            raise ImproperlyConfigured(_("Related %(key)s is numbered up to most=, 1 or more.") % {"key": self.key})
 
-    def _named(self, field_column, number=None):
-        if len(self.fields) == 1 and number is None:
-            return str(self.label)
-        if len(self.fields) == 1:
-            return _("%(related)s %(number)s") % {"related": self.label, "number": number}
-        if number is None:
-            return _("%(related)s: %(field)s") % {"related": self.label, "field": field_column.label}
-        return _("%(related)s %(number)s: %(field)s") % {
-            "related": self.label,
-            "number": number,
-            "field": field_column.label,
-        }
+    def field_key(self, each):
+        return f"{self.key}.{each.key}"
 
-    def _rest_named(self, field_column):
-        if len(self.fields) == 1:
-            return _("%(related)s, the rest") % {"related": self.label}
-        return _("%(related)s, the rest: %(field)s") % {"related": self.label, "field": field_column.label}
-
-    def header(self):
-        """This related column's header cells."""
-        if isinstance(self.layout, Joined):
-            return [self._named(each) for each in self.fields]
-        numbered = [self._named(each, number) for number in range(1, self.layout.most + 1) for each in self.fields]
-        rest = [self._rest_named(each) for each in self.fields] if self.layout.rest is not None else []
-        return numbered + rest
-
-    def _joined(self, rows, field_column, separator):
-        return separator.join(_text(field_column.read(row)) for row in rows)
-
-    def cells(self, row):
-        """`row`'s cells of this related column."""
-        related = list(getattr(row, self.key).all())
-        if isinstance(self.layout, Joined):
-            return [self._joined(related, each, self.layout.separator) for each in self.fields]
-        cells = []
-        for index in range(self.layout.most):
-            cells += [each.read(related[index]) if index < len(related) else None for each in self.fields]
-        if self.layout.rest is not None:
-            rest = related[self.layout.most :]
-            cells += [self._joined(rest, each, self.layout.rest.separator) for each in self.fields]
-        return cells
-
-    def prefetch(self):
-        """How its rows are read: one query, following what its fields read."""
+    def prefetch(self, fields):
+        """How its rows are read: one query, following what `fields` read."""
         queryset = self.queryset() if self.queryset is not None else None
-        selects = [path for each in self.fields for path in each.selects()]
-        prefetches = [path for each in self.fields for path in each.prefetch_related]
+        selects = [path for each in fields for path in each.selects()]
+        prefetches = [path for each in fields for path in each.prefetch_related]
         if queryset is not None and selects:
             queryset = queryset.select_related(*selects)
         if queryset is not None and prefetches:
             queryset = queryset.prefetch_related(*prefetches)
         return Prefetch(self.key, queryset=queryset)
 
+    def count(self):
+        """How many related rows a row has - of `queryset()`'s where it's given."""
+        if self.queryset is None:
+            return Count(self.key, distinct=True)
+        return Count(self.key, distinct=True, filter=Q(**{f"{self.key}__in": self.queryset().values("pk")}))
+
+
+@dataclass(frozen=True)
+class Laid:
+    """
+    The fields of a related column a person chose, laid out joined or numbered - `numbered` related rows wide, and
+    a column of the rest where a row has more.
+    """
+
+    related: Related
+    fields: tuple
+    layout: str
+    numbered: int = 0
+    rest: bool = False
+
+    def header(self):
+        named = len(self.fields) > 1
+        if self.layout == JOINED:
+            return [self._name(each, named) for each in self.fields]
+        cells = [self._name(each, named, number) for number in range(1, self.numbered + 1) for each in self.fields]
+        return cells + ([self._name(each, named, rest=True) for each in self.fields] if self.rest else [])
+
+    def _name(self, each, named, number=None, rest=False):
+        names = {"related": self.related.label, "number": number, "field": each.label}
+        if rest:
+            return (_("%(related)s, the rest: %(field)s") if named else _("%(related)s, the rest")) % names
+        if number is not None:
+            return (_("%(related)s %(number)s: %(field)s") if named else _("%(related)s %(number)s")) % names
+        return _("%(related)s: %(field)s") % names if named else str(self.related.label)
+
+    def _joined(self, rows, each):
+        return self.related.separator.join(each.cell(row) for row in rows)
+
+    def cells(self, row):
+        rows = list(getattr(row, self.related.key).all())
+        if self.layout == JOINED:
+            return [self._joined(rows, each) for each in self.fields]
+        cells = []
+        for index in range(self.numbered):
+            cells += [each.cell(rows[index]) if index < len(rows) else "" for each in self.fields]
+        return cells + ([self._joined(rows[self.numbered :], each) for each in self.fields] if self.rest else [])
+
 
 class Refused(Exception):
-    """A column a person may not export, or that the table hasn't - each key named."""
+    """A column a person may not export, that the table hasn't, or laid out as it can't be - each key named."""
 
     def __init__(self, message, *, keys=()):
         super().__init__(message)
@@ -216,38 +250,39 @@ class Table:
     chunk_size: int = None
     by_key: dict = field(default_factory=dict, compare=False, repr=False)
 
+    def _sees(self, user, each):
+        return user is None or each.may_see is None or each.may_see.held_by(user)
+
     def offered(self, user):
         """The columns `user` may export, in order - all of them for no person (the system)."""
-        return [each for each in self.columns if user is None or each.may_see is None or each.may_see.held_by(user)]
+        return [each for each in self.columns if self._sees(user, each)]
 
-    def chosen(self, user, keys=None):
-        """
-        The columns `keys` name, in their order - every one `user` may export for None - raising `Refused` for a key
-        the table hasn't, or that `user` may not export.
-        """
-        if keys is None:
-            return self.offered(user)
-        unknown = [key for key in keys if key not in self.by_key]
-        if unknown:
-            raise Refused(
-                _("%(table)s has no column %(keys)s.") % {"table": self.name, "keys": ", ".join(unknown)}, keys=unknown
-            )
-        offered = {each.key for each in self.offered(user)}
-        hidden = [key for key in keys if key not in offered]
-        if hidden:
-            raise Refused(_("You may not export %(keys)s.") % {"keys": ", ".join(hidden)}, keys=hidden)
-        return [self.by_key[key] for key in dict.fromkeys(keys)]
+    def _fields(self, user, related):
+        return [each for each in related.fields if self._sees(user, each)]
+
+    def offered_keys(self, user):
+        """The keys `user` may choose, in order: a column's, and each related field's."""
+        keys = []
+        for each in self.offered(user):
+            if isinstance(each, Related):
+                keys += [each.field_key(one) for one in self._fields(user, each)]
+            else:
+                keys.append(each.key)
+        return keys
 
     def as_data(self, user):
         """
         What `user` is offered of it: its name, title, and the columns they may export by key and label - a related
-        one with its fields' labels - in their groups, each group where its first column is.
+        one with its fields and layouts - in their groups, each group where its first column is.
         """
         groups = {}
         for each in self.offered(user):
             column = {"key": each.key, "label": str(each.label)}
             if isinstance(each, Related):
-                column["fields"] = [str(one.label) for one in each.fields]
+                column["fields"] = [
+                    {"key": each.field_key(one), "label": str(one.label)} for one in self._fields(user, each)
+                ]
+                column["layouts"] = list(each.layouts)
             groups.setdefault(str(each.group), []).append(column)
         return {
             "name": self.name,
@@ -255,49 +290,143 @@ class Table:
             "groups": [{"label": label, "columns": columns} for label, columns in groups.items()],
         }
 
-    def header(self, chosen):
-        """The header cells of `chosen` columns."""
+    def choose(self, user, keys=None, numbered=()):
+        """
+        The columns `keys` name - every one `user` may export for None - in their order, a related column's fields
+        together where its first is; those `numbered` names numbered, the rest joined. Raises `Refused` for a key
+        the table hasn't, one `user` may not export, or a layout a related column doesn't allow.
+        """
+        offered = self.offered_keys(user)
+        keys = offered if keys is None else list(dict.fromkeys(keys))
+        unknown = [key for key in keys if not self._known(key)]
+        if unknown:
+            raise Refused(
+                _("%(table)s has no column %(keys)s.") % {"table": self.name, "keys": ", ".join(unknown)}, keys=unknown
+            )
+        hidden = [key for key in keys if key not in offered]
+        if hidden:
+            raise Refused(_("You may not export %(keys)s.") % {"keys": ", ".join(hidden)}, keys=hidden)
+        numbered = list(dict.fromkeys(numbered or ()))
+        chosen = list(dict.fromkeys(key.split(".", 1)[0] for key in keys if "." in key))
+        wrong = [key for key in numbered if key not in chosen or NUMBERED not in self.by_key[key].layouts]
+        wrong += [key for key in chosen if key not in numbered and JOINED not in self.by_key[key].layouts]
+        if wrong:
+            raise Refused(_("%(keys)s can't be laid out so.") % {"keys": ", ".join(wrong)}, keys=wrong)
+        return self._items(keys, numbered)
+
+    def _known(self, key):
+        own, _dot, related_field = key.partition(".")
+        found = self.by_key.get(own)
+        if not related_field:
+            return isinstance(found, Column)
+        return isinstance(found, Related) and any(each.key == related_field for each in found.fields)
+
+    def _items(self, keys, numbered):
+        items, fields = [], {}
+        for key in keys:
+            own, _dot, related_field = key.partition(".")
+            if not related_field:
+                items.append(self.by_key[own])
+                continue
+            if own not in fields:
+                fields[own] = []
+                items.append(own)
+            fields[own].append(next(each for each in self.by_key[own].fields if each.key == related_field))
+        return [
+            Laid(self.by_key[each], tuple(fields[each]), NUMBERED if each in numbered else JOINED)
+            if isinstance(each, str)
+            else each
+            for each in items
+        ]
+
+    def laid_out(self, items, queryset):
+        """`items` with each numbered related column as wide as the rows of `queryset` need - one query for all."""
+        numbered = [each for each in items if isinstance(each, Laid) and each.layout == NUMBERED]
+        if not numbered:
+            return items
+        counted = self.model._default_manager.filter(pk__in=queryset.values("pk")).annotate(
+            **{f"count_{index}": each.related.count() for index, each in enumerate(numbered)}
+        )
+        most = counted.aggregate(**{f"most_{index}": Max(f"count_{index}") for index in range(len(numbered))})
+        widths = {each.related.key: most[f"most_{index}"] or 0 for index, each in enumerate(numbered)}
+        return [
+            Laid(
+                each.related,
+                each.fields,
+                NUMBERED,
+                numbered=min(widths[each.related.key], each.related.most),
+                rest=widths[each.related.key] > each.related.most,
+            )
+            if each in numbered
+            else each
+            for each in items
+        ]
+
+    def header(self, items):
+        """The header cells of laid-out `items`."""
         cells = []
-        for each in chosen:
-            cells += each.header() if isinstance(each, Related) else [str(each.label)]
+        for each in items:
+            cells += each.header() if isinstance(each, Laid) else [str(each.label)]
         return cells
 
-    def query(self, chosen, queryset):
-        """`queryset` following every relation `chosen` columns read."""
-        selects = [path for each in chosen if isinstance(each, Column) for path in each.selects()]
-        prefetches = [path for each in chosen if isinstance(each, Column) for path in each.prefetch_related]
-        prefetches += [each.prefetch() for each in chosen if isinstance(each, Related)]
+    def query(self, items, queryset):
+        """`queryset` following every relation `items` read."""
+        columns = [each for each in items if isinstance(each, Column)]
+        selects = [path for each in columns for path in each.selects()]
+        prefetches = [path for each in columns for path in each.prefetch_related]
+        prefetches += [each.related.prefetch(each.fields) for each in items if isinstance(each, Laid)]
         if selects:
             queryset = queryset.select_related(*selects)
         return queryset.prefetch_related(*prefetches) if prefetches else queryset
 
-    def lines(self, chosen, queryset):
-        """Each row of `queryset` as its cells of `chosen` columns, formula-safe."""
-        queryset = self.query(chosen, queryset)
+    def lines(self, items, queryset):
+        """Each row of `queryset` as its cells of laid-out `items`, formula-safe."""
+        queryset = self.query(items, queryset)
         for row in queryset.iterator(chunk_size=self.chunk_size) if self.chunk_size else queryset:
             cells = []
-            for each in chosen:
-                cells += each.cells(row) if isinstance(each, Related) else [each.read(row)]
-            yield [formula_safe(_text(cell)) for cell in cells]
+            for each in items:
+                cells += each.cells(row) if isinstance(each, Laid) else [each.cell(row)]
+            yield [formula_safe(cell) for cell in cells]
 
     def queryset_for(self, user, filters=None):
         """The rows `user` exports: `rows(user, filters)`, else every one of the model's."""
         if self.rows is not None:
-            return self.rows(user, filters or {})
+            return self.rows(user, filters or "")
         return self.model._default_manager.all()
 
-    def preview(self, user, keys=None, *, count, filters=None):
-        """The first `count` rows `user` would export of `keys`: {"header": [...], "rows": [[...], ...]}."""
-        chosen = self.chosen(user, keys)
-        queryset = self.queryset_for(user, filters)[:count]
-        return {"header": self.header(chosen), "rows": list(self.lines(chosen, queryset))}
+    def preview(self, user, keys=None, *, count, numbered=(), filters=None, queryset=None):
+        """
+        The first `count` rows `user` would export of `keys`, numbered columns as wide as those rows need, and
+        `total`, how many rows the export has: {"header": [...], "rows": [[...], ...], "total": n}. `queryset`: the
+        rows, where the caller has them; else `queryset_for(user, filters)`.
+        """
+        items = self.choose(user, keys, numbered)
+        rows = self.queryset_for(user, filters) if queryset is None else queryset
+        first = rows[:count]
+        items = self.laid_out(items, first)
+        return {"header": self.header(items), "rows": list(self.lines(items, first)), "total": rows.count()}
 
-    def write_csv(self, out, user, keys=None, *, filters=None):
-        """Writes the rows `user` exports of `keys` to `out`, a text file, as CSV under its header."""
-        chosen = self.chosen(user, keys)
+    def write_csv(self, out, user, keys=None, *, numbered=(), filters=None, progress=None):
+        """
+        Writes the rows `user` exports of `keys` to `out`, a text file, as CSV under its header - telling
+        `progress(done, total)` after each `chunk_size` rows, and at the end. Returns {"rows": n, "columns": n}.
+        """
+        items = self.choose(user, keys, numbered)
+        rows = self.queryset_for(user, filters)
+        total = rows.count()
+        items = self.laid_out(items, rows)
+        header = self.header(items)
         writer = csv.writer(out)
-        writer.writerow(self.header(chosen))
-        writer.writerows(self.lines(chosen, self.queryset_for(user, filters)))
+        writer.writerow(header)
+        done = 0
+        for line in self.lines(items, rows):
+            writer.writerow(line)
+            done += 1
+            if progress is not None and self.chunk_size and done % self.chunk_size == 0:
+                progress(done, total)
+        if progress is not None:
+            progress(done, total)
+        return {"rows": done, "columns": len(header)}
 
 
 # Every declared table, by its name.
@@ -306,17 +435,17 @@ tables = {}
 
 def declare_table(name, *, model, title, columns, rows=None, chunk_size=None):
     """
-    Declares the table `name` of `model`'s rows - `columns` of `Column` and `Related`, each key once - read by
-    `rows(user, filters)` where it's given; `chunk_size` rows at a time where it's given, else all at once. Returns
-    the `Table`.
+    Declares the table `name` of `model`'s rows - `columns` of `Column` and `Related`, each key once and without a
+    dot - read by `rows(user, filters)` where it's given; `chunk_size` rows at a time where it's given, else all at
+    once. Returns the `Table`.
     """
     if name in tables:
         raise ImproperlyConfigured(_("A table called %(name)s is declared already.") % {"name": name})
     by_key = {}
     for each in columns:
-        if each.key in by_key:
+        if each.key in by_key or "." in each.key:
             raise ImproperlyConfigured(
-                _("%(table)s has two columns called %(key)s.") % {"table": name, "key": each.key}
+                _("%(table)s has two columns called %(key)s, or one with a dot.") % {"table": name, "key": each.key}
             )
         by_key[each.key] = each
     table = Table(
@@ -326,28 +455,37 @@ def declare_table(name, *, model, title, columns, rows=None, chunk_size=None):
     return table
 
 
-def table_task(name, table, *, title, secret, filename, may_start_if=None, **options):
+def table_task(name, table, *, title, secret, filename, language=None, may_start_if=None, **options):
     """
-    Declares the task `name` exporting `table` as CSV - kept as its run's file, `filename` - with `declare_task()`'s
-    options, `files` set. A run takes `columns` (the keys, every one offered for none) and `filters`, both written
-    down as its input. A person starting it may export the columns chosen (`Table.chosen()`) - asked before
-    `may_start_if` - and their run exports what they may, read as it runs.
+    Declares the task `name` exporting `table` as CSV - kept as its run's file, `filename` or `filename(run)` -
+    with `declare_task()`'s options, `files` set. A run takes `columns` (the keys, every one offered for none),
+    `numbered` and `filters`, written down as its input, and writes its rows to a temporary file a chunk at a time,
+    saying how far it is - so it can be stopped. It's written in `language(user)` where that's given, else the
+    worker's. A person starting it may export what they chose (`Table.choose()`) - asked before `may_start_if` - and
+    their run exports what they may, read as it runs. Its result: {"rows": n, "columns": n}.
     """
     from isik.django.apps.tasks.declarations import declare_task
-    from isik.django.apps.tasks.runs import attach_file, current_run
+    from isik.django.apps.tasks.runs import attach_file, current_run, progress
 
     def may_export(user, kwargs):
         try:
-            table.chosen(user, kwargs.get("columns"))
+            table.choose(user, kwargs.get("columns"), kwargs.get("numbered"))
         except Refused:
             return False
         return may_start_if is None or may_start_if(user, kwargs)
 
-    def export(columns=None, filters=None):
-        out = StringIO()
-        table.write_csv(out, _starter(current_run()), columns, filters=filters)
-        attach_file(out.getvalue(), filename)
-        return {"columns": columns}
+    def export(columns=None, numbered=None, filters=None):
+        run = current_run()
+        user = _starter(run)
+        with tempfile.TemporaryFile() as raw:
+            out = TextIOWrapper(raw, encoding="utf-8", newline="")
+            with translation.override(language(user) if language is not None else translation.get_language()):
+                done = table.write_csv(out, user, columns, numbered=numbered, filters=filters, progress=progress)
+            out.flush()
+            out.detach()
+            raw.seek(0)
+            attach_file(File(raw), filename(run) if callable(filename) else filename)
+        return done
 
     export.__name__ = export.__qualname__ = name.rsplit(".", 1)[-1]
     return declare_task(name, title=title, secret=secret, files=True, may_start_if=may_export, **options)(export)

@@ -1,9 +1,12 @@
 import csv
+from datetime import UTC, date, datetime
 from io import StringIO
 
 import pytest
 from django.contrib.auth.models import Group
 from django.core.exceptions import ImproperlyConfigured
+from django.test import override_settings
+from django.utils import translation
 
 from isik.django import tabular as tabular_module
 from isik.django.apps.tasks.choices import RunState
@@ -11,13 +14,14 @@ from isik.django.apps.tasks.starting import Refused as StartRefused
 from isik.django.apps.tasks.starting import start, start_as_system
 from isik.django.permissions import all_of
 from isik.django.tabular import (
+    JOINED,
+    NUMBERED,
     Column,
-    Joined,
-    Numbered,
     Refused,
     Related,
     declare_table,
     formula_safe,
+    render_value,
     table_task,
 )
 from tests.django.apps.tasks.conftest import Person
@@ -26,6 +30,7 @@ from tests.testapp.models import EmailUser
 
 SEE_EMAIL = "testapp:see:emails"
 EXPORT = "testapp:export:people"
+REPORTS = ["reports.username", "reports.email"]
 
 
 @pytest.fixture(autouse=True)
@@ -48,8 +53,12 @@ def people(db):
     return boss
 
 
+def bosses(user, filters):
+    return EmailUser.objects.filter(manager__isnull=True)
+
+
 def table(**options):
-    options.setdefault("rows", lambda user, filters: EmailUser.objects.filter(manager__isnull=True, **filters))
+    options.setdefault("rows", bosses)
     return declare_table(
         "people",
         model=EmailUser,
@@ -62,20 +71,26 @@ def table(**options):
             Related(
                 "reports",
                 "Report",
-                fields=[Column("username", "username"), Column("email", "email")],
-                layout=Numbered(most=2, rest=Joined("; ")),
+                fields=[Column("username", "username"), Column("email", "email", may_see=SEE_EMAIL)],
+                separator="; ",
+                most=2,
                 queryset=lambda: EmailUser.objects.order_by("username"),
             ),
             Related(
                 "groups",
                 "Groups",
                 fields=[Column("name", "name")],
-                layout=Joined(", "),
+                layouts=[JOINED],
                 queryset=lambda: Group.objects.order_by("name"),
             ),
         ],
         **options,
     )
+
+
+def laid(people_table, keys=None, numbered=(), queryset=None):
+    items = people_table.choose(None, keys, numbered)
+    return people_table.laid_out(items, queryset if queryset is not None else people_table.queryset_for(None))
 
 
 class TestRefused:
@@ -89,10 +104,35 @@ class TestRefused:
 class TestFormulaSafe:
     @pytest.mark.parametrize("start", ["=", "+", "-", "@", "\t", "\r"])
     def test_a_text_starting_a_formula(self, start):
-        assert formula_safe(f"{start}1") == f"'{start}1"
+        assert formula_safe(f"{start}1x") == f"'{start}1x"
+
+    @pytest.mark.parametrize("number", ["+4915112345678", "-12", "+1 (555) 010-99.1", "-.5"])
+    def test_a_number_like_text_as_it_is(self, number):
+        assert formula_safe(number) == number
+
+    @pytest.mark.parametrize("text", ["+", "-()", "+1+1", "=1", "@1", "\t1", "+1 a"])
+    def test_a_sign_with_anything_but_digits(self, text):
+        assert formula_safe(text) == f"'{text}"
 
     def test_anything_else_as_it_is(self):
         assert (formula_safe("a=1"), formula_safe(-1), formula_safe("")) == ("a=1", -1, "")
+
+
+class TestRenderValue:
+    def test_each_kind(self, settings):
+        settings.TIME_ZONE = "Europe/Berlin"
+        with translation.override("en"):
+            assert [
+                render_value(each)
+                for each in (None, True, False, datetime(2026, 12, 27, 1, 20, tzinfo=UTC), date(2026, 12, 27), 3, "a")
+            ] == ["", "Yes", "No", "2026-12-27T02:20:00", "2026-12-27", "3", "a"]
+
+    def test_a_naive_time_as_it_is(self):
+        assert render_value(datetime(2026, 12, 27, 1, 20)) == "2026-12-27T01:20:00"
+
+    def test_a_columns_own(self, people):
+        column = Column("is_active", "Active", render=lambda value: "on" if value else "off")
+        assert (column.cell(people), Column("is_active", "Active").cell(people)) == ("on", "Yes")
 
 
 class TestDeclaring:
@@ -105,28 +145,34 @@ class TestDeclaring:
         with pytest.raises(ImproperlyConfigured, match="^A table called people is declared already.$"):
             table()
 
-    def test_a_key_twice(self):
-        with pytest.raises(ImproperlyConfigured, match="^people has two columns called a.$"):
-            declare_table("people", model=EmailUser, title="People", columns=[Column("a", "A"), Column("a", "B")])
+    @pytest.mark.parametrize("keys", [("a", "a"), ("a.b",)])
+    def test_a_key_twice_or_with_a_dot(self, keys):
+        with pytest.raises(
+            ImproperlyConfigured, match=f"^people has two columns called {keys[-1]}, or one with a dot.$"
+        ):
+            declare_table("people", model=EmailUser, title="People", columns=[Column(key, "A") for key in keys])
 
     def test_a_related_column_reading_nothing(self):
         with pytest.raises(ImproperlyConfigured, match="^Related reports reads no fields.$"):
-            Related("reports", "Reports", fields=[], layout=Joined(","))
+            Related("reports", "Reports", fields=[], most=1)
 
-    def test_a_related_columns_layout(self):
-        with pytest.raises(ImproperlyConfigured, match="^Related reports's layout is Joined or Numbered.$"):
-            Related("reports", "Reports", fields=[Column("a", "A")], layout="one")
+    @pytest.mark.parametrize("layouts", [[], ["one"], [JOINED, "one"]])
+    def test_a_related_columns_layouts(self, layouts):
+        with pytest.raises(ImproperlyConfigured, match="^Related reports's layouts are joined, numbered or both.$"):
+            Related("reports", "Reports", fields=[Column("a", "A")], layouts=layouts, most=1)
 
-    @pytest.mark.parametrize("most", [0, -1, 1.5])
-    def test_numbered_at_least_one(self, most):
-        with pytest.raises(ImproperlyConfigured, match="^Numbered"):
-            Numbered(most=most)
+    @pytest.mark.parametrize("most", [None, 0, -1, 1.5, True])
+    def test_numbered_up_to_at_least_one(self, most):
+        with pytest.raises(ImproperlyConfigured, match="^Related reports is numbered up to most=, 1 or more.$"):
+            Related("reports", "Reports", fields=[Column("a", "A")], most=most)
+
+    def test_joined_alone_needs_no_most(self):
+        related = Related("reports", "Reports", fields=[Column("a", "A")], layouts=[JOINED])
+        assert (related.most, related.separator, related.layouts) == (None, ", ", (JOINED,))
 
     def test_a_permission_is_a_requirement(self):
         assert Column("a", "A", may_see=["x:y:z"]).may_see == all_of("x:y:z")
-        assert Related("r", "R", fields=[Column("a", "A")], layout=Joined(","), may_see="x:y:z").may_see == all_of(
-            "x:y:z"
-        )
+        assert Related("r", "R", fields=[Column("a", "A")], most=1, may_see="x:y:z").may_see == all_of("x:y:z")
 
 
 class TestChoosing:
@@ -140,27 +186,78 @@ class TestChoosing:
             "reports",
             "groups",
         ]
-        assert len(people.offered(Person(SEE_EMAIL))) == 6
-        assert len(people.offered(None)) == 6
-
-    def test_the_keys_in_their_order_once(self):
-        assert [each.key for each in table().chosen(Person(), ["groups", "username", "groups"])] == [
-            "groups",
+        assert people.offered_keys(Person()) == [
             "username",
+            "manager__username",
+            "name",
+            "reports.username",
+            "groups.name",
         ]
+        assert len(people.offered_keys(Person(SEE_EMAIL))) == 7
+        assert len(people.offered_keys(None)) == 7
+
+    def test_the_keys_in_their_order_once_a_related_ones_fields_together(self):
+        items = table().choose(None, ["reports.email", "username", "reports.email", "groups.name", "reports.username"])
+
+        assert [each.key if isinstance(each, Column) else each.related.key for each in items] == [
+            "reports",
+            "username",
+            "groups",
+        ]
+        assert [each.key for each in items[0].fields] == ["email", "username"]
+        assert (items[0].layout, items[2].layout) == (JOINED, JOINED)
 
     def test_every_one_offered_for_none(self):
-        assert len(table().chosen(Person(), None)) == 5
+        assert len(table().choose(Person(), None)) == 5
 
-    def test_a_key_the_table_hasnt(self):
-        with pytest.raises(Refused, match="^people has no column age, size.$") as refused:
-            table().chosen(Person(), ["username", "age", "size"])
-        assert refused.value.keys == ["age", "size"]
+    def test_numbered(self):
+        items = table().choose(None, ["reports.username"], numbered=["reports", "reports"])
+        assert items[0].layout == NUMBERED
 
-    def test_a_key_hidden_from_them(self):
-        with pytest.raises(Refused, match="^You may not export email.$") as refused:
-            table().chosen(Person(), ["email"])
-        assert refused.value.keys == ["email"]
+    @pytest.mark.parametrize(
+        ("keys", "missing"),
+        [
+            (["username", "age", "size"], ["age", "size"]),
+            (["reports.age"], ["reports.age"]),
+            (["reports"], ["reports"]),
+            (["username.x"], ["username.x"]),
+            (["age.x"], ["age.x"]),
+        ],
+    )
+    def test_a_key_the_table_hasnt(self, keys, missing):
+        with pytest.raises(Refused, match=f"^people has no column {', '.join(missing)}.$") as refused:
+            table().choose(Person(), keys)
+        assert refused.value.keys == missing
+
+    @pytest.mark.parametrize("key", ["email", "reports.email"])
+    def test_a_key_hidden_from_them(self, key):
+        with pytest.raises(Refused, match=f"^You may not export {key}.$") as refused:
+            table().choose(Person(), [key])
+        assert refused.value.keys == [key]
+
+    @pytest.mark.parametrize(
+        ("keys", "numbered", "wrong"),
+        [
+            (["username"], ["reports"], ["reports"]),
+            (["groups.name"], ["groups"], ["groups"]),
+            (["username"], ["age"], ["age"]),
+        ],
+    )
+    def test_a_layout_it_cant_take(self, keys, numbered, wrong):
+        with pytest.raises(Refused, match=f"^{wrong[0]} can't be laid out so.$") as refused:
+            table().choose(None, keys, numbered)
+        assert refused.value.keys == wrong
+
+    def test_joined_where_only_numbered_is_allowed(self):
+        people = declare_table(
+            "numbered_only",
+            model=EmailUser,
+            title="N",
+            columns=[Related("reports", "R", fields=[Column("username", "u")], layouts=[NUMBERED], most=1)],
+        )
+        with pytest.raises(Refused, match="^reports can't be laid out so.$"):
+            people.choose(None, ["reports.username"])
+        assert people.choose(None, ["reports.username"], ["reports"])[0].layout == NUMBERED
 
     def test_as_data_in_groups(self):
         people = declare_table(
@@ -171,7 +268,11 @@ class TestChoosing:
                 Column("username", "Username"),
                 Column("email", "Email", group="Contact", may_see=SEE_EMAIL),
                 Related(
-                    "reports", "Reports", fields=[Column("username", "username")], layout=Joined(","), group="Team"
+                    "reports",
+                    "Reports",
+                    fields=[Column("username", "username"), Column("email", "email", may_see=SEE_EMAIL)],
+                    most=3,
+                    group="Team",
                 ),
                 Column("first_name", "First name"),
                 Column("last_name", "Last name", group="Contact"),
@@ -186,20 +287,31 @@ class TestChoosing:
                     "label": "",
                     "columns": [{"key": "username", "label": "Username"}, {"key": "first_name", "label": "First name"}],
                 },
-                {"label": "Team", "columns": [{"key": "reports", "label": "Reports", "fields": ["username"]}]},
+                {
+                    "label": "Team",
+                    "columns": [
+                        {
+                            "key": "reports",
+                            "label": "Reports",
+                            "fields": [{"key": "reports.username", "label": "username"}],
+                            "layouts": ["joined", "numbered"],
+                        }
+                    ],
+                },
                 {"label": "Contact", "columns": [{"key": "last_name", "label": "Last name"}]},
             ],
         }
 
 
-class TestTheHeader:
-    def test_each_column_and_related_ones_laid_out(self):
-        people = table()
-        assert people.header(people.chosen(None)) == [
-            "Username",
-            "Manager",
-            "Name",
-            "Email",
+class TestLayingOut:
+    def test_numbered_as_wide_as_the_rows_need_and_the_rest(self, people, django_assert_num_queries):
+        people_table = table()
+        items = people_table.choose(None, [*REPORTS, "groups.name"], ["reports"])
+        with django_assert_num_queries(1):
+            items = people_table.laid_out(items, people_table.queryset_for(None))
+
+        assert (items[0].numbered, items[0].rest) == (2, True)
+        assert people_table.header(items) == [
             "Report 1: username",
             "Report 1: email",
             "Report 2: username",
@@ -209,21 +321,78 @@ class TestTheHeader:
             "Groups",
         ]
 
-    def test_one_field_numbered_without_the_rest(self):
-        related = Related("reports", "Report", fields=[Column("username", "u")], layout=Numbered(most=2))
-        assert related.header() == ["Report 1", "Report 2"]
+    def test_without_the_rest_where_no_row_needs_it(self, db):
+        boss = user("boss")
+        user("ann", manager=boss)
+        people_table = table()
 
-    def test_one_field_with_the_rest_and_several_joined(self):
-        one = Related("reports", "Report", fields=[Column("username", "u")], layout=Numbered(most=1, rest=Joined(",")))
-        several = Related("reports", "Report", fields=[Column("a", "a"), Column("b", "b")], layout=Joined(","))
-        assert (one.header(), several.header()) == (["Report 1", "Report, the rest"], ["Report: a", "Report: b"])
+        items = laid(people_table, ["reports.username"], ["reports"])
+        assert (people_table.header(items), list(people_table.lines(items, bosses(None, "")))) == (
+            ["Report 1"],
+            [["ann"]],
+        )
+
+    def test_counting_the_related_rows_its_queryset_reads(self, people):
+        people_table = declare_table(
+            "counted",
+            model=EmailUser,
+            title="C",
+            columns=[
+                Related(
+                    "reports",
+                    "R",
+                    fields=[Column("username", "u")],
+                    most=9,
+                    queryset=lambda: EmailUser.objects.filter(username__in=["ann", "bea"]),
+                )
+            ],
+            rows=bosses,
+        )
+
+        assert laid(people_table, numbered=["reports"])[0].numbered == 2
+
+    def test_counting_every_related_row_without_a_queryset(self, people):
+        people_table = declare_table(
+            "every",
+            model=EmailUser,
+            title="E",
+            columns=[Related("groups", "G", fields=[Column("name", "n")], most=1)],
+            rows=bosses,
+        )
+
+        items = laid(people_table, numbered=["groups"])
+        assert (items[0].numbered, items[0].rest) == (1, True)
+
+    def test_none_wide_where_no_row_has_any(self, people):
+        people_table = table(rows=lambda user, filters: EmailUser.objects.filter(username="ann"))
+
+        items = laid(people_table, ["username", "reports.username"], ["reports"])
+        assert (people_table.header(items), list(people_table.lines(items, people_table.queryset_for(None)))) == (
+            ["Username"],
+            [["ann"]],
+        )
+
+    def test_nothing_numbered_nothing_counted(self, people, django_assert_num_queries):
+        people_table = table()
+        items = people_table.choose(None, ["username"])
+        with django_assert_num_queries(0):
+            assert people_table.laid_out(items, people_table.queryset_for(None)) == items
+
+    def test_one_field_joined_and_several(self):
+        people_table = table()
+        assert people_table.header(people_table.choose(None, ["reports.username", "groups.name"])) == [
+            "Report",
+            "Groups",
+        ]
+        assert people_table.header(people_table.choose(None, REPORTS)) == ["Report: username", "Report: email"]
 
 
 class TestTheRows:
     def test_each_cell_formula_safe_in_a_fixed_number_of_queries(self, people, django_assert_num_queries):
         people_table = table()
+        items = laid(people_table, numbered=["reports"])
         with django_assert_num_queries(3):
-            lines = list(people_table.lines(people_table.chosen(None), people_table.queryset_for(None)))
+            lines = list(people_table.lines(items, people_table.queryset_for(None)))
 
         assert lines == [
             [
@@ -241,21 +410,21 @@ class TestTheRows:
             ]
         ]
 
-    def test_fewer_related_rows_than_numbered_columns(self, db):
-        boss = user("boss")
-        user("ann", manager=boss)
-        people = table()
+    def test_fewer_related_rows_than_numbered_columns(self, people):
+        people_table = table(rows=lambda user, filters: EmailUser.objects.order_by("username"))
+        user("eve", manager=people.reports.get(username="ann"))
 
-        assert list(people.lines(people.chosen(None, ["reports"]), people.queryset_for(None))) == [
-            ["ann", "ann@example.com", "", "", "", ""]
+        items = laid(people_table, ["username", "reports.username"], ["reports"])
+        assert list(people_table.lines(items, people_table.queryset_for(None)))[:2] == [
+            ["'=dan", "", "", ""],
+            ["ann", "eve", "", ""],
         ]
 
     def test_a_field_path_through_a_relation(self, people, django_assert_num_queries):
         people_table = table(rows=lambda user, filters: EmailUser.objects.filter(username="ann"))
+        items = people_table.choose(None, ["manager__username"])
         with django_assert_num_queries(1):
-            assert list(
-                people_table.lines(people_table.chosen(None, ["manager__username"]), people_table.queryset_for(None))
-            ) == [["boss"]]
+            assert list(people_table.lines(items, people_table.queryset_for(None))) == [["boss"]]
 
     def test_a_value_names_what_it_reads(self, people, django_assert_num_queries):
         people_table = declare_table(
@@ -269,11 +438,12 @@ class TestTheRows:
                 Column("groups", "Groups", value=lambda row: len(row.groups.all()), prefetch_related=("groups",)),
             ],
         )
+        items = people_table.choose(None)
         with django_assert_num_queries(2):
-            lines = list(people_table.lines(people_table.chosen(None), EmailUser.objects.order_by("username")))
+            lines = list(people_table.lines(items, EmailUser.objects.order_by("username")))
         assert lines == [["boss", "0"], ["boss", "0"], ["boss", "0"], ["", "2"], ["boss", "0"]]
 
-    def test_related_rows_unordered_and_following_what_their_fields_read(self, people, django_assert_num_queries):
+    def test_related_rows_following_what_their_fields_read(self, people, django_assert_num_queries):
         people_table = declare_table(
             "teams",
             model=EmailUser,
@@ -282,48 +452,35 @@ class TestTheRows:
                 Related(
                     "reports",
                     "Report",
-                    fields=[Column("manager__username", "manager")],
-                    layout=Joined(","),
-                    queryset=lambda: EmailUser.objects.order_by("username"),
-                ),
-                Related(
-                    "groups",
-                    "Groups",
                     fields=[
-                        Column("n", "n", value=lambda group: len(group.user_set.all()), prefetch_related=("user_set",))
+                        Column("manager__username", "manager"),
+                        Column("n", "n", value=lambda row: len(row.groups.all()), prefetch_related=("groups",)),
                     ],
-                    layout=Joined(","),
-                    queryset=lambda: Group.objects.all(),
+                    separator=",",
+                    layouts=[JOINED],
+                    queryset=lambda: EmailUser.objects.order_by("username"),
                 ),
             ],
             rows=lambda user, filters: EmailUser.objects.filter(username="boss"),
         )
-        with django_assert_num_queries(4):
-            lines = list(people_table.lines(people_table.chosen(None), people_table.queryset_for(None)))
-        assert lines == [["boss,boss,boss,boss", "1,1"]]
-
-    def test_numbered_without_the_rest_and_a_related_field_prefetching(self, people, django_assert_num_queries):
-        people_table = declare_table(
-            "numbered",
-            model=EmailUser,
-            title="Numbered",
-            columns=[
-                Related(
-                    "reports",
-                    "Report",
-                    fields=[
-                        Column(
-                            "groups", "groups", value=lambda row: len(row.groups.all()), prefetch_related=("groups",)
-                        )
-                    ],
-                    layout=Numbered(most=1),
-                    queryset=lambda: EmailUser.objects.order_by("username"),
-                )
-            ],
-            rows=lambda user, filters: EmailUser.objects.filter(username="boss"),
-        )
+        items = people_table.choose(None)
+        # The rows, their related rows following manager, and those rows' groups.
         with django_assert_num_queries(3):
-            assert list(people_table.lines(people_table.chosen(None), people_table.queryset_for(None))) == [["0"]]
+            lines = list(people_table.lines(items, people_table.queryset_for(None)))
+        assert lines == [["boss,boss,boss,boss", "0,0,0,0"]]
+
+    def test_related_rows_without_a_queryset(self, people, django_assert_num_queries):
+        people_table = declare_table(
+            "unordered",
+            model=EmailUser,
+            title="Unordered",
+            columns=[Related("groups", "Groups", fields=[Column("name", "name")], layouts=[JOINED])],
+            rows=lambda user, filters: EmailUser.objects.filter(username="boss"),
+        )
+        items = people_table.choose(None)
+        with django_assert_num_queries(2):
+            [[cell]] = list(people_table.lines(items, people_table.queryset_for(None)))
+        assert sorted(cell.split(", ")) == ["+ops", "team"]
 
     def test_every_row_of_the_model_without_rows(self, people):
         people_table = declare_table("all", model=EmailUser, title="All", columns=[Column("username", "U")])
@@ -331,25 +488,58 @@ class TestTheRows:
 
     def test_in_chunks(self, people, django_assert_num_queries):
         people_table = table(chunk_size=1)
-        # Each chunk of one row reads its related rows by itself: one query for the rows, two a row.
-        with django_assert_num_queries(11):
-            assert len(list(people_table.lines(people_table.chosen(None), EmailUser.objects.all()))) == 5
+        items = people_table.choose(None, ["username", "groups.name"])
+        # Each chunk of one row reads its related rows by itself: one query for the rows, one a row.
+        with django_assert_num_queries(6):
+            assert len(list(people_table.lines(items, EmailUser.objects.all()))) == 5
 
 
 class TestPreviewAndCsv:
-    def test_a_preview_of_the_first_rows(self, people):
-        people_table = table(rows=lambda user, filters: EmailUser.objects.filter(**filters).order_by("username"))
+    def test_a_preview_of_the_first_rows_and_how_many_the_export_has(self, people):
+        people_table = table(
+            rows=lambda user, filters: EmailUser.objects.filter(manager__isnull=filters == "").order_by("username")
+        )
 
-        assert people_table.preview(Person(), ["username"], count=2, filters={"manager__isnull": False}) == {
+        assert people_table.preview(Person(), ["username"], count=2, filters="reports") == {
             "header": ["Username"],
             "rows": [["'=dan"], ["ann"]],
+            "total": 4,
         }
 
-    def test_csv(self, people):
-        out = StringIO()
-        table().write_csv(out, Person(), ["username", "groups"])
+    def test_numbered_as_wide_as_the_previewed_rows_need(self, people):
+        people_table = table(rows=lambda user, filters: EmailUser.objects.order_by("username"))
+        user("eve", manager=people.reports.get(username="=dan"))
 
-        assert list(csv.reader(StringIO(out.getvalue()))) == [["Username", "Groups"], ["boss", "'+ops, team"]]
+        preview = people_table.preview(None, ["username", "reports.username"], numbered=["reports"], count=2)
+        assert preview == {"header": ["Username", "Report 1"], "rows": [["'=dan", "eve"], ["ann", ""]], "total": 6}
+
+    def test_a_preview_of_rows_given(self, people):
+        given = EmailUser.objects.filter(username="ann")
+        assert table().preview(None, ["username"], count=5, queryset=given)["rows"] == [["ann"]]
+
+    def test_csv_and_how_far_it_is(self, people):
+        out, told = StringIO(), []
+        people_table = table(rows=lambda user, filters: EmailUser.objects.order_by("username"), chunk_size=2)
+
+        written = people_table.write_csv(
+            out, Person(), ["username", "groups.name"], progress=lambda done, total: told.append((done, total))
+        )
+
+        assert list(csv.reader(StringIO(out.getvalue())))[:2] == [["Username", "Groups"], ["'=dan", ""]]
+        assert (written, told) == ({"rows": 5, "columns": 2}, [(2, 5), (4, 5), (5, 5)])
+
+    def test_csv_without_chunks_tells_once(self, people):
+        told = []
+        table().write_csv(StringIO(), None, ["username"], progress=lambda done, total: told.append((done, total)))
+        assert told == [(1, 1)]
+
+    def test_csv_numbered(self, people):
+        out = StringIO()
+        table().write_csv(out, None, ["reports.username"], numbered=["reports"])
+        assert list(csv.reader(StringIO(out.getvalue()))) == [
+            ["Report 1", "Report 2", "Report, the rest"],
+            ["'=dan", "ann", "bea; cid"],
+        ]
 
     def test_csv_refused_a_column(self, people):
         with pytest.raises(Refused):
@@ -363,12 +553,77 @@ class TestATableTask:
         export.apply(kwargs={"columns": ["username", "email"]}, task_id="t-1")
 
         run = runs.get()
-        assert (run.state, run.result, run.file.read()) == (
+        assert (run.state, run.result, run.file.read(), run.progress_done, run.progress_total) == (
             RunState.SUCCEEDED,
-            {"columns": ["username", "email"]},
+            {"rows": 1, "columns": 2},
             b"Username,Email\r\nboss,boss@example.com\r\n",
+            1,
+            1,
         )
+        assert run.file.name.endswith("people.csv")
         assert export.name == "testapp.export_table_1"
+
+    def test_its_filename_by_its_run(self, registry, runs, people, celery):
+        export = table_task(
+            "testapp.export_table_7",
+            table(),
+            title="Export",
+            secret=[],
+            filename=lambda run: f"people-{run.task_id}.csv",
+        )
+
+        export.apply(kwargs={"columns": ["username"], "numbered": []}, task_id="t-7")
+
+        assert runs.get().file.name.endswith("people-t-7.csv")
+
+    def test_in_its_starters_language(self, registry, runs, people, celery):
+        people_table = declare_table(
+            "spoken",
+            model=EmailUser,
+            title="Spoken",
+            columns=[Column("language", "Language", value=lambda row: translation.get_language())],
+            rows=bosses,
+        )
+        asked = []
+        export = table_task(
+            "testapp.export_table_8",
+            people_table,
+            title="Export",
+            secret=[],
+            filename="p.csv",
+            language=lambda user: asked.append(user) or "de",
+        )
+
+        export.apply(task_id="t-8")
+
+        assert (runs.get().file.read(), asked) == (b"Language\r\nde\r\n", [None])
+
+    @override_settings(LANGUAGE_CODE="en")
+    def test_else_the_workers(self, registry, runs, people, celery):
+        people_table = declare_table(
+            "spoken",
+            model=EmailUser,
+            title="Spoken",
+            columns=[Column("language", "Language", value=lambda row: translation.get_language())],
+            rows=bosses,
+        )
+        export = table_task("testapp.export_table_9", people_table, title="Export", secret=[], filename="p.csv")
+
+        with translation.override("fr"):
+            export.apply(task_id="t-9")
+
+        assert runs.get().file.read() == b"Language\r\nfr\r\n"
+
+    def test_stopped_where_it_says_how_far_it_is(self, registry, runs, people, celery):
+        from django.utils import timezone
+
+        export = table_task("testapp.export_table_10", table(chunk_size=1), title="Export", secret=[], filename="p.csv")
+        run = start_as_system("testapp.export_table_10")
+        runs.filter(pk=run.pk).update(cancel_asked_at=timezone.now())
+
+        export.apply(task_id=run.task_id)
+
+        assert (runs.get().state, bool(runs.get().file)) == (RunState.CANCELLED, False)
 
     def test_a_persons_run_exports_what_they_may(self, registry, runs, people, celery, monkeypatch):
         monkeypatch.setattr(EmailUser, "has_perm", lambda self, name, obj=None: name in getattr(self, "granted", ()))
@@ -388,7 +643,7 @@ class TestATableTask:
         assert runs.get(pk=run.pk).file.read() == b"Username\r\nboss\r\n"
         assert str(result.result) == "You may not export email."
 
-    def test_starting_one_with_a_column_they_may_not(self, registry, runs, people, celery):
+    def test_starting_one_with_a_column_or_layout_they_may_not(self, registry, runs, people, celery):
         asked = []
         table_task(
             "testapp.export_table_3",
@@ -402,6 +657,13 @@ class TestATableTask:
 
         with pytest.raises(StartRefused):
             start("testapp.export_table_3", by=Person(EXPORT), kwargs={"columns": ["email"]}, via="app")
+        with pytest.raises(StartRefused):
+            start(
+                "testapp.export_table_3",
+                by=Person(EXPORT),
+                kwargs={"columns": ["groups.name"], "numbered": ["groups"]},
+                via="app",
+            )
         start("testapp.export_table_3", by=Person(EXPORT), kwargs={"columns": ["username"]}, via="app")
         assert asked == [{"columns": ["username"]}]
 
@@ -411,7 +673,7 @@ class TestATableTask:
 
         export.apply(task_id=run.task_id)
 
-        assert runs.get().file.read().startswith(b"Username,Manager,Name,Email,")
+        assert runs.get().file.read().startswith(b"Username,Manager,Name,Email,Report: username,Report: email,")
 
 
 class TestOverAListViewset:
@@ -449,7 +711,19 @@ class TestOverAListViewset:
     def test_a_preview_of_the_lists_own_rows(self, client):
         response = client.get("/people/preview/?tabular_columns=username&manager__username=boss&search=n")
 
-        assert response.data == {"header": ["Username"], "rows": [["ann"], ["'=dan"]]}
+        assert response.data == {"header": ["Username"], "rows": [["ann"], ["'=dan"]], "total": 2}
+
+    def test_a_preview_numbered(self, client):
+        response = client.get(
+            "/people/preview/?tabular_columns=username&tabular_columns=reports.username&tabular_numbered=reports"
+            "&username=boss"
+        )
+
+        assert response.data == {
+            "header": ["Username", "Report 1", "Report 2", "Report, the rest"],
+            "rows": [["boss", "'=dan", "ann", "bea; cid"]],
+            "total": 1,
+        }
 
     def test_at_most_preview_most_rows(self, client):
         assert len(client.get("/people/preview/?tabular_rows=50").data["rows"]) == 3
@@ -462,6 +736,8 @@ class TestOverAListViewset:
 
     def test_a_column_they_may_not_export(self, client):
         response = client.get("/people/preview/?tabular_columns=email&tabular_columns=age")
+        numbered = client.get("/people/preview/?tabular_columns=groups.name&tabular_numbered=groups")
+        assert (numbered.status_code, numbered.data["columns"]) == (403, ["groups"])
         assert (response.status_code, response.data["code"], response.data["columns"]) == (
             403,
             "columns_refused",

@@ -32,3 +32,11 @@ class RunState(models.TextChoices):
 
 FINISHED = (RunState.SUCCEEDED, RunState.NOTHING_DONE, RunState.FAILED, RunState.CANCELLED, RunState.LOST)
 UNFINISHED = (RunState.QUEUED, RunState.RUNNING, RunState.RETRYING)
+
+
+class RunAction(models.TextChoices):
+    """What a person may do to a run - as its `may` says."""
+
+    CANCEL = "cancel", gettext_lazy("Cancel")
+    RUN_AGAIN = "run_again", gettext_lazy("Run again")
+    DOWNLOAD = "download", gettext_lazy("Download")

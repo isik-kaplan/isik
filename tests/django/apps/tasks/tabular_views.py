@@ -21,7 +21,7 @@ class PersonViewSet(TabularMixin, BaseModelViewSet):
     serializer_class = PersonSerializer
     permission_classes = [IsAuthenticated]
     queryset = EmailUser.objects.order_by("username")
-    filterset_fields = ["manager__username"]
+    filterset_fields = ["manager__username", "username"]
     search_fields = ["username"]
     table = "people"
     export_permission = "testapp:export:people"

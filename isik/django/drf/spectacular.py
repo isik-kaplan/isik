@@ -486,6 +486,8 @@ def _choices_key(choices):
 NAMED_ENUMS = {
     "ReferenceFilterTypeEnum": "isik.django.apps.common.db.richtext.references.ReferenceFilterType",
     "SyncPushMethodEnum": "isik.django.apps.sync.choices.PushMethod",
+    "TaskLogEnum": "isik.django.apps.tasks.choices.Log",
+    "TaskRunActionEnum": "isik.django.apps.tasks.choices.RunAction",
 }
 
 

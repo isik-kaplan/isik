@@ -41,7 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FORGET` hook. The database holds the rules: runs deleted by the clean-up alone, never one kept forever, a
   finished run's record kept as it ended. `TaskViewSet`, `TaskRunViewSet`; `isik.tasks.clean_up` and
   `isik.tasks.sweep`, with no schedule of isik's; `isik.E038` (`Check.TASKS`). The project owns both models:
-  `ISIK['DJANGO']['TASKS']`.
+  `ISIK['DJANGO']['TASKS']`. Its API is typed for drf-spectacular - a task, a run with what the caller `may` do to
+  it and its `parent_id`, the start and PATCH bodies, a binary download - and its writes to one object say why they
+  ask no `If-Match`; `TaskLogEnum` and `TaskRunActionEnum` among `enum_name_overrides()`' names.
+- Tabular exports (`isik.django.tabular`): `declare_table()` of `Column`s and `Related` ones, each column's
+  `may_see`; the exporting person chooses the columns, a related column's fields by their own keys
+  (`labellings.name`), and each related one joined or numbered - numbered as wide as the rows need, up to `most`,
+  and a column of the rest where a row has more. Every cell formula-safe, a phone number left as it is; values
+  written by `render_value()` or a column's `render`. `Table.preview()` with the export's `total`,
+  `Table.write_csv()` telling its progress; `table_task()` writing to a temporary file a chunk at a time, in
+  `language(user)`, kept as `filename` or `filename(run)`, its result `{"rows", "columns"}`. `TabularMixin`
+  (`isik.django.tabular_drf`): `columns/` and `preview/` on a list viewset, typed under its own name;
+  `viewset_rows()` reading an export's rows through that viewset, as its starter.
 
 ### Changed
 

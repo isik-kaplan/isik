@@ -147,9 +147,16 @@ class TestListingTasks:
             "name": "library.task",
             "title": "",
             "declared": False,
+            "description": "",
             "may_start": False,
             "may_configure": False,
+            "locked": True,
+            "files": False,
+            "one_at_a_time": None,
+            "takes": [],
             "log": {"effective": "never", "code": None, "choices": []},
+            "keep_runs_for": None,
+            "keep_files_for": None,
         }
 
     def test_a_tasks_may_see_from_the_project(self):

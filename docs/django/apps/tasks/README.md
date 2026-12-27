@@ -213,7 +213,10 @@ router.register("task-runs", TaskRunViewSet, basename="task-runs")
   that one was kept.
 - `POST task-runs/<id>/cancel/`, `POST task-runs/<id>/run-again/`, `GET task-runs/<id>/download/`.
 
-A period is whole seconds or `"forever"`; sent as null, the declaration's. A refusal is `{"detail", "code"}`, with
+A task's answer has every key for a task nobody declared too, empty or null. drf-spectacular reads each answer and
+body (`TaskRead`, `TaskRun`, `TaskStart`); add `enum_name_overrides()` to `ENUM_NAME_OVERRIDES` to name the enums
+`TaskLogEnum` and `TaskRunActionEnum`. The PATCH, `cancel/` and `run-again/` ask no `If-Match`, with isik's own
+reasons. A period is whole seconds or `"forever"`; sent as null, the declaration's. A refusal is `{"detail", "code"}`, with
 `missing` where the project shows a caller what they lack (`SHOWS_MISSING_PERMISSIONS`). Every write takes an
 `Idempotency-Key`.
 

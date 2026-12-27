@@ -36,6 +36,8 @@ up constantly: `first_of`/`not_none`, `with_attrs`, `returns`/`raises`, `Exempti
   and `manage.py public_names` / `isik check public_names` listing which the project left at isik's default
 - [django/bounces.md](django/bounces.md) - `Bounce`: an email a server refused - its stage, code and enhanced status,
   whether it counts against the address - and `email_bounced`, sent wherever one is learned
+- [django/tabular.md](django/tabular.md) - tables of a model's rows a person exports as CSV: the columns each may
+  see, related rows joined or numbered as they choose, formula-safe cells, a preview, and an export task
 - [django/sms.md](django/sms.md) - `send_sms()`: SMS sent through a configured sender - console, an outbox
   for tests, Twilio - like Django's email backends (`sms` extra)
 

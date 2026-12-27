@@ -21,23 +21,43 @@ from functools import cache
 from celery import current_app
 from django.db.models import OuterRef, Q, Subquery
 from django.http import FileResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from isik._internal.translation import gettext as _
+from isik.common.utils.exemptions import makes_own_exemptions
 from isik.django.apps.idempotency.drf import IdempotencyMixin
 from isik.django.apps.tasks import conf, starting
-from isik.django.apps.tasks.choices import Log
+from isik.django.apps.tasks.choices import Log, RunAction
 from isik.django.apps.tasks.declarations import EVERYWHERE, PER_PERSON, declaration_of, declared, may
 from isik.django.apps.tasks.runs import FOREVER, TASKS_OWN, effective_log, effective_period
 from isik.django.apps.tasks.swapping import get_run_model, get_task_model
 from isik.django.drf.error_handling import refusal
 from isik.django.drf.viewsets.base import BaseViewSet
 from isik.django.drf.viewsets.missing_permissions import shows_missing
+from isik.django.drf.viewsets.preconditions import NoPrecondition, PreconditionMixin
+from isik.django.drf.viewsets.schema_generation import none_during_schema_generation
+from isik.django.drf.viewsets.swapped import SwappedModel
 from isik.django.permissions import requirement_of
+
+
+@makes_own_exemptions
+def _own_exemptions():
+    # isik's own, recorded at this line and left out of a project's listing and budgets.
+    return {
+        "configure": NoPrecondition(
+            reason="sets each choice it names to the value it names, within code's bounds - two staff racing agree"
+        ),
+        "cancel": NoPrecondition(reason="asks the run to stop - one finished meanwhile is refused, not overwritten"),
+        "run_again": NoPrecondition(reason="starts a new run from this one's input, changing nothing of this one"),
+    }
+
+
+_EXEMPT = _own_exemptions()
 
 
 STATUSES = {
@@ -76,6 +96,11 @@ def _bound(value):
     return None if value is None else int(value.total_seconds())
 
 
+# A period as the API says it: whole seconds, or "forever".
+PERIOD_SCHEMA = {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "string", "enum": [FOREVER_TEXT]}]}
+
+
+@extend_schema_field({**PERIOD_SCHEMA, "nullable": True})
 class PeriodField(serializers.Field):
     """Whole seconds, "forever" - or null, the declaration's. Reads as a timedelta, `None` for forever."""
 
@@ -116,8 +141,69 @@ def takes(name):
     ]
 
 
+@extend_schema_field(PERIOD_SCHEMA)
+class _PeriodValue(serializers.Field):
+    pass
+
+
+@extend_schema_field({**PERIOD_SCHEMA, "nullable": True})
+class _CodePeriodValue(serializers.Field):
+    pass
+
+
+class TaskArgumentSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    required = serializers.BooleanField()
+    secret = serializers.BooleanField()
+
+
+class TaskLogSerializer(serializers.Serializer):
+    effective = serializers.ChoiceField(choices=Log.choices)
+    code = serializers.ChoiceField(choices=Log.choices, allow_null=True)
+    choices = serializers.ListField(child=serializers.ChoiceField(choices=Log.choices))
+
+
+class TaskPeriodSerializer(serializers.Serializer):
+    effective = _PeriodValue()
+    code = _PeriodValue()
+    least = serializers.IntegerField(allow_null=True)
+    most = serializers.IntegerField(allow_null=True)
+    forever_allowed = serializers.BooleanField()
+
+
+@extend_schema_field(
+    {
+        "oneOf": [
+            {"type": "string", "enum": ["everywhere", "per_person"]},
+            {"type": "array", "items": {"type": "string"}},
+        ],
+        "nullable": True,
+    }
+)
+class _OneAtATime(serializers.Field):
+    pass
+
+
+class TaskReadSerializer(serializers.Serializer):
+    """A task as the API answers it - every key there for a task nobody declared too, empty or null."""
+
+    name = serializers.CharField()
+    title = serializers.CharField()
+    description = serializers.CharField()
+    declared = serializers.BooleanField()
+    may_start = serializers.BooleanField()
+    may_configure = serializers.BooleanField()
+    locked = serializers.BooleanField()
+    files = serializers.BooleanField()
+    one_at_a_time = _OneAtATime()
+    takes = TaskArgumentSerializer(many=True)
+    log = TaskLogSerializer()
+    keep_runs_for = TaskPeriodSerializer(allow_null=True)
+    keep_files_for = TaskPeriodSerializer(allow_null=True)
+
+
 class TaskSerializer(serializers.Serializer):
-    """A task as a person sees it - and, PATCHed, staff's choices of its log and periods."""
+    """A task as a person sees it (`TaskReadSerializer`) - and, PATCHed, staff's choices of its log and periods."""
 
     log = serializers.ChoiceField(choices=Log.choices, allow_null=True, required=False)
     keep_runs_for = PeriodField(required=False)
@@ -139,12 +225,20 @@ class TaskSerializer(serializers.Serializer):
         data = {
             "name": row.name,
             "title": row.title,
+            "description": "",
             "declared": declaration is not None,
             "may_start": False,
             "may_configure": False,
+            "locked": True,
+            "files": False,
+            "one_at_a_time": None,
+            "takes": [],
+            "log": {"effective": effective_log(row.name, row), "code": None, "choices": []},
+            "keep_runs_for": None,
+            "keep_files_for": None,
         }
         if declaration is None:
-            return {**data, "log": {"effective": effective_log(row.name, row), "code": None, "choices": []}}
+            return data
         configurable = may(row.name, "may_configure")
         return {
             **data,
@@ -236,9 +330,11 @@ class TaskRunSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    @extend_schema_field(OpenApiTypes.BOOL)
     def get_has_file(self, run):
         return bool(run.file)
 
+    @extend_schema_field({"type": "string", "nullable": True})
     def get_parent_id(self, run):
         """The run that sent it, where that one was kept - read with the runs where they're listed."""
         if hasattr(run, "kept_parent_id"):
@@ -249,6 +345,7 @@ class TaskRunSerializer(serializers.ModelSerializer):
             parent = type(run)._default_manager.filter(task_id=run.parent_task_id).values_list("pk", flat=True).first()
         return None if parent is None else str(parent)
 
+    @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=RunAction.choices)))
     def get_may(self, run):
         return starting.may_do(run, self.context["request"].user)
 
@@ -266,10 +363,12 @@ def _undeclared_seen(user):
     return fallback is not None and requirement_of(fallback).held_by(user)
 
 
-class TaskViewSet(IdempotencyMixin, BaseViewSet):
+class TaskViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
     """The tasks a person may start, see the runs of, or configure: list, retrieve, configure (PATCH)."""
 
+    model = SwappedModel(get_task_model)
     permission_classes = [IsAuthenticated]
+    precondition_exempt_actions = {"partial_update": _EXEMPT["configure"]}
     lookup_field = "name"
     lookup_value_regex = "[^/]+"
     serializer_class = TaskSerializer
@@ -279,6 +378,7 @@ class TaskViewSet(IdempotencyMixin, BaseViewSet):
         rules = (declaration.may_start, may(name, "may_see"), may(name, "may_configure"))
         return any(_holds(requirement, user) for requirement in rules)
 
+    @none_during_schema_generation
     def get_queryset(self):
         names = [name for name, declaration in declared.items() if self._offered(name, declaration)]
         offered = Q(name__in=names)
@@ -286,19 +386,19 @@ class TaskViewSet(IdempotencyMixin, BaseViewSet):
             offered |= ~Q(name__in=list(declared))
         return get_task_model()._default_manager.filter(offered, retired_at__isnull=True).order_by("name")
 
-    def get_object(self):
-        row = self.get_queryset().filter(name=self.kwargs["name"]).first()
-        if row is None:
-            raise NotFound()
-        return row
-
+    @extend_schema(responses=TaskReadSerializer(many=True))
     def list(self, request):
+        """The tasks you may start, see the runs of, or configure."""
         return Response(self.get_serializer(self.get_queryset(), many=True).data)
 
+    @extend_schema(responses=TaskReadSerializer)
     def retrieve(self, request, name=None):
+        """One task."""
         return Response(self.get_serializer(self.get_object()).data)
 
+    @extend_schema(request=TaskSerializer, responses=TaskReadSerializer)
     def partial_update(self, request, name=None):
+        """Changes how the task's runs are kept - `log`, `keep_runs_for`, `keep_files_for`; null for code's."""
         row = self.get_object()
         declaration = declaration_of(row.name)
         if declaration is None or declaration.locked:
@@ -314,14 +414,16 @@ class TaskViewSet(IdempotencyMixin, BaseViewSet):
         return Response(self.get_serializer(row).data)
 
 
-class TaskRunViewSet(IdempotencyMixin, BaseViewSet):
+class TaskRunViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet):
     """
     The runs a person may see: list (through the viewset's filter backends), retrieve, cancel, run-again, download -
     and create, starting a task: `{"task": name, "kwargs": {...}, "keep_files_for": ...}`.
     """
 
+    model = SwappedModel(get_run_model)
     permission_classes = [IsAuthenticated]
     filterset_fields = ("task_name", "state", "via", "person_id", "parent_task_id")
+    precondition_exempt_actions = {"cancel": _EXEMPT["cancel"], "run_again": _EXEMPT["run_again"]}
     # What a start is told it came from - a project naming its own sources subclasses it.
     via = "request"
 
@@ -332,6 +434,7 @@ class TaskRunViewSet(IdempotencyMixin, BaseViewSet):
     def get_serializer_class(self):
         return run_serializer_class()
 
+    @none_during_schema_generation
     def get_queryset(self):
         user = self.request.user
         seen = [name for name in declared if _holds(may(name, "may_see"), user)]
@@ -342,22 +445,20 @@ class TaskRunViewSet(IdempotencyMixin, BaseViewSet):
         parent = runs.filter(task_id=OuterRef("parent_task_id")).values("pk")[:1]
         return runs.filter(visible).annotate(kept_parent_id=Subquery(parent)).order_by("-created_at")
 
-    def get_object(self):
-        run = self.get_queryset().filter(pk=self.kwargs["pk"]).first()
-        if run is None:
-            raise NotFound()
-        return run
-
     def list(self, request):
+        """The runs you may see, newest first."""
         runs = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(runs)
         data = self.get_serializer(page if page is not None else runs, many=True).data
         return self.get_paginated_response(data) if page is not None else Response(data)
 
     def retrieve(self, request, pk=None):
+        """One run."""
         return Response(self.get_serializer(self.get_object()).data)
 
+    @extend_schema(request=TaskStartSerializer)
     def create(self, request):
+        """Starts a task - `kwargs` its arguments, `keep_files_for` how long its file is kept."""
         given = TaskStartSerializer(data=request.data)
         given.is_valid(raise_exception=True)
         try:
@@ -373,16 +474,20 @@ class TaskRunViewSet(IdempotencyMixin, BaseViewSet):
             refused(self, error)
         return Response(self.get_serializer(run).data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
+        """Stops the run - a queued one now, a running one where it next says how far it is."""
         try:
             run = starting.cancel(self.get_object(), request.user)
         except starting.Refused as error:
             refused(self, error)
         return Response(self.get_serializer(run).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=["post"], url_path="run-again")
     def run_again(self, request, pk=None):
+        """Starts the task again with this run's input."""
         try:
             run = starting.run_again(
                 self.get_object(), request.user, via=self.via, impersonator=self.impersonator(request)
@@ -391,8 +496,10 @@ class TaskRunViewSet(IdempotencyMixin, BaseViewSet):
             refused(self, error)
         return Response(self.get_serializer(run).data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses={(200, "application/octet-stream"): OpenApiTypes.BINARY})
     @action(detail=True, methods=["get"])
     def download(self, request, pk=None):
+        """The run's file."""
         run = self.get_object()
         try:
             starting.check_download(run, request.user)

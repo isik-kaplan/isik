@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.tasks import conf
-from isik.django.apps.tasks.choices import UNFINISHED, RunState
+from isik.django.apps.tasks.choices import UNFINISHED, RunAction, RunState
 from isik.django.apps.tasks.declarations import HIDDEN, PER_PERSON, STARTER_ONLY, declaration_of, json_safe, may
 from isik.django.apps.tasks.runs import BY_HAND_HEADER, PARTITION_HEADER, TASKS_OWN, new_run, task_row
 from isik.django.apps.tasks.starters import STARTER_HEADER, Starter, person
@@ -185,9 +185,9 @@ def check_download(run, user):
 def may_do(run, user):
     """What `user` may do to `run` now, by the checks the actions hold: of "cancel", "run_again" and "download"."""
     checks = {
-        "cancel": lambda: _check_cancel(run, user),
-        "run_again": lambda: _check_run_again(run, user),
-        "download": lambda: check_download(run, user),
+        RunAction.CANCEL: lambda: _check_cancel(run, user),
+        RunAction.RUN_AGAIN: lambda: _check_run_again(run, user),
+        RunAction.DOWNLOAD: lambda: check_download(run, user),
     }
     allowed = []
     for name, check in checks.items():
@@ -195,5 +195,5 @@ def may_do(run, user):
             check()
         except Refused:
             continue
-        allowed.append(name)
+        allowed.append(str(name))
     return allowed

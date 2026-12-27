@@ -13,34 +13,86 @@ very rows the list shows - its queryset, filters and search:
                may_start=Permission.PEOPLE_EXPORT_PEOPLE)
 
 - `GET <list>/columns/` - the table's columns the caller may export, in their groups (`Table.as_data()`).
-- `GET <list>/preview/?tabular_columns=a&tabular_columns=b&tabular_rows=5&<the list's own query>` - the first rows,
-  at most `preview_most`: {"header": [...], "rows": [[...], ...]}.
+- `GET <list>/preview/?tabular_columns=email&tabular_columns=labellings.name&tabular_numbered=labellings
+  &tabular_rows=5&<the list's own query>` - the first rows, at most `preview_most`, numbered columns as wide as
+  they need, and how many rows the export has: {"header": [...], "rows": [[...], ...], "total": n}.
 
 Both need `export_permission`, refused with `missing` like any permission. An export is started as any task is -
-`POST task-runs/ {"task": ..., "kwargs": {"columns": [...], "filters": "<the list's query string>"}}` - and
+`POST task-runs/ {"task": ..., "kwargs": {"columns": [...], "numbered": [...], "filters": "<the list's query
+string>"}}` - and
 `viewset_rows()` reads its rows in the worker through the same viewset, as its starter.
 """
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory
 from django.utils.module_loading import import_string
-from rest_framework import status
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from isik._internal.translation import gettext as _
+from isik.django import tabular
 from isik.django.drf.error_handling import refusal
 from isik.django.drf.permissions import django_permission
-from isik.django.tabular import Refused, tables
+from isik.django.tabular import Refused
 
 
 COLUMNS_PARAMETER = "tabular_columns"
+NUMBERED_PARAMETER = "tabular_numbered"
 ROWS_PARAMETER = "tabular_rows"
+
+
+def _schema(view_class):
+    """`columns/` and `preview/` as drf-spectacular describes them - their answers named by `view_class`."""
+    named = view_class.__name__.removesuffix("ViewSet")
+    field = inline_serializer(
+        f"{named}ColumnsField", {"key": serializers.CharField(), "label": serializers.CharField()}
+    )
+    column = inline_serializer(
+        f"{named}ColumnsColumn",
+        {
+            "key": serializers.CharField(),
+            "label": serializers.CharField(),
+            "fields": serializers.ListField(child=field, required=False),
+            "layouts": serializers.ListField(child=serializers.ChoiceField(["joined", "numbered"]), required=False),
+        },
+    )
+    group = inline_serializer(
+        f"{named}ColumnsGroup", {"label": serializers.CharField(), "columns": serializers.ListField(child=column)}
+    )
+    columns = inline_serializer(
+        f"{named}Columns",
+        {
+            "name": serializers.CharField(),
+            "title": serializers.CharField(),
+            "groups": serializers.ListField(child=group),
+        },
+    )
+    preview = inline_serializer(
+        f"{named}Preview",
+        {
+            "header": serializers.ListField(child=serializers.CharField()),
+            "rows": serializers.ListField(child=serializers.ListField(child=serializers.CharField())),
+            "total": serializers.IntegerField(),
+        },
+    )
+    chosen = OpenApiParameter(COLUMNS_PARAMETER, {"type": "array", "items": {"type": "string"}}, explode=True)
+    numbered = OpenApiParameter(NUMBERED_PARAMETER, {"type": "array", "items": {"type": "string"}}, explode=True)
+    rows = OpenApiParameter(ROWS_PARAMETER, {"type": "integer", "minimum": 1})
+    return extend_schema_view(
+        columns=extend_schema(responses=columns),
+        preview=extend_schema(responses=preview, parameters=[chosen, numbered, rows]),
+    )
 
 
 class TabularMixin:
     """`columns/` and `preview/` on a list viewset - see the module."""
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        _schema(cls)(cls)
 
     # The declared table - a `Table`, or its name.
     table = None
@@ -50,7 +102,7 @@ class TabularMixin:
     preview_most = None
 
     def get_table(self):
-        return tables[self.table] if isinstance(self.table, str) else self.table
+        return tabular.tables[self.table] if isinstance(self.table, str) else self.table
 
     def get_permissions(self):
         permissions = super().get_permissions()
@@ -64,10 +116,12 @@ class TabularMixin:
 
     @action(detail=False, methods=["get"])
     def columns(self, request):
+        """The columns you may export, in their groups - a related column with its fields and layouts."""
         return Response(self.get_table().as_data(request.user))
 
     @action(detail=False, methods=["get"])
     def preview(self, request):
+        """The first rows of an export of the list's own rows, and how many rows the export has."""
         if self.preview_most is None:
             raise ImproperlyConfigured(_("%(view)s names no preview_most.") % {"view": type(self).__name__})
         try:
@@ -80,16 +134,19 @@ class TabularMixin:
                 code="preview_rows_invalid",
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        table = self.get_table()
-        keys = request.query_params.getlist(COLUMNS_PARAMETER) or None
         try:
-            chosen = table.chosen(request.user, keys)
+            preview = self.get_table().preview(
+                request.user,
+                request.query_params.getlist(COLUMNS_PARAMETER) or None,
+                count=count,
+                numbered=request.query_params.getlist(NUMBERED_PARAMETER),
+                queryset=self.filter_queryset(self.get_queryset()),
+            )
         except Refused as error:
             raise refusal(
                 str(error), code="columns_refused", status=status.HTTP_403_FORBIDDEN, columns=error.keys
             ) from error
-        rows = self.filter_queryset(self.get_queryset())[:count]
-        return Response({"header": table.header(chosen), "rows": list(table.lines(chosen, rows))})
+        return Response(preview)
 
 
 def viewset_rows(viewset):

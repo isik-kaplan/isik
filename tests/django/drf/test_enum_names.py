@@ -25,6 +25,8 @@ from tests.testapp.models import Widget
 VOTE = [(1, "up"), (-1, "down")]
 FILTER_TYPE = "isik.django.apps.common.db.richtext.references.ReferenceFilterType"
 PUSH_METHOD = "isik.django.apps.sync.choices.PushMethod"
+TASK_LOG = "isik.django.apps.tasks.choices.Log"
+TASK_RUN_ACTION = "isik.django.apps.tasks.choices.RunAction"
 
 
 class Shade(models.TextChoices):
@@ -136,7 +138,13 @@ class TestTheMapping:
         overrides = enum_name_overrides({"VoteValueEnum": shades})
 
         assert overrides["VoteValueEnum"] is shades
-        assert list(overrides) == ["ReferenceFilterTypeEnum", "SyncPushMethodEnum", "VoteValueEnum"]
+        assert list(overrides) == [
+            "ReferenceFilterTypeEnum",
+            "SyncPushMethodEnum",
+            "TaskLogEnum",
+            "TaskRunActionEnum",
+            "VoteValueEnum",
+        ]
 
     def test_without_generated_choice_fields_its_only_the_projects(self, monkeypatch):
         monkeypatch.setattr(spectacular, "generated_models", lambda: [Widget])
@@ -144,6 +152,8 @@ class TestTheMapping:
         assert dict(enum_name_overrides({"ShadeEnum": shades})) == {
             "ReferenceFilterTypeEnum": FILTER_TYPE,
             "SyncPushMethodEnum": PUSH_METHOD,
+            "TaskLogEnum": TASK_LOG,
+            "TaskRunActionEnum": TASK_RUN_ACTION,
             "ShadeEnum": shades,
         }
 
@@ -155,6 +165,8 @@ class TestTheMapping:
         assert dict(overrides) == {
             "ReferenceFilterTypeEnum": FILTER_TYPE,
             "SyncPushMethodEnum": PUSH_METHOD,
+            "TaskLogEnum": TASK_LOG,
+            "TaskRunActionEnum": TASK_RUN_ACTION,
             "PostVotesVoteValueEnum": VOTE,
         }
 
@@ -163,6 +175,7 @@ class TestTheMapping:
 
         assert overrides["ReferenceFilterTypeEnum"] == FILTER_TYPE
         assert overrides["SyncPushMethodEnum"] == PUSH_METHOD
+        assert (overrides["TaskLogEnum"], overrides["TaskRunActionEnum"]) == (TASK_LOG, TASK_RUN_ACTION)
 
     def test_a_project_naming_isik_s_own_choices_or_name_wins(self):
         renamed = enum_name_overrides({"FilterKindEnum": FILTER_TYPE})

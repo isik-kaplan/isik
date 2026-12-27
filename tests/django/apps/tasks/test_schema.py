@@ -1,0 +1,117 @@
+"""What drf-spectacular reads of the tasks app's API and a table's preview - the types a client is made from."""
+
+import pytest
+from django.test import override_settings
+from django.urls import include, path
+from drf_spectacular.drainage import GENERATOR_STATS
+from drf_spectacular.generators import SchemaGenerator
+from drf_spectacular.settings import patched_settings
+
+from isik.django.drf.spectacular import enum_name_overrides
+from isik.django.drf.viewsets.preconditions import precondition_problems
+from tests.django.apps.tasks import tabular_views, urls
+
+
+pytestmark = pytest.mark.django_db
+
+PATTERNS = [path("", include(urls.urlpatterns)), path("", include(tabular_views.urlpatterns))]
+
+
+class Routes:
+    urlpatterns = PATTERNS
+
+
+@pytest.fixture(autouse=True)
+def fresh_overrides():
+    from drf_spectacular import plumbing
+
+    plumbing._load_enum_name_overrides.cache_clear()
+    yield
+    plumbing._load_enum_name_overrides.cache_clear()
+
+
+def schema():
+    rest_framework = {"DEFAULT_SCHEMA_CLASS": "isik.django.drf.spectacular.AutoSchema"}
+    with (
+        override_settings(REST_FRAMEWORK=rest_framework),
+        patched_settings({"ENUM_NAME_OVERRIDES": enum_name_overrides()}),
+    ):
+        return SchemaGenerator(patterns=PATTERNS).get_schema(request=None, public=True)
+
+
+def test_generated_with_no_warning():
+    GENERATOR_STATS.reset()
+
+    schema()
+
+    assert (dict(GENERATOR_STATS._warn_cache), dict(GENERATOR_STATS._error_cache)) == ({}, {})
+
+
+def test_writes_to_one_object_say_why_they_ask_no_if_match():
+    assert [problem for problem in precondition_problems(Routes) if "Task" in problem] == []
+
+
+def test_a_task_every_key_typed():
+    components = schema()["components"]["schemas"]
+
+    assert set(components["TaskRead"]["required"]) == {
+        "name",
+        "title",
+        "description",
+        "declared",
+        "may_start",
+        "may_configure",
+        "locked",
+        "files",
+        "one_at_a_time",
+        "takes",
+        "log",
+        "keep_runs_for",
+        "keep_files_for",
+    }
+    assert set(components["TaskPeriod"]["properties"]) == {"effective", "code", "least", "most", "forever_allowed"}
+    assert components["TaskPeriod"]["properties"]["effective"]["oneOf"][1] == {"type": "string", "enum": ["forever"]}
+
+
+def test_a_run_says_what_may_be_done_and_its_parent():
+    run = schema()["components"]["schemas"]["TaskRun"]["properties"]
+
+    assert run["may"] == {
+        "type": "array",
+        "items": {"$ref": "#/components/schemas/TaskRunActionEnum"},
+        "readOnly": True,
+    }
+    assert (run["parent_id"]["nullable"], run["has_file"]["type"]) == (True, "boolean")
+
+
+def test_each_body_and_answer():
+    paths = schema()["paths"]
+
+    def body(route, method):
+        return paths[route][method].get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+
+    assert body("/task-runs/", "post") == {"$ref": "#/components/schemas/TaskStart"}
+    assert body("/tasks/{name}/", "patch") == {"$ref": "#/components/schemas/PatchedTask"}
+    assert (body("/task-runs/{id}/cancel/", "post"), body("/task-runs/{id}/run-again/", "post")) == (None, None)
+    assert list(paths["/task-runs/{id}/download/"]["get"]["responses"]["200"]["content"]) == [
+        "application/octet-stream"
+    ]
+    assert paths["/tasks/{name}/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/TaskRead"
+    }
+
+
+def test_a_tables_columns_and_preview_named_by_their_viewset():
+    paths = schema()["paths"]
+    components = schema()["components"]["schemas"]
+
+    def answer(route):
+        return paths[route]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+
+    assert answer("/people/columns/") == {"$ref": "#/components/schemas/PersonColumns"}
+    assert answer("/people/preview/") == {"$ref": "#/components/schemas/PersonPreview"}
+    assert set(components["PersonPreview"]["properties"]) == {"header", "rows", "total"}
+    preview = {parameter["name"]: parameter["schema"] for parameter in paths["/people/preview/"]["get"]["parameters"]}
+    assert preview["tabular_columns"] == {"type": "array", "items": {"type": "string"}}
+    assert preview["tabular_numbered"] == {"type": "array", "items": {"type": "string"}}
+    assert preview["tabular_rows"] == {"type": "integer", "minimum": 1}
