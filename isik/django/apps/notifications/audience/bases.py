@@ -239,13 +239,13 @@ class AbstractEndpoint(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
     )
     # A new endpoint starts on the current version; one there before versions were is on 1, whatever's declared
     # by the time the column is added.
-    version = models.PositiveIntegerField(
+    webhook_version = models.PositiveIntegerField(
         default=current_version,
         db_default=1,
         validators=[MinValueValidator(1)],
         help_text=gettext_lazy("The webhook version its deliveries are shaped as."),
         db_comment="The webhook version its deliveries are made at, until its owner moves it.",
-        verbose_name=gettext_lazy("version"),
+        verbose_name=gettext_lazy("webhook version"),
     )
 
     class Meta:

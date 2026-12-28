@@ -298,7 +298,7 @@ def endpoint_serializer(model):
                 "inert_kinds",
                 "consecutive_failures",
                 "parked_at",
-                "version",
+                "webhook_version",
                 "secret",
                 "updated_at",
             ]
@@ -325,7 +325,7 @@ def endpoint_serializer(model):
             ]
             return data
 
-        def validate_version(self, version):
+        def validate_webhook_version(self, version):
             oldest, current = versions.oldest_version(), versions.current_version()
             if not oldest <= version <= current:
                 raise ValidationError(

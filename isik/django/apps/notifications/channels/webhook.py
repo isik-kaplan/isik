@@ -57,7 +57,7 @@ def signature(endpoint, timestamp, body):
 
 def payload(delivery):
     """What a delivery POSTs - its notice's data, and previous data, stepped down to the delivery's version."""
-    notice, version = delivery.notice, delivery.webhook.version
+    notice, version = delivery.notice, delivery.webhook.webhook_version
     kind = notice.kind.name
 
     def shaped(data):
@@ -119,9 +119,11 @@ class WebhookChannel(Channel):
             audience = [user.pk for user in kind.audience.recipients(notice)]
             wanted = wanted.filter(**{f"endpoint__{owner}__in": audience})
         # Each delivery is made at its endpoint's version now, and sent at it on every attempt.
-        endpoints = {str(pk): version for pk, version in wanted.values_list("endpoint", "endpoint__version")}
+        versions_of = dict(wanted.values_list("endpoint", "endpoint__webhook_version"))
+        endpoints = {str(pk): version for pk, version in versions_of.items()}
+        child = get_webhook_delivery_model()
         return [
-            Target(f"endpoint:{pk}", get_webhook_delivery_model(), {"endpoint_id": pk, "version": endpoints[pk]})
+            Target(f"endpoint:{pk}", child, {"endpoint_id": pk, "webhook_version": endpoints[pk]})
             for pk in sorted(endpoints)
         ]
 
@@ -147,12 +149,12 @@ class WebhookChannel(Channel):
             endpoint, gone = self._endpoint(delivery)
         if endpoint is None:
             return Outcome(succeeded=False, permanent=True, error=gone)
-        if delivery.webhook.version < versions.oldest_version():
+        if delivery.webhook.webhook_version < versions.oldest_version():
             return Outcome(
                 succeeded=False,
                 permanent=True,
                 error=_("It was made at webhook version %(version)s, which is retired.")
-                % {"version": delivery.webhook.version},
+                % {"version": delivery.webhook.webhook_version},
             )
         if httpx.URL(endpoint.url).scheme not in ("http", "https"):
             return Outcome(succeeded=False, permanent=True, error=_("The endpoint's URL isn't http or https."))

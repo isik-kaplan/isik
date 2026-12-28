@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before's; a delivery is made at its endpoint's version and sent at it on every attempt, its `data` and `previous`
   stepped down. `retire_webhook_versions(below=)` retires the oldest, `raise_endpoint_versions(to)` moves endpoints
   up in a data migration, and `isik.E014` refuses a repeat, a gap, or a step down that can't run.
-  `EndpointViewSet` shows and moves an endpoint's `version`, and lists the versions kept at `GET versions/`.
-  **Migration:** `version` on the endpoint and webhook delivery models - existing rows get 1 (`db_default`), and
+  `EndpointViewSet` shows and moves an endpoint's `webhook_version`, and lists the versions kept at `GET versions/`.
+  **Migration:** `webhook_version` on the endpoint and webhook delivery models - existing rows get 1 (`db_default`), and
   the endpoint model's `updated_at` trigger is rewritten to cover it. A project with its own endpoint or webhook
   delivery model runs `makemigrations`.
 - `DeclaredOrderingFilter` names a view's `ordering` terms in its schema - each of its `ordering_fields` and

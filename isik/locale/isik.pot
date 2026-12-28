@@ -3656,7 +3656,7 @@ msgstr ""
 msgid "It shows attachments that don't exist: %(ids)s."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:154
+#: isik/django/apps/notifications/channels/webhook.py:156
 #, python-format
 msgid "It was made at webhook version %(version)s, which is retired."
 msgstr ""
@@ -4733,16 +4733,16 @@ msgstr ""
 msgid "The effect's name, as a person reads it."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:187
+#: isik/django/apps/notifications/channels/webhook.py:189
 #, python-format
 msgid "The endpoint answered %(status)s."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:133
+#: isik/django/apps/notifications/channels/webhook.py:135
 msgid "The endpoint is inactive."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:135
+#: isik/django/apps/notifications/channels/webhook.py:137
 msgid "The endpoint is parked - unpark it first."
 msgstr ""
 
@@ -4762,7 +4762,7 @@ msgstr ""
 msgid "The endpoint is refused: it resolves to an address that isn't public."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:131
+#: isik/django/apps/notifications/channels/webhook.py:133
 msgid "The endpoint no longer exists."
 msgstr ""
 
@@ -4775,7 +4775,7 @@ msgstr ""
 msgid "The endpoint wanting the kind."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:158
+#: isik/django/apps/notifications/channels/webhook.py:160
 msgid "The endpoint's URL isn't http or https."
 msgstr ""
 
@@ -8116,8 +8116,6 @@ msgid "variants"
 msgstr ""
 
 #: isik/django/apps/documents/bases.py:205
-#: isik/django/apps/notifications/audience/bases.py:248
-#: isik/django/apps/notifications/bases.py:455
 msgid "version"
 msgstr ""
 
@@ -8139,6 +8137,11 @@ msgstr ""
 
 #: isik/django/apps/notifications/models.py:66
 msgid "webhook delivery"
+msgstr ""
+
+#: isik/django/apps/notifications/audience/bases.py:248
+#: isik/django/apps/notifications/bases.py:455
+msgid "webhook version"
 msgstr ""
 
 #: isik/django/apps/common/db/choices.py:92

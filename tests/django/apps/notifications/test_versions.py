@@ -98,7 +98,7 @@ def delivered(version, snapshot, previous):
         snapshot=snapshot,
         previous=previous,
     )
-    return types.SimpleNamespace(id="d-1", notice=notice, webhook=types.SimpleNamespace(version=version))
+    return types.SimpleNamespace(id="d-1", notice=notice, webhook=types.SimpleNamespace(webhook_version=version))
 
 
 class TestThePayload:
@@ -133,23 +133,23 @@ class TestADelivery:
         self, webhook_versions, alice, receiver, dispatched, django_capture_on_commit_callbacks
     ):
         webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: {"old": True}})
-        old, new = endpoint_wanting("parcel_flagged", version=1), endpoint_wanting("parcel_flagged")
+        old, new = endpoint_wanting("parcel_flagged", webhook_version=1), endpoint_wanting("parcel_flagged")
         notice = flag(alice)
         fan_out(django_capture_on_commit_callbacks)
-        get_endpoint_model().objects.filter(pk=old.pk).update(version=2)
+        get_endpoint_model().objects.filter(pk=old.pk).update(webhook_version=2)
 
         for delivery in notice.deliveries.filter(channel="webhook"):
             assert pipeline.send(delivery.pk).state == DeliveryState.SENT
 
         bodies = sorted((body["version"], body["data"]) for body in map(json.loads, receiver_contents(receiver)))
         assert bodies == [(1, {"old": True}), (2, notice.snapshot)]
-        assert new.version == 2
+        assert new.webhook_version == 2
 
     def test_one_made_at_a_retired_version_isnt_sent(
         self, webhook_versions, alice, receiver, dispatched, django_capture_on_commit_callbacks
     ):
         webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: data})
-        endpoint_wanting("parcel_flagged", version=1)
+        endpoint_wanting("parcel_flagged", webhook_version=1)
         notice = flag(alice)
         fan_out(django_capture_on_commit_callbacks)
         webhook_versions.retire_webhook_versions(below=2)
@@ -163,7 +163,7 @@ class TestADelivery:
         self, webhook_versions, alice, receiver, dispatched, django_capture_on_commit_callbacks
     ):
         webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: data})
-        endpoint_wanting("parcel_flagged", version=2)
+        endpoint_wanting("parcel_flagged", webhook_version=2)
         notice = flag(alice)
         fan_out(django_capture_on_commit_callbacks)
         webhook_versions.retire_webhook_versions(below=2)
@@ -175,7 +175,7 @@ class TestAnEndpointsVersion:
     def test_a_new_one_starts_on_the_current(self, webhook_versions):
         webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: data})
 
-        assert get_endpoint_model().objects.create(url="https://hooks.example/in", secret="s").version == 2
+        assert get_endpoint_model().objects.create(url="https://hooks.example/in", secret="s").webhook_version == 2
 
     def test_a_row_written_without_one_is_on_the_first(self, webhook_versions):
         webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: data})
@@ -183,7 +183,8 @@ class TestAnEndpointsVersion:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"INSERT INTO {table} (id, url, secret, is_active, consecutive_failures, created_at, updated_at) "
-                "VALUES (gen_random_uuid(), 'https://hooks.example/raw', 's', true, 0, now(), now()) RETURNING version"
+                "VALUES (gen_random_uuid(), 'https://hooks.example/raw', 's', true, 0, now(), now()) "
+                "RETURNING webhook_version"
             )
             assert cursor.fetchone() == (1,)
 
@@ -192,13 +193,12 @@ class TestAnEndpointsVersion:
 
         from isik.django.apps.notifications.versions import raise_endpoint_versions
 
-        on = {version: endpoint_wanting("parcel_flagged", version=version) for version in (1, 2, 3, 4)}
+        on = {version: endpoint_wanting("parcel_flagged", webhook_version=version) for version in (1, 2, 3, 4)}
 
         raise_endpoint_versions(3)(apps, None)
 
-        assert {
-            version: get_endpoint_model().objects.get(pk=endpoint.pk).version for version, endpoint in on.items()
-        } == {
+        endpoints = get_endpoint_model().objects
+        assert {version: endpoints.get(pk=endpoint.pk).webhook_version for version, endpoint in on.items()} == {
             1: 3,
             2: 3,
             3: 3,

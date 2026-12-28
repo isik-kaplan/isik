@@ -134,7 +134,7 @@ An endpoint's version is its `updated_at`, which its kinds move too - so each wr
 `If-Match`. Its secret is in the response that creates it, and `rotate-secret`'s - never anywhere else,
 and neither is replayed. `kinds` naming a kind twice, a variant it doesn't declare, one kind both for
 every variant and for some, or a kind whose webhook policy is `never`, is refused with a message saying so.
-`version` is the webhook version the endpoint's deliveries are shaped as - the current one unless a create
+`webhook_version` is the webhook version the endpoint's deliveries are shaped as - the current one unless a create
 names another, and moved with a `PATCH`; one retired or not yet declared is refused.
 
 ## `DeliveryViewSet`

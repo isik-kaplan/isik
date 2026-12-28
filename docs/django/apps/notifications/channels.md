@@ -122,7 +122,7 @@ webhook_change(
 )
 ```
 
-Each endpoint keeps the version it's on (`version`) until its owner moves it; a new one starts on the
+Each endpoint keeps the version it's on (`webhook_version`) until its owner moves it; a new one starts on the
 current version, the highest declared. A delivery is made at its endpoint's version and sent at it on every
 attempt, so a retry never changes shape under one `Idempotency-Key`: its `data`, and its `previous`, are
 stepped down through each change above that version, newest first. A kind a change doesn't name passes

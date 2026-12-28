@@ -440,14 +440,14 @@ class TestEndpoints:
         def made(**fields):
             return client.post("/endpoints/", {"url": "https://hooks.example/in", **fields}, format="json", **keyed())
 
-        assert made().json()["version"] == 3
-        assert made(version=2).json()["version"] == 2
-        assert made(version=3).json()["version"] == 3
+        assert made().json()["webhook_version"] == 3
+        assert made(webhook_version=2).json()["webhook_version"] == 2
+        assert made(webhook_version=3).json()["webhook_version"] == 3
         for refused in (1, 4):
-            answered = made(version=refused)
+            answered = made(webhook_version=refused)
             assert (answered.status_code, answered.json()) == (
                 400,
-                {"version": ["Choose a webhook version from 2 to 3."]},
+                {"webhook_version": ["Choose a webhook version from 2 to 3."]},
             )
 
     def test_moved_to_another_version(self, alice, endpoint, webhook_versions):
@@ -456,14 +456,14 @@ class TestEndpoints:
 
         answered = client.patch(
             f"/endpoints/{endpoint.pk}/",
-            {"version": 1},
+            {"webhook_version": 1},
             format="json",
             **keyed(HTTP_IF_MATCH=version_of(client, endpoint)),
         )
 
-        assert (answered.status_code, answered.json()["version"]) == (200, 1)
+        assert (answered.status_code, answered.json()["webhook_version"]) == (200, 1)
         endpoint.refresh_from_db()
-        assert endpoint.version == 1
+        assert endpoint.webhook_version == 1
 
     def test_the_versions_kept_and_what_each_changed(self, alice, webhook_versions):
         for version, kinds in (
@@ -630,7 +630,7 @@ class TestTheDetails:
             "inert_kinds",
             "consecutive_failures",
             "parked_at",
-            "version",
+            "webhook_version",
             "secret",
             "updated_at",
         }

@@ -86,6 +86,6 @@ def raise_endpoint_versions(to):
         from isik.django.apps.notifications.audience.swapping import endpoint_model_name
 
         endpoints = apps.get_model(endpoint_model_name())
-        endpoints._default_manager.filter(version__lt=to).update(version=to)
+        endpoints._default_manager.filter(webhook_version__lt=to).update(webhook_version=to)
 
     return run
