@@ -13,7 +13,18 @@ from isik.django.drf.viewsets import ViewSetRegistryExemption
 from isik.django.drf.viewsets import history as history_module
 from isik.django.drf.viewsets.history import HistoryMixin, HistoryStream, _pk_filter_class, history_part_problems
 from tests.django.drf.support import UnguardedModelViewSet
-from tests.testapp.models import Box, BoxItem, Shelf, ShelfItem, ShelfLabel, Site, Tag, Widget
+from tests.testapp.models import (
+    Box,
+    BoxItem,
+    Desk,
+    Shelf,
+    ShelfItem,
+    ShelfLabel,
+    Site,
+    Tag,
+    TrackedTicket,
+    Widget,
+)
 
 
 pytestmark = pytest.mark.django_db
@@ -60,6 +71,27 @@ class BoxViewSet(HistoryMixin, UnguardedModelViewSet):
     endpoint = "boxes"
     serializer_class = BoxSerializer
     history_also = {"items": HistoryStream(BoxItem, path="box")}
+
+
+class DeskSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Desk
+        fields = ["id", "name"]
+
+
+class TicketSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrackedTicket
+        fields = ["title"]
+
+
+class DeskViewSet(HistoryMixin, UnguardedModelViewSet):
+    """A stream of a proxy's history - tracked over a model untracked itself."""
+
+    model = Desk
+    endpoint = "desks"
+    serializer_class = DeskSerializer
+    history_also = {"tickets": HistoryStream(TrackedTicket, path="desk", serializer=TicketSerializer)}
 
 
 @pytest.fixture(autouse=True)
@@ -188,6 +220,22 @@ class TestAnObjectsHistory:
         events = list(view.get_history_queryset(hidden))
 
         assert view.history_page_context(events)["subject_labels"] == {}
+
+
+def test_a_proxys_history_is_a_stream(django_user_model):
+    desk = Desk.objects.create(name="front")
+    ticket = TrackedTicket.objects.create(desk=desk, holder=django_user_model.objects.create(username="al"), title="A")
+    TrackedTicket.objects.filter(pk=ticket.pk).update(title="B")
+    TrackedTicket.objects.create(desk=Desk.objects.create(name="back"), holder=ticket.holder, title="C")
+    request = APIRequestFactory().get(f"/desks/{desk.pk}/history/", {"part": "tickets"})
+
+    got = rows(DeskViewSet.as_view({"get": "history"})(request, pk=desk.pk))
+
+    assert history_part_problems(DeskViewSet) == []
+    assert [(row["action"], row["changes"], row["subject_id"]) for row in got] == [
+        ("update", {"title": ["A", "B"]}, str(desk.pk)),
+        ("insert", None, str(desk.pk)),
+    ]
 
 
 class TestScoping:

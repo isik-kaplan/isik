@@ -73,10 +73,17 @@ the one that set `deletes_at`: a mail saying "your account will be deleted" is s
 | `Erase` | deleted, with everything its delete cascades to | deleted |
 | `Anonymize` | kept as a tombstone: its registered fields set, the password unusable, inactive | `delete=True`: deleted; else kept, with `anonymize`'s fields set |
 
-Either way, a row deleted takes its history (every `@track_events()` event of it) with it, and a field anonymized is
-anonymized in its history's copies too - a history row still holding the old email would undo it. Who did what, and
-when, stays: an anonymized person's rows still name the tombstone, and an erased person's id in a history row's
-context resolves to nothing.
+Either way, a row deleted takes its history with it, and a field anonymized is anonymized in its history's copies
+too - a history row still holding the old email would undo it. A row's history is every event model tracking its
+table: its model's own, and a proxy's of it (`@track_history()` over another app's model).
+
+The history naming the person of a row no longer theirs - deleted before, or someone else's now - goes too. It's found
+by the event table's copy of the key a deletion follows to them: a registered model's key or `via` (a `rows=`
+registration names none), and in `Erase` each CASCADE key to the user model. A history leaving that column out keeps
+those events.
+
+Who did what, and when, stays: an anonymized person's rows still name the tombstone, and an erased person's id in a
+history row's context resolves to nothing.
 
 A backend of the project's own is a class with `delete(user)`, called inside the deleting transaction.
 

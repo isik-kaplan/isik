@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.1] - 2026-12-28
+
+### Fixed
+
+- Deleting an account erases a row's history wherever it's kept: an event model tracking a proxy of the row's model
+  (`@track_history()` over another app's model) is erased and anonymized with the model's own.
+- Deleting an account erases the history naming the person of a row no longer theirs, either deleted before or
+  someone else's now. It's found by the event table's copy of the key the deletion follows: a registered model's key
+  or `via`, and in `Erase` each CASCADE key to the user model. `Anonymize` keeps the history of the rows it keeps,
+  with their fields set.
+
 ## [0.87.0] - 2026-12-28
 
 ### Added

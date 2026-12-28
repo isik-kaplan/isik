@@ -31,5 +31,6 @@ for label in (
     "testapp.SyncProject",
     "testapp.SyncTask",
     "testapp.SyncBoard",
+    "testapp.Ticket",
 ):
     exported(label, nothing=True)

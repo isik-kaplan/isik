@@ -27,7 +27,16 @@ from isik.django.apps.notifications.models import (
 from isik.django.apps.tasks.declarations import NOTHING_DONE
 from isik.django.conf import isik_areas
 from tests.django.apps.notifications import kind_named
-from tests.testapp.models import EmailUser, ForceableSubscription, Upload, UserOverrides, Widget, WidgetEvent
+from tests.testapp.models import (
+    Desk,
+    EmailUser,
+    ForceableSubscription,
+    TrackedTicket,
+    Upload,
+    UserOverrides,
+    Widget,
+    WidgetEvent,
+)
 
 
 pytestmark = pytest.mark.django_db
@@ -222,6 +231,125 @@ class TestErased:
         assert list(Widget.objects.all()) == [others]
         assert not WidgetEvent.objects.filter(pgh_obj_id=widget.pk).exists()
         assert WidgetEvent.objects.filter(pgh_obj_id=others.pk).exists()
+
+
+@pytest.fixture
+def bob():
+    return EmailUser.objects.create_user(username="bob", email="bob@example.com", password="pw")
+
+
+def ticket(holder, **fields):
+    return TrackedTicket.objects.create(desk=Desk.objects.create(name="front"), holder=holder, title="Al's", **fields)
+
+
+def events_of(row):
+    """The labels of `row`'s history, oldest first - its own, or its proxy's."""
+    return list(
+        type(row)
+        .pgh_event_model.objects.filter(pgh_obj_id=row.pk)
+        .order_by("pgh_id")
+        .values_list("pgh_label", flat=True)
+    )
+
+
+def gone(row):
+    """`row`, deleted before the account is - its history left."""
+    type(row).objects.filter(pk=row.pk).delete()
+    return row
+
+
+class TestTheirHistory:
+    def test_a_proxys_goes_with_the_row(self, alice, bob):
+        theirs, others = ticket(alice), ticket(bob)
+
+        deletion.delete_account(alice)
+
+        assert (events_of(theirs), events_of(others)) == ([], ["insert"])
+
+    def test_a_row_gone_before_takes_its_history_with_the_account(self, alice, bob):
+        forced = ForceableSubscription.objects.create(user=alice, kind=kind_named("parcel_shipped"))
+        rows = [gone(ticket(alice)), gone(Widget.objects.create(name="Al's", owner=alice)), gone(forced)]
+        others = gone(ticket(bob))
+
+        deletion.delete_account(alice)
+
+        assert [events_of(row) for row in rows] == [[], [], []]
+        assert events_of(others) == ["insert"]
+
+    def test_a_row_someone_elses_now_keeps_theirs(self, alice, bob):
+        widget = Widget.objects.create(name="Al's", owner=alice)
+        widget.owner = bob
+        widget.save()
+
+        deletion.delete_account(alice)
+
+        assert list(WidgetEvent.objects.values_list("owner_id", flat=True)) == [bob.pk]
+
+    def test_a_key_the_history_leaves_out_finds_none(self, alice, bob, monkeypatch):
+        from isik.django.apps.accounts import erasures
+
+        monkeypatch.setitem(
+            erasures.erasures, "testapp.Ticket", erasures.Erasure(model="testapp.Ticket", via="reviewer", delete=True)
+        )
+        reviewed = gone(ticket(bob, reviewer=alice))
+
+        deletion.delete_account(alice)
+
+        assert events_of(reviewed) == ["insert"]
+
+    def test_a_lookup_through_a_key_reaches_them(self, alice, monkeypatch):
+        from isik.django.apps.accounts import erasures
+
+        monkeypatch.setitem(
+            erasures.erasures, "testapp.Widget", erasures.Erasure(model="testapp.Widget", via="owner__pk")
+        )
+        widget = gone(Widget.objects.create(name="Al's", owner=alice))
+
+        deletion.delete_account(alice)
+
+        assert events_of(widget) == []
+
+    def test_a_key_set_null_keeps_it(self, alice, monkeypatch):
+        from isik.django.apps.accounts import erasures
+
+        monkeypatch.delitem(erasures.erasures, "testapp.Widget")
+        widget = gone(Widget.objects.create(name="Al's", owner=alice))
+
+        deletion.delete_account(alice)
+
+        assert events_of(widget) == ["insert", "delete"]
+
+    def test_anonymized_a_deleted_registrations_row_gone_before_takes_it(self, alice, settings, monkeypatch):
+        from isik.django.apps.accounts import erasures
+
+        anonymizing(settings)
+        monkeypatch.setitem(
+            erasures.erasures, "testapp.Widget", erasures.Erasure(model="testapp.Widget", via="owner", delete=True)
+        )
+        widget = gone(Widget.objects.create(name="Al's", owner=alice))
+
+        deletion.delete_account(alice)
+
+        assert events_of(widget) == []
+
+    def test_anonymized_a_row_no_longer_theirs_takes_it_and_theirs_keep_it_set(self, alice, bob, settings):
+        anonymizing(settings)
+        kept = Widget.objects.create(name="Al's", owner=alice)
+        deleted = gone(Widget.objects.create(name="Al's old", owner=alice))
+        given = Widget.objects.create(name="Al's given", owner=alice)
+        given.owner = bob
+        given.save()
+        cascading = gone(ticket(alice))
+
+        deletion.delete_account(alice)
+
+        assert events_of(deleted) == []
+        assert list(WidgetEvent.objects.filter(pgh_obj_id=given.pk).values_list("owner_id", flat=True)) == [bob.pk]
+        assert set(WidgetEvent.objects.filter(pgh_obj_id=kept.pk).values_list("name", flat=True)) == {
+            "a deleted person's widget of 0"
+        }
+        # Only Erase follows a CASCADE key: the tombstone stays, and what it did.
+        assert events_of(cascading) == ["insert"]
 
 
 def deliveries(alice):

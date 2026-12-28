@@ -7,6 +7,11 @@ What deleting an account does - `ISIK['DJANGO']['ACCOUNTS']['DELETION_BACKEND']`
   unusable, inactive. Registered `delete=True` rows go with their history; the rest stay with their `anonymize`
   fields set, in their history too. Who did what, and when, stays - as the tombstone.
 
+A row's history is every event model tracking its table: its model's, and a proxy's of it. The history naming the
+person of a row no longer theirs - deleted before, or someone else's now - goes too: found by the event table's copy
+of the key a deletion follows to them (a registered model's, unless it registers `rows=`; in `Erase`, each CASCADE
+key to the user model too), wherever the history keeps that column.
+
 A backend of the project's own is a class with `delete(user)`, called inside the deleting transaction.
 """
 
@@ -14,7 +19,10 @@ import uuid
 from contextlib import nullcontext
 
 import pgtrigger
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.db import models
+from django.db.models.constants import LOOKUP_SEP
 from django.db.models.deletion import Collector
 
 from isik.django.apps.accounts.erasures import erasures
@@ -37,15 +45,57 @@ def _doomed(objects):
 
 
 def _events_of(model):
-    return list(getattr(model, "pgh_event_models", {}).values())
+    """Every event model of `model`'s table - its own, and each tracking a proxy of it."""
+    concrete = model._meta.concrete_model
+    return [
+        each
+        for each in apps.get_models()
+        if getattr(each, "pgh_tracked_model", None) is not None
+        and each.pgh_tracked_model._meta.concrete_model is concrete
+    ]
+
+
+def _erase(events):
+    """Deletes each queryset of `events`. Every trigger stands aside: an event table is append-only."""
+    with pgtrigger.ignore():
+        for each in events:
+            each.delete()
 
 
 def _erase_history(doomed):
-    """Deletes the history of every row of `doomed`. Every trigger stands aside: an event table is append-only."""
-    with pgtrigger.ignore():
-        for model, pks in doomed.items():
-            for event_model in _events_of(model):
-                event_model._default_manager.filter(pgh_obj_id__in=pks).delete()
+    """Deletes the history of every row of `doomed`."""
+    _erase(
+        event_model._default_manager.filter(pgh_obj_id__in=pks)
+        for model, pks in doomed.items()
+        for event_model in _events_of(model)
+    )
+
+
+def _paths(registered):
+    """(model, lookup) of each of `registered` finding the person's rows by a key - `rows=` ones name none."""
+    return [(each.resolved(), each.lookup()) for each in registered if each.rows is None]
+
+
+def _cascading():
+    """(model, key) of each CASCADE key to the user model - a deletion of the person takes its rows."""
+    user_model = get_user_model()
+    return [
+        (model, key.name)
+        for model in apps.get_models()
+        if not model._meta.proxy
+        for key in model._meta.concrete_fields
+        if key.related_model is user_model and key.remote_field.on_delete is models.CASCADE
+    ]
+
+
+def _naming(user, paths):
+    """The person's events by each of `paths`, in every history of its model keeping the column its lookup starts at."""
+    return [
+        event_model._default_manager.filter(**{lookup: user.pk})
+        for model, lookup in paths
+        for event_model in _events_of(model)
+        if lookup.split(LOOKUP_SEP)[0] in _field_names(event_model)
+    ]
 
 
 def _protections(doomed):
@@ -73,10 +123,13 @@ def _set(row, fields):
     return {name: value(row) if callable(value) else value for name, value in fields.items()}
 
 
-def _anonymize(rows, fields):
-    """Sets `fields` on each of `rows`, and on its history's copies of them."""
-    for row in list(rows):
-        values = _set(row, fields)
+def _anonymize(user, registered):
+    """Sets `registered.anonymize` on each of the person's rows, and on its history's copies of them."""
+    rows = list(registered.rows_of(user))
+    # The history naming them of a row no longer theirs has no tombstone to stay as.
+    _erase(events.exclude(pgh_obj_id__in=[row.pk for row in rows]) for events in _naming(user, _paths([registered])))
+    for row in rows:
+        values = _set(row, registered.anonymize)
         type(row)._default_manager.filter(pk=row.pk).update(**values)
         _scrub_history(type(row), row.pk, values)
 
@@ -104,7 +157,10 @@ class Erase:
     history."""
 
     def delete(self, user):
-        for registered in _others(user):
+        others = _others(user)
+        # Before the rows go, while a lookup's joins still reach the person.
+        _erase(_naming(user, [*_paths(others), *_cascading()]))
+        for registered in others:
             _delete(registered.rows_of(user))
         _delete(get_user_model()._default_manager.filter(pk=user.pk))
 
@@ -114,11 +170,11 @@ class Anonymize:
 
     def delete(self, user):
         for registered in _others(user):
-            rows = registered.rows_of(user)
             if registered.delete:
-                _delete(rows)
+                _erase(_naming(user, _paths([registered])))
+                _delete(registered.rows_of(user))
             elif registered.anonymize:
-                _anonymize(rows, registered.anonymize)
+                _anonymize(user, registered)
         own = erasures[type(user)._meta.label]
         values = _set(user, own.anonymize)
         for name, value in values.items():

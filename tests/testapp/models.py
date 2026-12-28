@@ -37,7 +37,9 @@ from isik.django.apps.common.db import (
     ReprModel,
     UUIDPrimaryKeyModel,
     VersionedModel,
+    object_stream_index,
     track_events,
+    track_history,
     with_choice_rules,
 )
 from isik.django.apps.common.db.concurrency import ConcurrencyParts, ConcurrencyToken
@@ -1186,4 +1188,37 @@ class Poster(BaseModel):
     sizes = ArrayField(models.CharField(max_length=10), default=list, blank=True)
 
     class Meta:
+        app_label = "testapp"
+
+
+@track_events()
+class Desk(BaseModel):
+    """Where tickets are filed - an object whose history takes in a proxy's."""
+
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        app_label = "testapp"
+
+
+class Ticket(UUIDPrimaryKeyModel):
+    """A person's row, keyed to them with CASCADE - its history kept on a proxy alone."""
+
+    desk = models.ForeignKey(Desk, on_delete=models.CASCADE, related_name="+")
+    holder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    title = models.CharField(max_length=50)
+
+    class Meta:
+        app_label = "testapp"
+
+
+@track_history(exclude=["reviewer"], meta={"indexes": [object_stream_index("testapp_trackedticketevent")]})
+class TrackedTicket(Ticket):
+    """A proxy tracked over a model untracked itself - another app's, say - its reviewer left out."""
+
+    class Meta:
+        proxy = True
         app_label = "testapp"
