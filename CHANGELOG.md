@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.1] - 2026-12-28
+
+### Fixed
+
+- `generic_history_serializer()` no longer crashes on a field built around another one, such as the `ListField` a
+  `ModelSerializer` gives an `ArrayField`: the history's copy of the field gets a child field of its own.
+
 ## [0.86.0] - 2026-12-28
 
 ### Added

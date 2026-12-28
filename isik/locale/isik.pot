@@ -1699,7 +1699,7 @@ msgstr ""
 msgid "%(schedule)s, paused"
 msgstr ""
 
-#: isik/django/drf/serializers/history.py:226
+#: isik/django/drf/serializers/history.py:234
 #, python-format
 msgid "%(serializer)s has field(s) named %(fields)s, which the history of %(model)s uses for its own - rename them in the serializer, or give the history a serializer of its own."
 msgstr ""
@@ -7086,7 +7086,7 @@ msgstr ""
 msgid "idempotency claims with body"
 msgstr ""
 
-#: isik/django/drf/serializers/history.py:249
+#: isik/django/drf/serializers/history.py:257
 #, python-format
 msgid "ignores_change_of names %(field)r, which isn't a tracked field of %(model)s or is named by shows_change_of too - its change can't both list an update and not."
 msgstr ""
@@ -7810,7 +7810,7 @@ msgstr ""
 msgid "sha256 of the request the key was spent on - its method, path, query and body."
 msgstr ""
 
-#: isik/django/drf/serializers/history.py:238
+#: isik/django/drf/serializers/history.py:246
 #, python-format
 msgid "shows_change_of names %(field)r, which isn't a tracked field of %(model)s that %(serializer)s hides - list only fields the history would otherwise leave out."
 msgstr ""

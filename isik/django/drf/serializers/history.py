@@ -1,5 +1,7 @@
 """generic_history_serializer() - see its own docstring."""
 
+import copy
+
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 from rest_framework import serializers
@@ -91,7 +93,13 @@ class _ReadsTheSnapshot:
 def _reading_the_snapshot(field, event_model, name):
     field_cls = type(field)
     reading_cls = type(field_cls.__name__, (_ReadsTheSnapshot, field_cls), {})
-    return reading_cls(*field._args, snapshot_of=(event_model, name), **field._kwargs)
+    # A field built around another (a ListField's child) bound that one to itself, and DRF refuses a
+    # bound child - the rebuilt field gets a copy of its own, as DRF's own deepcopy gives it.
+    kwargs = {
+        key: copy.deepcopy(value) if isinstance(value, serializers.Field) else value
+        for key, value in field._kwargs.items()
+    }
+    return reading_cls(*field._args, snapshot_of=(event_model, name), **kwargs)
 
 
 class _ChangesField(serializers.JSONField):

@@ -11,7 +11,15 @@ from rest_framework import serializers
 
 from isik.django.apps.common.db.history import event_model_for
 from isik.django.drf.serializers.history import _context_fields, _maintains_itself, generic_history_serializer
-from tests.testapp.models import Comment, ContextTrackedWidget, EmailUser, TimestampedNote, VersionedNote, Widget
+from tests.testapp.models import (
+    Comment,
+    ContextTrackedWidget,
+    EmailUser,
+    Poster,
+    TimestampedNote,
+    VersionedNote,
+    Widget,
+)
 
 
 pytestmark = pytest.mark.django_db
@@ -151,6 +159,29 @@ class TestWhatItShows:
 
         assert widget_history(ChoiceSerializer)().fields["name"].choices == {"bolt": "bolt", "nut": "nut"}
         assert rendered(widget_history(ChoiceSerializer), widget)[0]["name"] == "bolt"
+
+    def test_a_field_with_a_child_is_rebuilt_with_a_child_of_its_own(self):
+        class PosterSerializer(serializers.ModelSerializer):
+            class Meta:
+                model = Poster
+                fields = ["name", "sizes"]
+
+        poster = Poster.objects.create(name="sale", sizes=["a4"])
+        poster.update(sizes=["a4", "a3"])
+        Serializer = generic_history_serializer(Poster, PosterSerializer)
+        insert, update = rendered(Serializer, poster, model=Poster)
+
+        assert isinstance(Serializer().fields["sizes"].child, serializers.CharField)
+        assert insert["sizes"] == ["a4"]
+        assert update["changes"] == {"sizes": [["a4"], ["a4", "a3"]]}
+
+    def test_a_rebuilt_field_keeps_what_isnt_a_field_as_it_is(self):
+        checked = SimpleNamespace(__call__=lambda value: None)
+
+        class CheckedSerializer(serializers.Serializer):
+            name = serializers.CharField(validators=[checked])
+
+        assert widget_history(CheckedSerializer)().fields["name"].validators[0] is checked
 
     def test_the_event_and_context_fields_are_read_only(self):
         with override_settings(MIDDLEWARE=["pghistory.middleware.HistoryMiddleware"]):

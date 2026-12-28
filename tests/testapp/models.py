@@ -1176,3 +1176,14 @@ class TaskRun(AbstractTaskRun):
 
     class Meta(AbstractTaskRun.Meta):
         db_table = "testapp_task_run"
+
+
+@track_events()
+class Poster(BaseModel):
+    """An array column in a history - its serializer field is a ListField with a child."""
+
+    name = models.CharField(max_length=50)
+    sizes = ArrayField(models.CharField(max_length=10), default=list, blank=True)
+
+    class Meta:
+        app_label = "testapp"
