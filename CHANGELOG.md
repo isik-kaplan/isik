@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-28
+
+### Added
+
+- A partition's narrowings of the kinds' policies: a swappable kind narrowing model
+  (`ISIK_NOTIFICATIONS_KIND_NARROWING_MODEL`, `AbstractKindNarrowing`, isik's `KindNarrowing`) lowers a kind on a
+  channel for everyone in the partition, never below mandatory and never above the kind's own. `narrow()` sets one,
+  `effective_channels()` and `narrowings()` read them, and `KindNarrowingViewSet` serves them. The fan-out, the
+  preferences, subscribing, the endpoints' `inert_kinds` and `VariantGuard` all read the policies through them.
+
+### Migrations
+
+- `isik_notifications_audience` 0007 makes the kind narrowing table and rewrites `VariantGuard` on the
+  subscription and endpoint kind tables. A project owning its subscription or endpoint kind model makes a
+  migration for its rewritten trigger; one owning the narrowing model makes its table.
+
 ## [0.86.1] - 2026-12-28
 
 ### Fixed

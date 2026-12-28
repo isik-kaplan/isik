@@ -30,6 +30,7 @@ from isik.django.apps.notifications.channels import Channel, Outcome, get_channe
 from isik.django.apps.notifications.channels.email import refused_outcome, sent_bounces
 from isik.django.apps.notifications.choices import CHOSEN, DeliveryState, Policy, Scope, ShardState, Source
 from isik.django.apps.notifications.kinds import _retired, checked_kind, get_kind, matching_variant, write_notice
+from isik.django.apps.notifications.narrowing import effective_channels, narrowings
 from isik.django.apps.notifications.partitions import PartitionGone, in_partition
 from isik.django.apps.notifications.swapping import (
     get_delivery_attempt_model,
@@ -59,12 +60,13 @@ def chosen_users(notice, kind):
     """
     {channel: the users `notice` is for on it} - each channel its kind is sent on, with its audience's users less
     those its policy there and their subscriptions leave out, each as `gets()` decides. The channels and their
-    policies are the kind's mirrored row's, which the preferences, the subscription endpoints and the database read
-    too, so what's sent changes when they do - at migrate - not when new code starts. The audience and the
+    policies are the kind's mirrored row's, as the partition narrows them, which the preferences, the subscription
+    endpoints and the database read too, so what's sent changes when they do - at migrate, or when the partition's
+    narrowings change - not when new code starts. The audience and the
     subscriptions are read once, for every channel. A person has one row matching a variant and a channel at most,
     which `VariantGuard` holds them to.
     """
-    policies = notice.kind.channels
+    policies = effective_channels(notice.kind_id, notice.kind.channels, narrowings())
     users = list(kind.audience.recipients(notice))
     # None read where no person chooses: every channel it's sent on is mandatory.
     subscriptions = (

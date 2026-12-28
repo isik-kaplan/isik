@@ -1,6 +1,6 @@
 # REST views
 
-`isik.django.apps.notifications.drf` - five viewsets to route, or ignore. Each is held to isik's write
+`isik.django.apps.notifications.drf` - six viewsets to route, or ignore. Each is held to isik's write
 guards (an `Idempotency-Key`, and `If-Match` on a write to one object), with the exemptions its own
 writes earn, so `ATOMIC_REQUESTS` and an idempotency claims app are needed, as for any isik viewset.
 
@@ -10,6 +10,7 @@ router.register("notifications/inbox", InboxViewSet, basename="inbox")
 router.register("notifications/subscriptions", SubscriptionViewSet, basename="subscription")
 router.register("notifications/endpoints", MyEndpointViewSet, basename="endpoint")
 router.register("notifications/deliveries", MyDeliveryViewSet, basename="delivery")
+router.register("notifications/narrowings", MyKindNarrowingViewSet, basename="narrowing")
 ```
 
 ## `NoticeKindViewSet`
@@ -145,3 +146,17 @@ The webhook deliveries to the caller's endpoints, newest first, each with its at
 |---|---|
 | `GET /`, `GET /{id}/` | them |
 | `POST /{id}/retry/` | sends an abandoned one again (`retry_delivery()`) - a 400 saying why when it can't be, such as a parked endpoint |
+
+## `KindNarrowingViewSet`
+
+The narrowings of the partition the request is in (see [Kinds](kinds.md#a-partitions-say-narrowings)). It asks
+only that the caller is signed in: who may narrow the kinds is the project's to say, in its `permission_classes`.
+
+| route | |
+|---|---|
+| `GET /`, `GET /{id}/` | them, `{id, kind, channel, policy}`, by kind then channel |
+| `POST /` | `{kind, channel, policy}` - sets one, with `narrow()`, made or replacing the one before: `201` either way; no key needed |
+| `DELETE /{id}/` | lifts one; no `If-Match` needed |
+
+A channel the kind leaves no choice on, or a policy above the kind's there, is refused with `409` and its code -
+`channel_not_narrowed`, `narrowing_raises` - in the `{detail, code}` body.

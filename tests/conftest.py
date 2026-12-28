@@ -163,6 +163,7 @@ def memoized():
         formats.load_schema,
         notifications.inbox_item_serializer,
         notifications.subscription_serializer,
+        notifications.kind_narrowing_serializer,
         notifications.endpoint_serializer,
         notifications.delivery_serializer,
         notifications.device_serializer,

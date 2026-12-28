@@ -113,6 +113,11 @@ class Device(audience.AbstractDevice):
     Meta = table("device")
 
 
+class KindNarrowing(audience.AbstractKindNarrowing):
+    kind = _kind()
+    Meta = table("kind_narrowing")
+
+
 PACKAGE_LOST = declare_kind(
     "package_lost", variants=("stolen", "misplaced"), label="Package lost", message="%(label)s is lost."
 )

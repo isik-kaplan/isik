@@ -18,6 +18,7 @@ INBOX_ITEM_MODEL = "ISIK_NOTIFICATIONS_INBOX_ITEM_MODEL"
 ENDPOINT_MODEL = "ISIK_NOTIFICATIONS_ENDPOINT_MODEL"
 ENDPOINT_KIND_MODEL = "ISIK_NOTIFICATIONS_ENDPOINT_KIND_MODEL"
 DEVICE_MODEL = "ISIK_NOTIFICATIONS_DEVICE_MODEL"
+KIND_NARROWING_MODEL = "ISIK_NOTIFICATIONS_KIND_NARROWING_MODEL"
 
 DEFAULTS = {
     SUBSCRIPTION_MODEL: "isik_notifications_audience.Subscription",
@@ -25,6 +26,7 @@ DEFAULTS = {
     ENDPOINT_MODEL: "isik_notifications_audience.Endpoint",
     ENDPOINT_KIND_MODEL: "isik_notifications_audience.EndpointKind",
     DEVICE_MODEL: "isik_notifications_audience.Device",
+    KIND_NARROWING_MODEL: "isik_notifications_audience.KindNarrowing",
 }
 
 
@@ -68,3 +70,8 @@ def get_endpoint_kind_model():
 def get_device_model():
     """The device model: `ISIK_NOTIFICATIONS_DEVICE_MODEL`'s, else isik's."""
     return _model(DEVICE_MODEL)
+
+
+def get_kind_narrowing_model():
+    """The kind narrowing model: `ISIK_NOTIFICATIONS_KIND_NARROWING_MODEL`'s, else isik's."""
+    return _model(KIND_NARROWING_MODEL)

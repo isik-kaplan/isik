@@ -298,6 +298,12 @@ class TestTheExemptionsTheViewsMake:
             ),
             "forget_device": (NoPrecondition, "forgets the caller's own device - a sign-out, not an edit to race"),
             "forget_device_key": (NoIdempotencyKey, "forgets a device, and a retry finds it forgotten"),
+            "narrow": (
+                NoIdempotencyKey,
+                "sets the kind's narrowing to the policy it names, so a retry changes nothing",
+            ),
+            "lift": (NoPrecondition, "lifts a narrowing, which has no version to name"),
+            "lift_key": (NoIdempotencyKey, "lifts a narrowing, and a retry finds it lifted"),
             "retry": (
                 NoPrecondition,
                 "retries a delivery, which only an abandoned one may be - its state is the guard",

@@ -6,6 +6,7 @@ from isik.django.apps.notifications.drf import (
     DeviceViewSet,
     EndpointViewSet,
     InboxViewSet,
+    KindNarrowingViewSet,
     NoticeKindViewSet,
     SubscriptionViewSet,
 )
@@ -45,5 +46,6 @@ router.register("deliveries", OwnedDeliveryViewSet, basename="delivery")
 # Served for their refusal: they don't say whose endpoints a caller sees.
 router.register("unscoped-endpoints", EndpointViewSet, basename="unscoped-endpoint")
 router.register("unscoped-deliveries", DeliveryViewSet, basename="unscoped-delivery")
+router.register("narrowings", KindNarrowingViewSet, basename="narrowing")
 
 urlpatterns = router.urls

@@ -5,6 +5,7 @@ import types
 from django.apps import apps
 
 from isik.django.apps.notifications import checks, drf, swapping
+from isik.django.apps.notifications.audience import swapping as audience_swapping
 from isik.django.apps.notifications.audience.models import Subscription
 from isik.django.apps.notifications.models import Delivery, DeliveryAttempt, Notice
 
@@ -76,13 +77,16 @@ def test_a_swapped_out_guard_stays_as_shipped(settings, monkeypatch):
         raise AssertionError("a swapped-out guard reads no configured model")
 
     monkeypatch.setattr(swapping, "get_kind_policy_model", configured)
+    monkeypatch.setattr(audience_swapping, "get_kind_narrowing_model", configured)
     settings.ISIK_NOTIFICATIONS_SUBSCRIPTION_MODEL = "testapp.Parcel"
     guard = next(trigger for trigger in Subscription._meta.triggers if trigger.name == "guard_variant")
+    func = guard.get_func(Subscription)
 
-    assert 'FROM "isik_notice_kind_policy" WHERE "id" = NEW."kind_id"' in guard.get_func(Subscription)
+    assert 'FROM "isik_notice_kind_policy" WHERE "id" = NEW."kind_id"' in func
+    assert 'FROM "isik_kind_narrowing" WHERE "kind_id" = NEW."kind_id"' in func
 
 
-def test_a_kept_guard_reads_the_configured_policy(monkeypatch):
+def test_a_kept_guard_reads_the_configured_policy_and_narrowing(monkeypatch):
     class Policy:
         class _meta:
             db_table = "owned_policy"
@@ -91,7 +95,18 @@ def test_a_kept_guard_reads_the_configured_policy(monkeypatch):
             def get_field(name):
                 return types.SimpleNamespace(column=f"owned_{name}")
 
-    monkeypatch.setattr(swapping, "get_kind_policy_model", lambda: Policy)
-    guard = next(trigger for trigger in Subscription._meta.triggers if trigger.name == "guard_variant")
+    class Narrowing:
+        class _meta:
+            db_table = "owned_narrowing"
 
-    assert 'FROM "owned_policy" WHERE "owned_id" = NEW."kind_id"' in guard.get_func(Subscription)
+            @staticmethod
+            def get_field(name):
+                return types.SimpleNamespace(column=f"narrowing_{name}")
+
+    monkeypatch.setattr(swapping, "get_kind_policy_model", lambda: Policy)
+    monkeypatch.setattr(audience_swapping, "get_kind_narrowing_model", lambda: Narrowing)
+    guard = next(trigger for trigger in Subscription._meta.triggers if trigger.name == "guard_variant")
+    func = guard.get_func(Subscription)
+
+    assert 'FROM "owned_policy" WHERE "owned_id" = NEW."kind_id"' in func
+    assert 'FROM "owned_narrowing" WHERE "narrowing_kind" = NEW."kind_id"' in func

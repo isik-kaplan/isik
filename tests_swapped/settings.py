@@ -68,6 +68,7 @@ ISIK = {
             "ENDPOINT_MODEL": "owned.Endpoint",
             "ENDPOINT_KIND_MODEL": "owned.EndpointKind",
             "DEVICE_MODEL": "owned.Device",
+            "KIND_NARROWING_MODEL": "owned.KindNarrowing",
         },
         "FEATURES": {
             "SETTINGS": "tests_swapped.owned.feature_settings",

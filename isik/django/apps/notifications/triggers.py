@@ -153,6 +153,8 @@ class VariantGuard(pgtrigger.Trigger):
     With `sent_on` - a channel, the webhook for an endpoint kind - a row written for a kind its policy doesn't send
     on that channel (`never`, or not declared on it) is refused. A row already there when its kind stops being sent
     stays, inert, and comes back to life when the kind is sent again - only a write is refused.
+
+    A kind's policy is read as the narrowings of the partition the connection is in leave it (`narrowing.py`).
     """
 
     when = pgtrigger.Before
@@ -175,7 +177,26 @@ class VariantGuard(pgtrigger.Trigger):
             if model._meta.swapped
             else swapping.get_kind_policy_model()
         )
+        # Read here: the audience app's modules import this one.
+        from isik.django.apps.notifications.audience import swapping as audience_swapping
+        from isik.django.apps.notifications.narrowing import narrowed_sql
+
+        KindNarrowing = (
+            apps.get_model(audience_swapping.DEFAULTS[audience_swapping.KIND_NARROWING_MODEL])
+            if model._meta.swapped
+            else audience_swapping.get_kind_narrowing_model()
+        )
         variant, kind = _column(model, "variant"), _column(model, "kind")
+
+        def effective(channel):
+            # The kind's policy on `channel` as the partition the connection is in narrows it.
+            narrowing = (
+                f"(SELECT {_column(KindNarrowing, 'policy')} FROM {_quote(KindNarrowing._meta.db_table)} "
+                f"WHERE {_column(KindNarrowing, 'kind')} = NEW.{kind} "
+                f"AND {_column(KindNarrowing, 'channel')} = {channel})"
+            )
+            return narrowed_sql(f"({_column(NoticeKindPolicy, 'channels')} ->> {channel})", narrowing)
+
         # Every row, not only one naming a variant: a kind key without a database constraint - one
         # reaching across schemas - would otherwise take a kind that doesn't exist.
         policy = _quote(NoticeKindPolicy._meta.db_table)
@@ -187,7 +208,7 @@ class VariantGuard(pgtrigger.Trigger):
             f"{self._refuse(f'{model._meta.label}: the kind declares no such variant.')} END IF;"
         )
         if self.sent_on is not None:
-            sent = f"COALESCE({_column(NoticeKindPolicy, 'channels')} ->> {literal(self.sent_on)}, {literal(NEVER)})"
+            sent = f"COALESCE({effective(literal(self.sent_on))}, {literal(NEVER)})"
             declared = (
                 f"{declared} IF NOT EXISTS ({lookup} AND {sent} <> {literal(NEVER)}) THEN "
                 f"{self._refuse(f'{model._meta.label}: the kind is not sent on {self.sent_on}.')} END IF;"
@@ -198,7 +219,7 @@ class VariantGuard(pgtrigger.Trigger):
         chosen = ", ".join(literal(policy) for policy in CHOSEN)
         return (
             f"{declared} IF NEW.{channel} IS NOT NULL AND NOT EXISTS ({lookup} AND "
-            f"{_column(NoticeKindPolicy, 'channels')} ->> NEW.{channel} IN ({chosen})) THEN "
+            f"{effective(f'NEW.{channel}')} IN ({chosen})) THEN "
             f"{self._refuse(f'{model._meta.label}: the kind leaves no choice on that channel.')} END IF;"
         )
 

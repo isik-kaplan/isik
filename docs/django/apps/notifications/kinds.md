@@ -232,6 +232,30 @@ A kind may let staff change its policy on a channel, within the policies it list
   change commits, as a migrate does.
 - `manage.py notices` shows each kind's `admin_may_set` and what staff set (`set_by_staff`).
 
+### A partition's say: narrowings
+
+A partition - an organization, say - may lower a kind's policy on a channel for everyone in it, below what the
+kind and staff set. A narrowing is a row of the kind narrowing model (`ISIK_NOTIFICATIONS_KIND_NARROWING_MODEL`,
+`AbstractKindNarrowing` in `isik.django.apps.notifications.audience.bases`; isik's is `KindNarrowing`): a kind,
+a channel, and `default_on`, `default_off` or `never`. It lives beside the subscriptions, in each partition, and
+every reader names its table unqualified, so the narrowing that applies is the partition's the connection is in.
+
+- **It only lowers**, on `default_on` > `default_off` > `never`: a channel where the kind is `default_on` or
+  `default_off` takes the narrowing where it's lower. A mandatory or never channel is left as it is, so a kind
+  the platform makes mandatory stays mandatory in every partition. A narrowing above the kind's policy stays,
+  and applies once the kind is raised to it.
+- `narrow(kind, channel, policy)` (`isik.django.apps.notifications.audience.helpers`) sets one, replacing the
+  one before; deleting the row lifts it. It refuses a channel the kind leaves no choice on
+  (`ChannelNotNarrowed`, code `channel_not_narrowed`) and a policy above the kind's there (`NarrowingRaises`,
+  `narrowing_raises`). `kind` is a name, a kind or its row.
+- `narrowings()` (`isik.django.apps.notifications.narrowing`) reads the partition's narrowings, and
+  `effective_channels(kind_id, channels, narrowings())` is a kind's `channels` as they apply there. The fan-out (inside
+  each recipient's partition, so a cross-partition kind is narrowed by each one's own), the preferences, a
+  subscription or endpoint kind being written, the endpoints' `inert_kinds` and `VariantGuard`'s trigger all
+  read the policies this way.
+- People's subscriptions stay stored whatever a partition narrows, as with staff's choices: they count again
+  once it's lifted.
+
 ## Application-sourced: `raise_notice()`
 
 For something no row change shows - a password reset, a reminder - declared with its audience and channels

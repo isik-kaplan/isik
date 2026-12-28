@@ -1,6 +1,7 @@
 """
 The audience's abstract bases - the rows naming people: `AbstractSubscription`, `AbstractInboxItem`,
-`AbstractEndpoint`, `AbstractEndpointKind` and `AbstractDevice`.
+`AbstractEndpoint`, `AbstractEndpointKind` and `AbstractDevice` - and `AbstractKindNarrowing`, a partition's
+narrowing of a kind's policy.
 
 None declares `user` or `kind`: the concrete model does, so a project can key them however its database
 needs (a plain foreign key, or one reaching across schemas). Each concrete subclass gets its constraints
@@ -22,7 +23,7 @@ from isik._internal.translation import gettext_lazy
 from isik.django.apps.common.db.constraints import fitted_name
 from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrimaryKeyModel
 from isik.django.apps.notifications.channels import Channel
-from isik.django.apps.notifications.choices import Platform, PushEnvironment
+from isik.django.apps.notifications.choices import NARROWING, Platform, PushEnvironment
 from isik.django.apps.notifications.triggers import VariantGuard
 from isik.django.apps.notifications.versions import current_version
 
@@ -350,6 +351,35 @@ class AbstractDevice(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
         return f"{self.platform}:{self.token[:12]}"
 
 
+class AbstractKindNarrowing(UUIDPrimaryKeyModel):
+    """
+    A partition's lower policy for a kind on one channel - on unless turned off, off unless turned on, or never -
+    which applies where it's lower than the kind's own there. A kind mandatory or never sent on the channel is left
+    as it is, and a narrowing never raises a policy: one above the kind's stays, and applies once the kind is raised.
+    """
+
+    channel = models.CharField(
+        max_length=100,
+        help_text=gettext_lazy("The channel it narrows the kind on."),
+        db_comment="The channel it narrows the kind on.",
+        verbose_name=gettext_lazy("channel"),
+    )
+    policy = models.CharField(
+        max_length=16,
+        choices=[(policy.value, policy.label) for policy in NARROWING],
+        help_text=gettext_lazy("The policy the kind gets here, where it's lower than the kind's own."),
+        db_comment="default_on, default_off or never - the kind's policy on the channel in this partition, where "
+        "it's lower than the kind's own. A mandatory or never one is left as it is.",
+        verbose_name=gettext_lazy("policy"),
+    )
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"{self.kind_id}:{self.channel}:{self.policy}"
+
+
 # {base: (the field owning a row, beside "kind" and "variant", or None; whether a row names a channel; the channel
 # its kind must be sent on, or None)} - the owner makes a row covering others exclusive with the rest of its
 # owner's rows for a kind.
@@ -377,6 +407,20 @@ def _guard(sender, **kwargs):
                 condition=~models.Q(platform=Platform.WEB) | (~models.Q(p256dh="") & ~models.Q(auth="")),
                 name=fitted_name(sender._meta.db_table, "web_keys"),
                 violation_error_message=gettext_lazy("A web push subscription has its p256dh and auth keys."),
+            ),
+        ]
+        sender._meta.original_attrs["constraints"] = sender._meta.constraints
+    if issubclass(sender, AbstractKindNarrowing):
+        table = sender._meta.db_table
+        sender._meta.constraints = [
+            *sender._meta.constraints,
+            models.UniqueConstraint(fields=["kind", "channel"], name=fitted_name(table, "once")),
+            models.CheckConstraint(
+                condition=models.Q(policy__in=[policy.value for policy in NARROWING]),
+                name=fitted_name(table, "policy"),
+                violation_error_message=gettext_lazy(
+                    "A narrowing is on unless turned off, off unless turned on, or never."
+                ),
             ),
         ]
         sender._meta.original_attrs["constraints"] = sender._meta.constraints

@@ -27,6 +27,9 @@ class Policy(models.TextChoices):
 # The policies a person chooses within - on unless they turn it off, or off unless they turn it on.
 CHOSEN = (Policy.DEFAULT_ON, Policy.DEFAULT_OFF)
 
+# The policies a partition narrows a kind to, lowest first.
+NARROWING = (Policy.NEVER, Policy.DEFAULT_OFF, Policy.DEFAULT_ON)
+
 
 class Scope(models.TextChoices):
     """Whether a kind's audience lives in one partition or is spread over many."""

@@ -1,18 +1,20 @@
 """
 REST views over the audience and its deliveries - `InboxViewSet`, `SubscriptionViewSet`, `DeviceViewSet`,
-`EndpointViewSet` and `DeliveryViewSet` - for a project to route, or ignore:
+`EndpointViewSet`, `DeliveryViewSet` and `KindNarrowingViewSet` - for a project to route, or ignore:
 
     router.register("notifications/inbox", InboxViewSet, basename="inbox")
     router.register("notifications/subscriptions", SubscriptionViewSet, basename="subscription")
     router.register("notifications/devices", DeviceViewSet, basename="device")
     router.register("notifications/endpoints", AcmeEndpointViewSet, basename="endpoint")
     router.register("notifications/deliveries", AcmeDeliveryViewSet, basename="delivery")
+    router.register("notifications/narrowings", AcmeKindNarrowingViewSet, basename="narrowing")
 
 Each is held to isik's write guards (an `Idempotency-Key`, and `If-Match` on a write to one object), with
 the exemptions its own writes earn. The inbox, subscriptions and devices are always the caller's own. Whose
 endpoints a caller sees, and so whose deliveries, is the project's to say: set `owner_field` - the
 endpoint's field naming its owner - and `owner(request)` when the owner isn't the caller, or override
-`get_queryset()` (and `perform_create()`).
+`get_queryset()` (and `perform_create()`). Who may narrow the kinds in a partition is the project's to say too:
+`KindNarrowingViewSet` asks only that the caller is signed in, so a project sets its `permission_classes`.
 """
 
 import secrets
@@ -44,10 +46,12 @@ from isik.django.apps.idempotency.drf import IdempotencyMixin, NoIdempotencyKey,
 from isik.django.apps.notifications import conf, versions
 from isik.django.apps.notifications.audience.helpers import (
     DeviceRefused,
+    NarrowingRefused,
     SubscriptionRefused,
     check_web_subscription,
     forget_device,
     mark_read,
+    narrow,
     register_device,
     subscribe,
 )
@@ -56,11 +60,13 @@ from isik.django.apps.notifications.audience.swapping import (
     get_endpoint_kind_model,
     get_endpoint_model,
     get_inbox_item_model,
+    get_kind_narrowing_model,
     get_subscription_model,
 )
 from isik.django.apps.notifications.audiences import could_reach
 from isik.django.apps.notifications.choices import CHOSEN, KindStatus, Platform, Policy
 from isik.django.apps.notifications.kinds import kinds, rendered, text_of
+from isik.django.apps.notifications.narrowing import effective_channels, narrowings
 from isik.django.apps.notifications.pipeline import RetryRefused, gets, is_forced, retry_delivery
 from isik.django.apps.notifications.swapping import (
     get_delivery_attempt_model,
@@ -92,6 +98,11 @@ def _own_exemptions():
         ),
         "forget_device": NoPrecondition(reason="forgets the caller's own device - a sign-out, not an edit to race"),
         "forget_device_key": NoIdempotencyKey(reason="forgets a device, and a retry finds it forgotten"),
+        "narrow": NoIdempotencyKey(
+            reason="sets the kind's narrowing to the policy it names, so a retry changes nothing"
+        ),
+        "lift": NoPrecondition(reason="lifts a narrowing, which has no version to name"),
+        "lift_key": NoIdempotencyKey(reason="lifts a narrowing, and a retry finds it lifted"),
         "retry": NoPrecondition(
             reason="retries a delivery, which only an abandoned one may be - its state is the guard"
         ),
@@ -223,7 +234,7 @@ class EndpointKindSerializer(serializers.Serializer):
 
     def validate(self, data):
         policy, variant = data["kind"], data.get("variant")
-        if not sent_on_webhook(policy.channels):
+        if not sent_on_webhook(effective_channels(policy.pk, policy.channels, narrowings())):
             raise self._unsent(policy)
         if variant is not None and variant not in policy.variants:
             raise ValidationError(
@@ -313,15 +324,19 @@ def endpoint_serializer(model):
             accessor = _kinds_accessor()
             if accessor in getattr(endpoint, "_prefetched_objects_cache", {}):
                 prefetched = getattr(endpoint, accessor).all()
-                rows = [(each.kind.name, each.variant, each.kind.channels) for each in prefetched]
+                rows = [(each.kind_id, each.kind.name, each.variant, each.kind.channels) for each in prefetched]
             else:
                 wanted = get_endpoint_kind_model()._default_manager.filter(endpoint=endpoint).order_by(*BY_KIND)
-                rows = list(wanted.values_list("kind__name", "variant", "kind__channels"))
-            data["kinds"] = [{"kind": kind, "variant": variant} for kind, variant, _channels in rows]
+                rows = list(wanted.values_list("kind_id", "kind__name", "variant", "kind__channels"))
+            data["kinds"] = [{"kind": kind, "variant": variant} for _id, kind, variant, _channels in rows]
+            # Read once for every endpoint a list shows.
+            if not hasattr(self.root, "narrowings"):
+                self.root.narrowings = narrowings()
+            found = self.root.narrowings
             data["inert_kinds"] = [
                 {"kind": kind, "label": _text(text_of(kind).label), "variant": variant}
-                for kind, variant, channels in rows
-                if not sent_on_webhook(channels)
+                for kind_id, kind, variant, channels in rows
+                if not sent_on_webhook(effective_channels(kind_id, channels, found))
             ]
             return data
 
@@ -503,9 +518,11 @@ def kind_states(user, names):
         .values_list("pk", "name", "channels", "variants")
     }
     rows = list(get_subscription_model()._default_manager.filter(user=user))
+    found = narrowings()
     states = {}
     for name in names:
         kind_id, channels, variants = policies[name]
+        channels = effective_channels(kind_id, channels, found)
         mine = {(row.variant, row.channel): row for row in rows if row.kind_id == kind_id}
         states[name] = {
             channel: _channel_state(mine, channel, channels[channel], variants)
@@ -642,6 +659,59 @@ class NoticeKindViewSet(BaseViewSet):
         if shown is None:
             raise NotFound()
         return Response(NoticeKindSerializer(shown).data)
+
+
+@cache
+def kind_narrowing_serializer(model):
+    """A `ModelSerializer` over `model`, a kind narrowing model: its kind by name, channel and policy."""
+
+    class KindNarrowingSerializer(serializers.ModelSerializer):
+        kind = KindField()
+
+        class Meta:
+            fields = ["id", "kind", "channel", "policy"]
+            # Naming a kind and channel narrowed already replaces that narrowing - narrow()'s to do.
+            validators = []
+
+    KindNarrowingSerializer.Meta.model = model
+    return KindNarrowingSerializer
+
+
+class KindNarrowingViewSet(
+    IdempotencyMixin,
+    PreconditionMixin,
+    BaseViewSet,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+):
+    """
+    The narrowings of the kinds of notification here: each lowers a kind's policy on one channel - to on unless
+    turned off, off unless turned on, or never - for everyone here. Setting one replaces the one before, and
+    deleting one lifts it.
+    """
+
+    model = SwappedModel(get_kind_narrowing_model)
+    # Who may narrow the kinds is the project's to say.
+    permission_classes = [IsAuthenticated]
+    precondition_exempt_actions = {"destroy": _EXEMPT["lift"]}
+    idempotency_exempt_actions = {"create": _EXEMPT["narrow"], "destroy": _EXEMPT["lift_key"]}
+
+    @none_during_schema_generation
+    def get_queryset(self):
+        return get_kind_narrowing_model()._default_manager.select_related("kind").order_by("kind__name", "channel")
+
+    def get_serializer_class(self):
+        return self.serializer_class or kind_narrowing_serializer(get_kind_narrowing_model())
+
+    # The row is written by narrow(), which sets one or replaces the one before.
+    def perform_create(self, serializer):
+        data = serializer.validated_data
+        try:
+            serializer.instance = narrow(data["kind"], data["channel"], data["policy"])
+        except NarrowingRefused as refused:
+            raise refusal(str(refused), code=refused.code) from refused
 
 
 def _text(text):

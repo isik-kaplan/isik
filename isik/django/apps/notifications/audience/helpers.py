@@ -17,9 +17,11 @@ from isik.django.apps.notifications.audience.bases import AbstractForceableSubsc
 from isik.django.apps.notifications.audience.swapping import (
     get_device_model,
     get_inbox_item_model,
+    get_kind_narrowing_model,
     get_subscription_model,
 )
 from isik.django.apps.notifications.choices import CHOSEN, Platform, PushEnvironment
+from isik.django.apps.notifications.narrowing import ORDER, effective_channels, narrowed, narrowings
 from isik.django.apps.notifications.swapping import get_kind_policy_model
 
 
@@ -58,18 +60,19 @@ def _kind_name(kind):
 def _choosable_kind(kind, channel):
     """
     The policy row of `kind` - a row, as given, or read by its name - refused when there's none, when it leaves no
-    choice on `channel`, or, with no channel, on any.
+    choice on `channel`, or, with no channel, on any - as the partition the connection is in narrows it.
     """
     model = get_kind_policy_model()
     row = kind if isinstance(kind, model) else model._default_manager.filter(name=_kind_name(kind)).first()
     if row is None:
         raise ValueError(_("No kind is called %(kind)s.") % {"kind": _kind_name(kind)})
-    if channel is not None and row.channels.get(channel) not in CHOSEN:
+    channels = effective_channels(row.pk, row.channels, narrowings())
+    if channel is not None and channels.get(channel) not in CHOSEN:
         raise ChannelNotChosen(
             _("%(kind)s leaves no choice on %(channel)s - it's mandatory there, or never sent there.")
             % {"kind": row.name, "channel": channel}
         )
-    if channel is None and not any(policy in CHOSEN for policy in row.channels.values()):
+    if channel is None and not any(policy in CHOSEN for policy in channels.values()):
         raise KindIsMandatory(
             _("%(kind)s leaves no choice on any channel - it reaches everyone it's for, wherever it's sent.")
             % {"kind": row.name}
@@ -329,3 +332,49 @@ def forget_device(user, platform, token):
 def forget_devices(user):
     """Forgets every device of `user`, so no push reaches them - at signing out everywhere, say. Returns how many."""
     return get_device_model()._default_manager.filter(user=user).delete()[0]
+
+
+class NarrowingRefused(ValueError):
+    """Why a kind can't be narrowed as asked. `code` says which refusal it is, for a client."""
+
+    code = "narrowing_refused"
+
+
+class ChannelNotNarrowed(NarrowingRefused):
+    """The kind leaves no choice on the channel named - it's mandatory there, never sent there, or not declared."""
+
+    code = "channel_not_narrowed"
+
+
+class NarrowingRaises(NarrowingRefused):
+    """The policy named is above the kind's own on the channel - a narrowing only ever lowers one."""
+
+    code = "narrowing_raises"
+
+
+def narrow(kind, channel, policy):
+    """
+    Narrows `kind` - a policy row, or a kind or its name - on `channel` to `policy` in the partition the connection
+    is in, replacing the narrowing there before. Refused on a channel the kind leaves no choice on, and for a
+    policy above the kind's own there. Deleting the row lifts it. Returns the row.
+    """
+    if policy not in ORDER:
+        raise ValueError(_("%(policy)r isn't a policy a kind is narrowed to.") % {"policy": policy})
+    row = get_kind_policy_model()._default_manager.filter(name=_kind_name(kind)).first()
+    if row is None:
+        raise ValueError(_("No kind is called %(kind)s.") % {"kind": _kind_name(kind)})
+    own = row.channels.get(channel)
+    if own not in CHOSEN:
+        raise ChannelNotNarrowed(
+            _("%(kind)s leaves no choice on %(channel)s - it's mandatory there, or never sent there.")
+            % {"kind": row.name, "channel": channel}
+        )
+    if narrowed(own, policy) != policy:
+        raise NarrowingRaises(
+            _("%(kind)s is %(own)s on %(channel)s, and a narrowing only lowers it.")
+            % {"kind": row.name, "own": own, "channel": channel}
+        )
+    narrowing, _created = get_kind_narrowing_model()._default_manager.update_or_create(
+        kind=row, channel=channel, defaults={"policy": policy}
+    )
+    return narrowing

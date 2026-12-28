@@ -9,9 +9,10 @@ from isik.django.apps.notifications.audience.bases import (
     AbstractEndpoint,
     AbstractEndpointKind,
     AbstractInboxItem,
+    AbstractKindNarrowing,
     AbstractSubscription,
 )
-from isik.django.apps.notifications.audience.swapping import ENDPOINT_MODEL, endpoint_model_name
+from isik.django.apps.notifications.audience.swapping import ENDPOINT_MODEL, KIND_NARROWING_MODEL, endpoint_model_name
 from isik.django.apps.notifications.swapping import KIND_POLICY_MODEL, model_name
 
 
@@ -101,3 +102,13 @@ class Device(AbstractDevice):
         swappable = "ISIK_NOTIFICATIONS_DEVICE_MODEL"
         verbose_name = gettext_lazy("device")
         verbose_name_plural = gettext_lazy("devices")
+
+
+class KindNarrowing(AbstractKindNarrowing):
+    kind = _kind()
+
+    class Meta(AbstractKindNarrowing.Meta):
+        db_table = "isik_kind_narrowing"
+        swappable = KIND_NARROWING_MODEL
+        verbose_name = gettext_lazy("kind narrowing")
+        verbose_name_plural = gettext_lazy("kind narrowings")
