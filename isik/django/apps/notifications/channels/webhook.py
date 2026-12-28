@@ -10,6 +10,8 @@ request if any matches - reading the header into a dict keeps only one of them, 
 deliveries during a rotation. The header's name is a wire contract every receiver is built against,
 not a label: never derive it from a display or branding name.
 
+A delivery carries the webhook version it was made at (`versions.py`), and its data in that version's shape.
+
 Where a webhook may connect is `guard.py`'s to say. A response is read up to `MAX_RESPONSE_BYTES`, and the
 whole answer has `ENDPOINT_TIMEOUT` seconds - an endpoint sending a body without end, or a byte at a time,
 holds a worker no longer than that.
@@ -26,7 +28,7 @@ from django.utils import timezone
 
 from isik._internal import check_extra
 from isik._internal.translation import gettext as _
-from isik.django.apps.notifications import conf
+from isik.django.apps.notifications import conf, versions
 from isik.django.apps.notifications.audience.swapping import get_endpoint_kind_model, get_endpoint_model
 from isik.django.apps.notifications.channels import Channel, Outcome, Target, guard
 from isik.django.apps.notifications.partitions import in_partition
@@ -54,16 +56,22 @@ def signature(endpoint, timestamp, body):
 
 
 def payload(delivery):
-    """What a delivery POSTs."""
-    notice = delivery.notice
+    """What a delivery POSTs - its notice's data, and previous data, stepped down to the delivery's version."""
+    notice, version = delivery.notice, delivery.webhook.version
+    kind = notice.kind.name
+
+    def shaped(data):
+        return versions.stepped_down(kind, notice.variant, data, version)
+
     return {
         "id": str(delivery.id),
-        "kind": notice.kind.name,
+        "version": version,
+        "kind": kind,
         "variant": notice.variant,
         "occurred_at": notice.occurred_at,
         "subject": {"label": notice.subject_label, "id": notice.subject_id, "partition": notice.subject_partition},
-        "data": notice.snapshot,
-        "previous": notice.previous,
+        "data": shaped(notice.snapshot),
+        "previous": None if notice.previous is None else shaped(notice.previous),
     }
 
 
@@ -110,8 +118,12 @@ class WebhookChannel(Channel):
             # subscription, the endpoint's own kinds being its choice - and no one else's.
             audience = [user.pk for user in kind.audience.recipients(notice)]
             wanted = wanted.filter(**{f"endpoint__{owner}__in": audience})
-        endpoints = sorted({str(pk) for pk in wanted.values_list("endpoint", flat=True)})
-        return [Target(f"endpoint:{pk}", get_webhook_delivery_model(), {"endpoint_id": pk}) for pk in endpoints]
+        # Each delivery is made at its endpoint's version now, and sent at it on every attempt.
+        endpoints = {str(pk): version for pk, version in wanted.values_list("endpoint", "endpoint__version")}
+        return [
+            Target(f"endpoint:{pk}", get_webhook_delivery_model(), {"endpoint_id": pk, "version": endpoints[pk]})
+            for pk in sorted(endpoints)
+        ]
 
     def _endpoint(self, delivery):
         endpoint = get_endpoint_model()._default_manager.filter(pk=delivery.webhook.endpoint_id).first()
@@ -135,6 +147,13 @@ class WebhookChannel(Channel):
             endpoint, gone = self._endpoint(delivery)
         if endpoint is None:
             return Outcome(succeeded=False, permanent=True, error=gone)
+        if delivery.webhook.version < versions.oldest_version():
+            return Outcome(
+                succeeded=False,
+                permanent=True,
+                error=_("It was made at webhook version %(version)s, which is retired.")
+                % {"version": delivery.webhook.version},
+            )
         if httpx.URL(endpoint.url).scheme not in ("http", "https"):
             return Outcome(succeeded=False, permanent=True, error=_("The endpoint's URL isn't http or https."))
         body = json.dumps(payload(delivery), cls=DjangoJSONEncoder, separators=(",", ":")).encode()

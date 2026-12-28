@@ -431,6 +431,65 @@ class TestEndpoints:
         assert answered.status_code == 200
         assert answered.json()["kinds"] == [{"kind": "parcel_shipped", "variant": None}]
 
+    def test_a_new_one_on_the_current_version_unless_it_names_a_kept_one(self, alice, webhook_versions):
+        for version in (2, 3):
+            webhook_versions.webhook_change(version, note="", down={"parcel_flagged": lambda data, variant: data})
+        webhook_versions.retire_webhook_versions(below=2)
+        client = client_for(alice)
+
+        def made(**fields):
+            return client.post("/endpoints/", {"url": "https://hooks.example/in", **fields}, format="json", **keyed())
+
+        assert made().json()["version"] == 3
+        assert made(version=2).json()["version"] == 2
+        assert made(version=3).json()["version"] == 3
+        for refused in (1, 4):
+            answered = made(version=refused)
+            assert (answered.status_code, answered.json()) == (
+                400,
+                {"version": ["Choose a webhook version from 2 to 3."]},
+            )
+
+    def test_moved_to_another_version(self, alice, endpoint, webhook_versions):
+        webhook_versions.webhook_change(2, note="", down={"parcel_flagged": lambda data, variant: data})
+        client = client_for(alice)
+
+        answered = client.patch(
+            f"/endpoints/{endpoint.pk}/",
+            {"version": 1},
+            format="json",
+            **keyed(HTTP_IF_MATCH=version_of(client, endpoint)),
+        )
+
+        assert (answered.status_code, answered.json()["version"]) == (200, 1)
+        endpoint.refresh_from_db()
+        assert endpoint.version == 1
+
+    def test_the_versions_kept_and_what_each_changed(self, alice, webhook_versions):
+        for version, kinds in (
+            (2, ["parcel_flagged"]),
+            (3, ["parcel_shipped", "parcel_flagged"]),
+            (4, ["parcel_shipped"]),
+        ):
+            webhook_versions.webhook_change(
+                version, note=f"note {version}", down=dict.fromkeys(kinds, lambda data, variant: data)
+            )
+        webhook_versions.retire_webhook_versions(below=2)
+
+        answered = client_for(alice).get("/endpoints/versions/")
+
+        assert (answered.status_code, answered.json()) == (
+            200,
+            {
+                "current": 4,
+                "oldest": 2,
+                "changes": [
+                    {"version": 3, "note": "note 3", "kinds": ["parcel_flagged", "parcel_shipped"]},
+                    {"version": 4, "note": "note 4", "kinds": ["parcel_shipped"]},
+                ],
+            },
+        )
+
     def test_a_change_leaving_kinds_out_keeps_them(self, alice, endpoint):
         client = client_for(alice)
 
@@ -571,6 +630,7 @@ class TestTheDetails:
             "inert_kinds",
             "consecutive_failures",
             "parked_at",
+            "version",
             "secret",
             "updated_at",
         }

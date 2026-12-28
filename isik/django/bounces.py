@@ -56,6 +56,9 @@ class Bounce:
     - `when` - when it was refused, aware.
     - `sender` - our address it was sent from; None where it isn't known.
     - `hostname` - the server refusing it; None where it isn't known.
+    - `reported` - a mail server's report of an email it took, sent after (`isik.django.apps.inbound.mail_reports`) -
+      not a refusal heard while sending. A report may be of another app's email through the same server: its
+      receiver tells whether it's of one we sent.
     """
 
     address: str
@@ -67,6 +70,7 @@ class Bounce:
     when: datetime
     sender: str = None
     hostname: str = None
+    reported: bool = False
 
     @property
     def against_address(self):

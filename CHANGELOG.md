@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-28
+
+### Added
+
+- Webhook versions (`isik.django.apps.notifications.versions`): every webhook body carries `version`, and each
+  endpoint keeps the version it's on until its owner moves it. A project raises the version with
+  `webhook_change(N, note=, down={kind: f(data, variant)})`, each step turning a kind's data into the version
+  before's; a delivery is made at its endpoint's version and sent at it on every attempt, its `data` and `previous`
+  stepped down. `retire_webhook_versions(below=)` retires the oldest, `raise_endpoint_versions(to)` moves endpoints
+  up in a data migration, and `isik.E014` refuses a repeat, a gap, or a step down that can't run.
+  `EndpointViewSet` shows and moves an endpoint's `version`, and lists the versions kept at `GET versions/`.
+  **Migration:** `version` on the endpoint and webhook delivery models - existing rows get 1 (`db_default`), and
+  the endpoint model's `updated_at` trigger is rewritten to cover it. A project with its own endpoint or webhook
+  delivery model runs `makemigrations`.
+- `DeclaredOrderingFilter` names a view's `ordering` terms in its schema - each of its `ordering_fields` and
+  `declared_ordering` keys, and each one's "-" form - as an enum, so a generated client refuses another. A view
+  whose `ordering_fields` isn't a list keeps a plain string; the view still takes several comma-separated terms.
+- Mail reports (`isik.django.apps.inbound.mail_reports`): a mail server's reports of mail it couldn't deliver, read
+  by the adapter `ISIK['DJANGO']['INBOUND']['BOUNCE_ADAPTER']` names - a built-in's name (`stalwart`) or a
+  `MailReports` subclass's dotted path - verified with `BOUNCE_WEBHOOK_KEY`, read as each report comes (unset, every
+  one refused), and received at one view, `mail_reports.receive`. The source keeps a payload until it's handled and
+  handles every type, a report holding no bounce dropped. `isik.E028` refuses an adapter it can't find.
+- `Bounce.reported`: a mail server's report after it took the email, not a refusal heard while sending it.
+
+### Removed
+
+- `stalwart.declare_stalwart_source()` and `stalwart.bounced`: set `BOUNCE_ADAPTER` to `"stalwart"` and mount
+  `mail_reports.receive`. `stalwart.bounces_of()` stays, its bounces `reported`.
+
 ## [0.85.0] - 2026-12-27
 
 ### Added

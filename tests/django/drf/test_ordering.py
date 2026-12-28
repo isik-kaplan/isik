@@ -260,3 +260,37 @@ def test_declared_ordering_filter_hands_drf_every_argument(monkeypatch):
 
     assert DeclaredOrderingFilter().remove_invalid_fields(queryset, ["name", "count"], view, request) == ["name"]
     assert seen == [(queryset, ["name", "count"], view, request)]
+
+
+class TestTheSchema:
+    def parameters(self, **attributes):
+        return DeclaredOrderingFilter().get_schema_operation_parameters(type("View", (), attributes)())
+
+    def test_each_term_ordered_by_and_its_reverse_as_the_enum(self):
+        [parameter] = self.parameters(
+            ordering_fields=["name", "-name", "count", "-only_reversed"], declared_ordering={"newest": "-created_at"}
+        )
+
+        assert parameter == {
+            "name": "ordering",
+            "required": False,
+            "in": "query",
+            "description": "Which field to use when ordering the results.",
+            "schema": {"type": "string", "enum": ["name", "-name", "count", "-count", "newest", "-newest"]},
+        }
+
+    def test_a_tuple_of_fields_too(self):
+        [parameter] = self.parameters(ordering_fields=("name",))
+
+        assert parameter["schema"] == {"type": "string", "enum": ["name", "-name"]}
+
+    @pytest.mark.parametrize("fields", [None, "__all__"])
+    def test_fields_not_listed_keep_a_string(self, fields):
+        [parameter] = self.parameters(ordering_fields=fields)
+
+        assert parameter["schema"] == {"type": "string"}
+
+    def test_no_fields_attribute_keeps_a_string(self):
+        [parameter] = self.parameters()
+
+        assert parameter["schema"] == {"type": "string"}

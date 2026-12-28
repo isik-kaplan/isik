@@ -38,6 +38,11 @@ DEFAULTS = {
     # for a project whose sources say which partition a request is for. Both None: one partition.
     "PARTITIONS": None,
     "IN_PARTITION": None,
+    # The adapter a mail server's reports of mail it couldn't deliver are read by - a built-in's name
+    # (mail_reports.BUILT_IN) or a MailReports subclass's dotted path - and the key its webhook is signed with,
+    # read as each report is verified. No adapter, no mail reports; no key, every report refused.
+    "BOUNCE_ADAPTER": None,
+    "BOUNCE_WEBHOOK_KEY": None,
 }
 
 HOOKS = ("PARTITIONS", "IN_PARTITION")

@@ -55,3 +55,13 @@ def forceable(settings):
 
     settings.ISIK_NOTIFICATIONS_SUBSCRIPTION_MODEL = "testapp.ForceableSubscription"
     return ForceableSubscription.objects
+
+
+@pytest.fixture
+def webhook_versions(monkeypatch):
+    """The declared webhook versions emptied for the test, none retired - the versions module, to declare them in."""
+    from isik.django.apps.notifications import versions
+
+    monkeypatch.setattr(versions, "declared", [])
+    monkeypatch.setattr(versions, "retired_below", [1])
+    return versions

@@ -1,33 +1,23 @@
 """
-Stalwart's webhooks (1.3) as an inbound source, its delivery refusals as bounces:
-
-    from isik.django.apps.inbound.stalwart import declare_stalwart_source
-
-    declare_stalwart_source("stalwart", secrets=lambda request: [settings.STALWART_WEBHOOK_KEY])
+Stalwart's webhook events (1.3) read as bounces - the built-in `stalwart` mail-report adapter
+(`mail_reports.StalwartReports`).
 
 Stalwart sends `{"events": [...]}`, many at once, signed by `X-Signature` - a base64 HMAC-SHA256 of the body, with
-no time in it. Each event is written down as its own (`events=`). Its `id` is Stalwart's counter, numbered again
-when a retry is rebuilt and after a restart, so the event's id here is its content without it (`content_id()`):
-the same event sent again is written down once.
+no time in it. Its `id` is Stalwart's counter, numbered again when a retry is rebuilt and after a restart, so an
+event's id here is its content without it (`content_id()`): the same event sent again is written down once.
 
-The source handles `BOUNCES` itself - `delivery.dsn-perm-fail`, the one event a permanent failure always is, one per
-recipient and the only one holding the reply's enhanced status - sending `email_bounced` for each
-(`isik.django.bounces`) inside the transaction marking the event handled. A refusal also sends
-`delivery.rcpt-to-rejected`, `-mail-from-rejected` or `-message-rejected`, without its enhanced status, and a
-temporary one only those: leave them out of the webhook's events, or a project's own handler reads them. Every
-other type it receives is written down and left to a handler of the project's - send Stalwart only the types wanted.
-
-Stalwart's webhook sends only the events listed with `eventsPolicy` "include". The failures of Stalwart's own
-delivery reports come too, their sender "<>".
+`BOUNCES` - `delivery.dsn-perm-fail`, the one event a permanent failure always is, one per recipient and the only one
+holding the reply's enhanced status - is read as a bounce. A refusal also sends `delivery.rcpt-to-rejected`,
+`-mail-from-rejected` or `-message-rejected`, without its enhanced status, and a temporary one only those: leave
+them out of the webhook's events. Stalwart's webhook sends only the events listed with `eventsPolicy` "include". The
+failures of Stalwart's own delivery reports come too, their sender "<>".
 """
 
 import logging
 import re
 from datetime import datetime
 
-from isik.django.apps.inbound.choices import PayloadKept
-from isik.django.apps.inbound.sources import BodySignature, content_id, declare_source, handles
-from isik.django.bounces import Bounce, BounceStage, email_bounced
+from isik.django.bounces import Bounce, BounceStage
 
 
 logger = logging.getLogger(__name__)
@@ -47,37 +37,11 @@ STAGES = {"RCPT TO": BounceStage.RCPT_TO, "MAIL FROM": BounceStage.MAIL_FROM, "D
 DNS_FAILED = "DNS lookup failed: "
 
 
-def declare_stalwart_source(
-    name, *, secrets, header="X-Signature", partition=None, payload_kept=PayloadKept.WITH_THE_EVENT
-):
-    """
-    Declares Stalwart's webhooks the source `name` (`declare_source()`), verified by `secrets(request)` - the
-    webhook's signature key - and handling its `BOUNCES`. Returns the `Source`.
-    """
-    source = declare_source(
-        name,
-        verifier=BodySignature(header=header, secrets=secrets, encoding="base64"),
-        events=lambda request, payload: payload["events"],
-        event_id=lambda request, event: content_id(event, leaving_out=("id",)),
-        event_type=lambda request, event: event["type"],
-        partition=partition,
-        payload_kept=payload_kept,
-    )
-    handles(name, *BOUNCES)(bounced)
-    return source
-
-
-def bounced(event):
-    """A Stalwart bounce event's handler: sends `email_bounced` for each of its bounces."""
-    for bounce in bounces_of(event.payload):
-        email_bounced.send(sender=bounced, bounce=bounce)
-
-
 def bounces_of(event):
     """
-    The bounce a Stalwart event - one of `{"events": [...]}` - is: a permanent failure for one recipient, a server's
-    refusal at its stage, or a domain no lookup found (5.1.2; 5.1.10 for a null MX). Empty for any other event, and
-    for a failure written in a form not read here, which is logged.
+    The bounce a Stalwart event - one of `{"events": [...]}` - reports: a permanent failure for one recipient, a
+    server's refusal at its stage, or a domain no lookup found (5.1.2; 5.1.10 for a null MX). Empty for any other
+    event, and for a failure written in a form not read here, which is logged.
     """
     if event.get("type") not in BOUNCES:
         return []
@@ -105,5 +69,6 @@ def bounces_of(event):
             when=datetime.fromisoformat(event["createdAt"]),
             sender=data.get("from"),
             hostname=data.get("hostname"),
+            reported=True,
         )
     ]

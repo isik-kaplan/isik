@@ -14,7 +14,7 @@ and the project points `ISIK_NOTIFICATIONS_SUBSCRIPTION_MODEL` at it.
 """
 
 import pgtrigger
-from django.core.validators import URLValidator
+from django.core.validators import MinValueValidator, URLValidator
 from django.db import models
 from django.db.models.signals import class_prepared
 
@@ -24,6 +24,7 @@ from isik.django.apps.common.db.models import DatabaseTimestampsModel, UUIDPrima
 from isik.django.apps.notifications.channels import Channel
 from isik.django.apps.notifications.choices import Platform, PushEnvironment
 from isik.django.apps.notifications.triggers import VariantGuard
+from isik.django.apps.notifications.versions import current_version
 
 
 WEBHOOK_SCHEMES = ("http", "https")
@@ -235,6 +236,16 @@ class AbstractEndpoint(UUIDPrimaryKeyModel, DatabaseTimestampsModel):
         help_text=gettext_lazy("When it was parked for failing - nothing is sent to it until it's unparked."),
         db_comment="When it was parked for failing, or null. Nothing is sent to a parked endpoint.",
         verbose_name=gettext_lazy("parked at"),
+    )
+    # A new endpoint starts on the current version; one there before versions were is on 1, whatever's declared
+    # by the time the column is added.
+    version = models.PositiveIntegerField(
+        default=current_version,
+        db_default=1,
+        validators=[MinValueValidator(1)],
+        help_text=gettext_lazy("The webhook version its deliveries are shaped as."),
+        db_comment="The webhook version its deliveries are made at, until its owner moves it.",
+        verbose_name=gettext_lazy("version"),
     )
 
     class Meta:

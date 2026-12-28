@@ -64,7 +64,7 @@ msgstr ""
 msgid "%(area)s is missing %(keys)s."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:52
+#: isik/django/apps/inbound/checks.py:62
 #, python-format
 msgid "%(area)s sets one of PARTITIONS and IN_PARTITION - set both, or neither."
 msgstr ""
@@ -122,6 +122,11 @@ msgstr ""
 #: isik/django/apps/inbound/checks.py:37
 #, python-format
 msgid "%(area)s['BACKOFF'] is the seconds to wait after each failed attempt, such as (60, 300, 1800)."
+msgstr ""
+
+#: isik/django/apps/inbound/checks.py:55
+#, python-format
+msgid "%(area)s['BOUNCE_ADAPTER'] is %(named)r - a built-in adapter's name (%(built_in)s), the dotted path of a MailReports subclass, or None for no mail reports."
 msgstr ""
 
 #: isik/django/apps/accounts/checks.py:39
@@ -529,7 +534,7 @@ msgstr ""
 msgid "%(kind)s has no filter %(name)s."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:794
+#: isik/django/apps/notifications/checks.py:833
 #, python-format
 msgid "%(kind)s has no label - a client listing kinds can only show its name. Give it label=."
 msgstr ""
@@ -609,12 +614,12 @@ msgstr ""
 msgid "%(kind)s is sent on %(channel)s under %(policy)s, and ISIK['DJANGO']['NOTIFICATIONS']['CHANNEL_FORCED'] forces %(forced)s there - change the kind, or leave %(channel)s out of it."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:451
+#: isik/django/apps/notifications/drf.py:461
 #, python-format
 msgid "%(kind)s is sent to people you aren't among, so you can't choose whether you get it."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:799
+#: isik/django/apps/notifications/checks.py:838
 #, python-format
 msgid "%(kind)s is sent to the inbox with no message - its items read as data. Give it message=."
 msgstr ""
@@ -759,7 +764,7 @@ msgstr ""
 msgid "%(kind)s's push= and admin_may_set= go on the notifies() writing it, beside its other behavior."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:718
+#: isik/django/apps/notifications/checks.py:757
 #, python-format
 msgid "%(kind)s's snapshot carries %(field)s, which looks secret - the snapshot is copied into the ledger and every channel. Leave it out, or say why with sensitive={%(field)r: SensitiveSnapshotField(reason=...)}."
 msgstr ""
@@ -927,7 +932,7 @@ msgstr ""
 msgid "%(model)s is already registered to %(existing)s"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:771
+#: isik/django/apps/notifications/checks.py:810
 #, python-format
 msgid "%(model)s is keyed to the user model by %(keys)s, and ISIK['DJANGO']['NOTIFICATIONS']['ENDPOINT_OWNER_FIELD'] is unset - so every endpoint is sent every user's notices of its kinds. Set it to the owner's key, and each endpoint is sent only the notices whose audience holds its owner - one owned by an account no audience holds, an application's, is sent nothing. Or say why they're the deployment's with ENDPOINTS_SHARED=SharedEndpoints(reason=...)."
 msgstr ""
@@ -1854,12 +1859,12 @@ msgstr ""
 msgid "%(source)s isn't one of GRANT_SOURCES."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:78
+#: isik/django/apps/inbound/checks.py:88
 #, python-format
 msgid "%(source)s names a partition, and %(area)s sets no PARTITIONS and IN_PARTITION to enter it by."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:70
+#: isik/django/apps/inbound/checks.py:80
 #, python-format
 msgid "%(source)s names no partition, and %(area)s sets partitions - say which one a request is for with partition=, read before anything is written."
 msgstr ""
@@ -1869,17 +1874,17 @@ msgstr ""
 msgid "%(source)s's %(type)s events have a handler already."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:64
+#: isik/django/apps/inbound/checks.py:74
 #, python-format
 msgid "%(source)s's event_id is f(request, payload), or Unidentified(reason=...)."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:67
+#: isik/django/apps/inbound/checks.py:77
 #, python-format
 msgid "%(source)s's event_type is f(request, payload)."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:61
+#: isik/django/apps/inbound/checks.py:71
 #, python-format
 msgid "%(source)s's verifier has no verify(request)."
 msgstr ""
@@ -2105,7 +2110,7 @@ msgstr ""
 msgid "%(view)s declares %(guard)s but doesn't run field guards - add GuardedFieldsMixin (part of BaseModelViewSet)."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:761
+#: isik/django/apps/notifications/drf.py:771
 #, python-format
 msgid "%(view)s doesn't know whose endpoints a caller sees - set its owner_field, or override get_queryset()."
 msgstr ""
@@ -2130,7 +2135,7 @@ msgstr ""
 msgid "%(view)s refuses If-Match: * but lets a write through without If-Match, so a client that would send * leaves the header out instead - refusing * protects nothing unless If-Match is required."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:818
+#: isik/django/apps/notifications/checks.py:857
 #, python-format
 msgid "%(view)s scopes endpoints by %(field)r, and ISIK['DJANGO']['NOTIFICATIONS']['ENDPOINT_OWNER_FIELD'] is %(sending)r - set it to %(field)r, or each endpoint is sent notices its owner isn't told of."
 msgstr ""
@@ -2210,7 +2215,7 @@ msgstr ""
 msgid "%(viewset)s reads %(key)s from its address, which a reference's search has none of - a viewset under another's address is named by queryset(user) instead."
 msgstr ""
 
-#: isik/django/drf/viewsets/ordering.py:118
+#: isik/django/drf/viewsets/ordering.py:143
 #, python-format
 msgid "%(viewset)s sets declared_ordering but DeclaredOrderingFilter (or a subclass) is not in filter_backends - add it to REST_FRAMEWORK['DEFAULT_FILTER_BACKENDS'] or set filter_backends directly."
 msgstr ""
@@ -2220,7 +2225,7 @@ msgstr ""
 msgid "%(viewset)s sets filterset_fields/declared_filters but DjangoFilterBackend (or a subclass) is not in filter_backends - add it to REST_FRAMEWORK['DEFAULT_FILTER_BACKENDS'] or set filter_backends directly."
 msgstr ""
 
-#: isik/django/drf/viewsets/ordering.py:29
+#: isik/django/drf/viewsets/ordering.py:30
 #, python-format
 msgid "%(viewset)s sets ordering_fields but OrderingFilter (or a subclass) is not in filter_backends - add it to REST_FRAMEWORK['DEFAULT_FILTER_BACKENDS'] or set filter_backends directly."
 msgstr ""
@@ -2569,11 +2574,11 @@ msgstr ""
 msgid "A forced %(setting)s needs its source and its reason, and an unforced one has no forced value, source or reason."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:401
+#: isik/django/apps/notifications/audience/bases.py:412
 msgid "A forced subscription needs what it's forced to and its source, and an unforced one has neither, nor a reason."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:82
+#: isik/django/apps/inbound/checks.py:92
 #, python-format
 msgid "A handler takes %(source)s's events, and no source is called that."
 msgstr ""
@@ -2710,7 +2715,7 @@ msgstr ""
 msgid "A subclass of BaseSMSBackend sends one message to one number - send_one()."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:411
+#: isik/django/apps/notifications/audience/bases.py:422
 msgid "A subscription is the person's own choice or a force's, never neither."
 msgstr ""
 
@@ -2756,7 +2761,7 @@ msgstr ""
 msgid "A version is a whole number from 1 - 1, 2, 3 - not %(label)r."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:368
+#: isik/django/apps/notifications/audience/bases.py:379
 msgid "A web push subscription has its p256dh and auth keys."
 msgstr ""
 
@@ -2764,7 +2769,7 @@ msgstr ""
 msgid "A web push subscription's auth is a 16-byte secret, base64url."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:300
+#: isik/django/apps/notifications/audience/bases.py:311
 msgid "A web push subscription's authentication secret - its keys.auth."
 msgstr ""
 
@@ -2776,7 +2781,7 @@ msgstr ""
 msgid "A web push subscription's p256dh is an uncompressed P-256 public key, base64url."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:291
+#: isik/django/apps/notifications/audience/bases.py:302
 msgid "A web push subscription's public key - its keys.p256dh."
 msgstr ""
 
@@ -2959,7 +2964,7 @@ msgstr ""
 msgid "Cannot satisfy request range"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:750
+#: isik/django/apps/notifications/checks.py:789
 msgid "Celery runs tasks inline (task_always_eager) and a fan-out follows each write, so a webhook is sent inside the request or task that wrote its notice - an endpoint can hold it for ENDPOINT_TIMEOUT. Run a worker, or say why that's fine with SENDS_INLINE=SendsInline(reason=...)."
 msgstr ""
 
@@ -2974,6 +2979,11 @@ msgstr ""
 
 #: isik/django/apps/common/db/richtext/references.py:606
 msgid "Choice"
+msgstr ""
+
+#: isik/django/apps/notifications/drf.py:332
+#, python-format
+msgid "Choose a webhook version from %(oldest)s to %(current)s."
 msgstr ""
 
 #: isik/common/config/builder.py:141
@@ -3138,7 +3148,7 @@ msgstr ""
 msgid "Each channel the kind is declared on, and who gets it there: everyone its audience names, opted-out aside, only the opted-in, or no one."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:577
+#: isik/django/apps/notifications/drf.py:587
 msgid "Each channel, and what you get of it there - those it never goes out on too."
 msgstr ""
 
@@ -3341,7 +3351,7 @@ msgstr ""
 msgid "How long finished runs are kept, as staff chose - none for the declaration's."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:586
+#: isik/django/apps/notifications/bases.py:592
 msgid "How long it took, in milliseconds."
 msgstr ""
 
@@ -3353,7 +3363,7 @@ msgstr ""
 msgid "How many bookmarked it."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:228
+#: isik/django/apps/notifications/audience/bases.py:229
 msgid "How many deliveries in a row have failed."
 msgstr ""
 
@@ -3413,7 +3423,7 @@ msgstr ""
 #: isik/django/apps/notifications/bases.py:136
 #: isik/django/apps/notifications/bases.py:249
 #: isik/django/apps/notifications/bases.py:335
-#: isik/django/apps/notifications/bases.py:533
+#: isik/django/apps/notifications/bases.py:539
 #: isik/django/apps/sync/bases.py:55
 msgid "ID"
 msgstr ""
@@ -3646,6 +3656,11 @@ msgstr ""
 msgid "It shows attachments that don't exist: %(ids)s."
 msgstr ""
 
+#: isik/django/apps/notifications/channels/webhook.py:154
+#, python-format
+msgid "It was made at webhook version %(version)s, which is retired."
+msgstr ""
+
 #: isik/django/apps/exports/exporting.py:182
 msgid "It wasn't written within GIVE_UP_AFTER."
 msgstr ""
@@ -3672,7 +3687,7 @@ msgstr ""
 
 #: isik/django/apps/features/drf.py:116
 #: isik/django/apps/features/drf.py:271
-#: isik/django/apps/notifications/drf.py:566
+#: isik/django/apps/notifications/drf.py:576
 msgid "Its name, as a person reads it."
 msgstr ""
 
@@ -3696,7 +3711,7 @@ msgstr ""
 msgid "Its value - null where its source says where it comes from."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:568
+#: isik/django/apps/notifications/drf.py:578
 msgid "Its variants, if any."
 msgstr ""
 
@@ -3876,7 +3891,7 @@ msgstr ""
 msgid "Nothing matches the given URI"
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:735
+#: isik/django/apps/notifications/checks.py:774
 msgid "Nothing starts a fan-out, so no notice is ever sent: merge_beat_schedule() into the Celery app, run isik's scheduler, add FanOutAfterWritesMiddleware, set FAN_OUT_AFTER_TASKS, or - when a cron runs it - say so with FAN_OUT_BY=ScheduledElsewhere(reason=...)."
 msgstr ""
 
@@ -4282,11 +4297,11 @@ msgstr ""
 msgid "See isik.django.apps.features."
 msgstr ""
 
-#: isik/django/apps/inbound/checks.py:89
+#: isik/django/apps/inbound/checks.py:99
 msgid "See isik.django.apps.inbound."
 msgstr ""
 
-#: isik/django/apps/notifications/checks.py:831
+#: isik/django/apps/notifications/checks.py:870
 msgid "See isik.django.apps.notifications."
 msgstr ""
 
@@ -4571,7 +4586,7 @@ msgstr ""
 msgid "The ETag the response was sent with."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:566
+#: isik/django/apps/notifications/bases.py:572
 msgid "The HTTP status that came back, or none."
 msgstr ""
 
@@ -4583,11 +4598,11 @@ msgstr ""
 msgid "The REST error body, with any other."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:462
+#: isik/django/apps/notifications/bases.py:468
 msgid "The address it's sent to."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:317
+#: isik/django/apps/notifications/audience/bases.py:328
 msgid "The app's bundle identifier, where it isn't the project's one."
 msgstr ""
 
@@ -4607,7 +4622,7 @@ msgstr ""
 msgid "The attachment's name."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:531
+#: isik/django/apps/notifications/bases.py:537
 msgid "The attempt's own identifier."
 msgstr ""
 
@@ -4682,7 +4697,7 @@ msgstr ""
 msgid "The default EMAIL_SENDER renders its templates with Django's template backend, which TEMPLATES doesn't include - add it, or set EMAIL_SENDER to a sender of your own."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:172
+#: isik/django/apps/notifications/audience/bases.py:173
 msgid "The delivery that put it here."
 msgstr ""
 
@@ -4690,7 +4705,7 @@ msgstr ""
 msgid "The delivery this is the target of."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:539
+#: isik/django/apps/notifications/bases.py:545
 msgid "The delivery tried."
 msgstr ""
 
@@ -4706,7 +4721,7 @@ msgstr ""
 msgid "The device was forgotten."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:509
+#: isik/django/apps/notifications/bases.py:515
 msgid "The device's primary key."
 msgstr ""
 
@@ -4718,16 +4733,16 @@ msgstr ""
 msgid "The effect's name, as a person reads it."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:168
+#: isik/django/apps/notifications/channels/webhook.py:187
 #, python-format
 msgid "The endpoint answered %(status)s."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:121
+#: isik/django/apps/notifications/channels/webhook.py:133
 msgid "The endpoint is inactive."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:123
+#: isik/django/apps/notifications/channels/webhook.py:135
 msgid "The endpoint is parked - unpark it first."
 msgstr ""
 
@@ -4747,11 +4762,11 @@ msgstr ""
 msgid "The endpoint is refused: it resolves to an address that isn't public."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:119
+#: isik/django/apps/notifications/channels/webhook.py:131
 msgid "The endpoint no longer exists."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:87
+#: isik/django/apps/notifications/channels/webhook.py:95
 #, python-format
 msgid "The endpoint took longer than %(seconds)s seconds to answer."
 msgstr ""
@@ -4760,7 +4775,7 @@ msgstr ""
 msgid "The endpoint wanting the kind."
 msgstr ""
 
-#: isik/django/apps/notifications/channels/webhook.py:139
+#: isik/django/apps/notifications/channels/webhook.py:158
 msgid "The endpoint's URL isn't http or https."
 msgstr ""
 
@@ -4850,7 +4865,7 @@ msgstr ""
 msgid "The force source that forced it, while forced."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:105
+#: isik/django/apps/notifications/audience/bases.py:106
 msgid "The force source that forced it, while it's forced."
 msgstr ""
 
@@ -4866,7 +4881,7 @@ msgstr ""
 msgid "The history context of the change - who made it, and from where."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:152
+#: isik/django/apps/notifications/audience/bases.py:153
 msgid "The history context the notice kept, beside who acted."
 msgstr ""
 
@@ -4882,7 +4897,7 @@ msgstr ""
 msgid "The kind of reference."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:565
+#: isik/django/apps/notifications/drf.py:575
 msgid "The kind's name - the key everything else names it by."
 msgstr ""
 
@@ -4890,7 +4905,7 @@ msgstr ""
 msgid "The kind's name, as its declaration gives it."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:38
+#: isik/django/apps/notifications/audience/bases.py:39
 msgid "The kind's one variant this is for, or none for every one."
 msgstr ""
 
@@ -4947,7 +4962,7 @@ msgstr ""
 msgid "The model label of the row it happened to, or none."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:129
+#: isik/django/apps/notifications/audience/bases.py:130
 msgid "The model label of the row it's about, or none."
 msgstr ""
 
@@ -4988,7 +5003,11 @@ msgstr ""
 msgid "The notice's own identifier."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:55
+#: isik/django/apps/notifications/drf.py:844
+msgid "The oldest version an endpoint may be on."
+msgstr ""
+
+#: isik/django/apps/notifications/audience/bases.py:56
 msgid "The one channel this is for, or none for every channel the kind leaves to you."
 msgstr ""
 
@@ -5038,7 +5057,7 @@ msgstr ""
 msgid "The primary key of the row it happened to, or none."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:137
+#: isik/django/apps/notifications/audience/bases.py:138
 msgid "The primary key of the row it's about, or none."
 msgstr ""
 
@@ -5179,11 +5198,11 @@ msgstr ""
 msgid "The scope the row was in before it moved, when it moved."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:216
+#: isik/django/apps/notifications/audience/bases.py:217
 msgid "The secret being rotated out - deliveries are signed with it too until it's cleared."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:208
+#: isik/django/apps/notifications/audience/bases.py:209
 msgid "The secret every delivery is signed with."
 msgstr ""
 
@@ -5203,7 +5222,7 @@ msgstr ""
 msgid "The server is unwilling to process the request because its header fields are too large"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:274
+#: isik/django/apps/notifications/audience/bases.py:285
 msgid "The service its pushes go through - apns, fcm or web."
 msgstr ""
 
@@ -5287,7 +5306,7 @@ msgstr ""
 msgid "The text as it was sent."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:280
+#: isik/django/apps/notifications/audience/bases.py:291
 msgid "The token its push service gave the app on it - a browser's, its subscription's endpoint."
 msgstr ""
 
@@ -5312,15 +5331,15 @@ msgstr ""
 msgid "The user it's for."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:470
+#: isik/django/apps/notifications/bases.py:476
 msgid "The user the address belongs to, or none."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:515
+#: isik/django/apps/notifications/bases.py:521
 msgid "The user the device is theirs."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:494
+#: isik/django/apps/notifications/bases.py:500
 msgid "The user whose inbox it lands in."
 msgstr ""
 
@@ -5338,12 +5357,16 @@ msgstr ""
 msgid "The variable %(name)s's value is a function of the row - returns(%(value)r) for a fixed one."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:555
+#: isik/django/apps/notifications/drf.py:565
 msgid "The variants staff forced for you here, one by one."
 msgstr ""
 
 #: isik/django/apps/notifications/bases.py:97
 msgid "The variants the kind declares - the only ones a notice or subscription may name."
+msgstr ""
+
+#: isik/django/apps/notifications/drf.py:843
+msgid "The version a new endpoint starts on."
 msgstr ""
 
 #: isik/django/apps/documents/bases.py:203
@@ -5360,6 +5383,14 @@ msgstr ""
 
 #: isik/django/apps/notifications/checks.py:122
 msgid "The webhook channel signs with X-<PROJECT_NAME>-Signature - set ISIK['DJANGO']['NOTIFICATIONS']['PROJECT_NAME'], or name the header in SIGNATURE['header']."
+msgstr ""
+
+#: isik/django/apps/notifications/bases.py:453
+msgid "The webhook version it's sent at - its endpoint's when it was made."
+msgstr ""
+
+#: isik/django/apps/notifications/audience/bases.py:246
+msgid "The webhook version its deliveries are shaped as."
 msgstr ""
 
 #: isik/django/apps/exports/bases.py:73
@@ -5455,7 +5486,7 @@ msgid "This run's input is hidden, so it can't be run again."
 msgstr ""
 
 #: isik/django/apps/notifications/audience/helpers.py:86
-#: isik/django/apps/notifications/drf.py:471
+#: isik/django/apps/notifications/drf.py:481
 msgid "This subscription is forced by staff, so it can't be changed."
 msgstr ""
 
@@ -5580,6 +5611,41 @@ msgstr ""
 msgid "Web Push"
 msgstr ""
 
+#: isik/django/apps/notifications/checks.py:734
+#, python-format
+msgid "Webhook version %(version)s changes no kind."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:730
+#, python-format
+msgid "Webhook version %(version)s is declared - version 1 is the shape before any change."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:714
+#, python-format
+msgid "Webhook version %(version)s is declared more than once."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:723
+#, python-format
+msgid "Webhook version %(version)s isn't declared, so nothing steps a delivery down through it."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:743
+#, python-format
+msgid "Webhook version %(version)s steps %(kind)s down with %(step)r, which isn't a function."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:738
+#, python-format
+msgid "Webhook version %(version)s steps %(kind)s down, and no kind is declared by that name."
+msgstr ""
+
+#: isik/django/apps/notifications/checks.py:718
+#, python-format
+msgid "Webhook versions are retired below %(oldest)s, and the current one is %(current)s."
+msgstr ""
+
 #: isik/django/apps/common/forcing.py:94
 #, python-format
 msgid "What %(source)s forced can only be lifted by it, not by staff."
@@ -5601,7 +5667,7 @@ msgstr ""
 msgid "What asked for its next attempt, when it wasn't the send task."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:559
+#: isik/django/apps/notifications/bases.py:565
 msgid "What came back, redacted and cut short."
 msgstr ""
 
@@ -5665,7 +5731,7 @@ msgstr ""
 msgid "What it was started from."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:567
+#: isik/django/apps/notifications/drf.py:577
 msgid "What it's about."
 msgstr ""
 
@@ -5677,7 +5743,7 @@ msgstr ""
 msgid "What it's forced to, while forced."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:97
+#: isik/django/apps/notifications/audience/bases.py:98
 msgid "What it's forced to, while it's forced."
 msgstr ""
 
@@ -5693,7 +5759,7 @@ msgstr ""
 msgid "What its last run raised: its class and message."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:479
+#: isik/django/apps/notifications/bases.py:485
 msgid "What its sender named a recorded email by, across its tries - or none."
 msgstr ""
 
@@ -5721,7 +5787,7 @@ msgstr ""
 msgid "What shows it - in a detail alone."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:552
+#: isik/django/apps/notifications/drf.py:562
 msgid "What staff forced it to for you here, every variant - else none."
 msgstr ""
 
@@ -5738,7 +5804,7 @@ msgstr ""
 msgid "What staff see it as."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:592
+#: isik/django/apps/notifications/bases.py:598
 msgid "What started it - the send task, the reaper, or someone by hand."
 msgstr ""
 
@@ -5750,7 +5816,7 @@ msgstr ""
 msgid "What the history context said that the project keeps on its notices."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:159
+#: isik/django/apps/notifications/audience/bases.py:160
 msgid "What the notice carried."
 msgstr ""
 
@@ -5774,7 +5840,7 @@ msgstr ""
 msgid "What to show."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:552
+#: isik/django/apps/notifications/bases.py:558
 msgid "What was sent, redacted."
 msgstr ""
 
@@ -5813,7 +5879,7 @@ msgstr ""
 msgid "When beat last sent it on its schedule."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:583
+#: isik/django/apps/notifications/bases.py:589
 msgid "When it began."
 msgstr ""
 
@@ -5835,7 +5901,7 @@ msgstr ""
 msgid "When it happened."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:178
+#: isik/django/apps/notifications/audience/bases.py:179
 msgid "When it landed."
 msgstr ""
 
@@ -5855,7 +5921,7 @@ msgstr ""
 msgid "When it was granted."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:235
+#: isik/django/apps/notifications/audience/bases.py:236
 msgid "When it was parked for failing - nothing is sent to it until it's unparked."
 msgstr ""
 
@@ -5945,7 +6011,7 @@ msgstr ""
 msgid "When the account is deleted, while its deletion is pending."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:330
+#: isik/django/apps/notifications/audience/bases.py:341
 msgid "When the app on it last registered."
 msgstr ""
 
@@ -5985,11 +6051,11 @@ msgstr ""
 msgid "When the store's last event about it happened."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:166
+#: isik/django/apps/notifications/audience/bases.py:167
 msgid "When the user read it."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:202
+#: isik/django/apps/notifications/audience/bases.py:203
 msgid "Where deliveries are POSTed."
 msgstr ""
 
@@ -6039,7 +6105,7 @@ msgstr ""
 msgid "Whether a run's file is kept forever, as staff chose."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:222
+#: isik/django/apps/notifications/audience/bases.py:223
 msgid "Whether deliveries are sent to it."
 msgstr ""
 
@@ -6059,7 +6125,7 @@ msgstr ""
 msgid "Whether it takes several values."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:578
+#: isik/django/apps/notifications/bases.py:584
 msgid "Whether it went through."
 msgstr ""
 
@@ -6095,7 +6161,7 @@ msgstr ""
 msgid "Whether people who agreed to an earlier version agree to it again."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:323
+#: isik/django/apps/notifications/audience/bases.py:334
 msgid "Whether pushes are sent to it."
 msgstr ""
 
@@ -6103,11 +6169,11 @@ msgstr ""
 msgid "Whether staff asked for it, not the person."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:550
+#: isik/django/apps/notifications/drf.py:560
 msgid "Whether staff forced it for you here, every variant."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:90
+#: isik/django/apps/notifications/audience/bases.py:91
 msgid "Whether staff forced it, so the person can't change it."
 msgstr ""
 
@@ -6127,7 +6193,7 @@ msgstr ""
 msgid "Whether the period it's in is a free trial."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:84
+#: isik/django/apps/notifications/audience/bases.py:85
 msgid "Whether the person chose this themselves, or only staff forced it."
 msgstr ""
 
@@ -6147,19 +6213,19 @@ msgstr ""
 msgid "Whether the task is paused."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:61
+#: isik/django/apps/notifications/audience/bases.py:62
 msgid "Whether the user gets the kind."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:571
+#: isik/django/apps/notifications/drf.py:581
 msgid "Whether you could ever get it - false: it's sent to people you aren't among; null: that can't be told."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:548
+#: isik/django/apps/notifications/drf.py:558
 msgid "Whether you get each variant of it here now."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:545
+#: isik/django/apps/notifications/drf.py:555
 msgid "Whether you get it here now, every variant - forced, your own choice, or its policy."
 msgstr ""
 
@@ -6167,11 +6233,11 @@ msgstr ""
 msgid "Whether you may change it."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:543
+#: isik/django/apps/notifications/drf.py:553
 msgid "Whether you may turn it on or off here."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:309
+#: isik/django/apps/notifications/audience/bases.py:320
 msgid "Which APNs issued its token - sandbox for a development build."
 msgstr ""
 
@@ -6183,7 +6249,7 @@ msgstr ""
 msgid "Which runs are kept, as staff chose - none for the declaration's."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:545
+#: isik/django/apps/notifications/bases.py:551
 msgid "Which try it was, from 1."
 msgstr ""
 
@@ -6195,7 +6261,7 @@ msgstr ""
 msgid "Who acted as them, where somebody did."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:145
+#: isik/django/apps/notifications/audience/bases.py:146
 msgid "Who acted, as the notice recorded them, or none."
 msgstr ""
 
@@ -6211,7 +6277,7 @@ msgstr ""
 msgid "Who cast this vote."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:541
+#: isik/django/apps/notifications/drf.py:551
 msgid "Who gets it here by default - never: it isn't available on this channel."
 msgstr ""
 
@@ -6264,11 +6330,11 @@ msgstr ""
 msgid "Why it failed, briefly."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:573
+#: isik/django/apps/notifications/bases.py:579
 msgid "Why it failed, or nothing."
 msgstr ""
 
-#: isik/django/apps/notifications/drf.py:558
+#: isik/django/apps/notifications/drf.py:568
 msgid "Why it was forced here, if you may read it."
 msgstr ""
 
@@ -6280,7 +6346,7 @@ msgstr ""
 msgid "Why it was forced, while forced."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:112
+#: isik/django/apps/notifications/audience/bases.py:113
 msgid "Why it was forced, while it's forced."
 msgstr ""
 
@@ -6464,12 +6530,12 @@ msgstr ""
 msgid "active"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:147
+#: isik/django/apps/notifications/audience/bases.py:148
 #: isik/django/apps/notifications/bases.py:199
 msgid "actor id"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:464
+#: isik/django/apps/notifications/bases.py:470
 msgid "address"
 msgstr ""
 
@@ -6489,7 +6555,7 @@ msgstr ""
 msgid "an atomic group"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:319
+#: isik/django/apps/notifications/audience/bases.py:330
 msgid "app id"
 msgstr ""
 
@@ -6532,7 +6598,7 @@ msgstr ""
 msgid "attempt count"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:547
+#: isik/django/apps/notifications/bases.py:553
 msgid "attempt no"
 msgstr ""
 
@@ -6545,7 +6611,7 @@ msgstr ""
 msgid "attempts before run"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:303
+#: isik/django/apps/notifications/audience/bases.py:314
 msgid "auth"
 msgstr ""
 
@@ -6588,7 +6654,7 @@ msgstr ""
 msgid "change"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:57
+#: isik/django/apps/notifications/audience/bases.py:58
 #: isik/django/apps/notifications/bases.py:350
 msgid "channel"
 msgstr ""
@@ -6597,7 +6663,7 @@ msgstr ""
 msgid "channels"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:86
+#: isik/django/apps/notifications/audience/bases.py:87
 msgid "chosen"
 msgstr ""
 
@@ -6617,7 +6683,7 @@ msgstr ""
 msgid "column"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:230
+#: isik/django/apps/notifications/audience/bases.py:231
 msgid "consecutive failures"
 msgstr ""
 
@@ -6629,7 +6695,7 @@ msgstr ""
 msgid "content type"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:154
+#: isik/django/apps/notifications/audience/bases.py:155
 #: isik/django/apps/notifications/bases.py:206
 msgid "context"
 msgstr ""
@@ -6646,7 +6712,7 @@ msgstr ""
 #: isik/django/apps/exports/bases.py:89
 #: isik/django/apps/features/bases.py:58
 #: isik/django/apps/features/bases.py:143
-#: isik/django/apps/notifications/audience/bases.py:180
+#: isik/django/apps/notifications/audience/bases.py:181
 #: isik/django/apps/notifications/bases.py:418
 #: isik/django/apps/sync/bases.py:119
 msgid "created at"
@@ -6677,7 +6743,7 @@ msgid "deliveries"
 msgstr ""
 
 #: isik/django/apps/notifications/bases.py:435
-#: isik/django/apps/notifications/bases.py:541
+#: isik/django/apps/notifications/bases.py:547
 #: isik/django/apps/notifications/models.py:58
 msgid "delivery"
 msgstr ""
@@ -6690,7 +6756,7 @@ msgstr ""
 msgid "delivery attempts"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:174
+#: isik/django/apps/notifications/audience/bases.py:175
 msgid "delivery id"
 msgstr ""
 
@@ -6698,7 +6764,7 @@ msgstr ""
 msgid "device"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:511
+#: isik/django/apps/notifications/bases.py:517
 msgid "device id"
 msgstr ""
 
@@ -6745,7 +6811,7 @@ msgstr ""
 msgid "documents"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:588
+#: isik/django/apps/notifications/bases.py:594
 msgid "duration ms"
 msgstr ""
 
@@ -6761,7 +6827,7 @@ msgstr ""
 msgid "empty"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:63
+#: isik/django/apps/notifications/audience/bases.py:64
 msgid "enabled"
 msgstr ""
 
@@ -6791,12 +6857,12 @@ msgstr ""
 msgid "env= takes the variable's full name, or NoEnv(reason=...), not %(value)r."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:311
+#: isik/django/apps/notifications/audience/bases.py:322
 msgid "environment"
 msgstr ""
 
 #: isik/django/apps/exports/bases.py:83
-#: isik/django/apps/notifications/bases.py:575
+#: isik/django/apps/notifications/bases.py:581
 #: isik/django/apps/tasks/bases.py:264
 msgid "error"
 msgstr ""
@@ -6926,19 +6992,19 @@ msgstr ""
 msgid "for as long as the event is kept"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:92
+#: isik/django/apps/notifications/audience/bases.py:93
 msgid "forced"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:99
+#: isik/django/apps/notifications/audience/bases.py:100
 msgid "forced enabled"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:114
+#: isik/django/apps/notifications/audience/bases.py:115
 msgid "forced reason"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:107
+#: isik/django/apps/notifications/audience/bases.py:108
 msgid "forced source"
 msgstr ""
 
@@ -7075,8 +7141,8 @@ msgstr ""
 msgid "input hidden"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:224
-#: isik/django/apps/notifications/audience/bases.py:325
+#: isik/django/apps/notifications/audience/bases.py:225
+#: isik/django/apps/notifications/audience/bases.py:336
 msgid "is active"
 msgstr ""
 
@@ -7201,7 +7267,7 @@ msgstr ""
 msgid "last run at"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:332
+#: isik/django/apps/notifications/audience/bases.py:343
 msgid "last seen at"
 msgstr ""
 
@@ -7375,7 +7441,7 @@ msgstr ""
 msgid "options()'s errors= takes an ErrorStyle, not %(value)r."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:294
+#: isik/django/apps/notifications/audience/bases.py:305
 msgid "p256dh"
 msgstr ""
 
@@ -7383,7 +7449,7 @@ msgstr ""
 msgid "parent task id"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:237
+#: isik/django/apps/notifications/audience/bases.py:238
 msgid "parked at"
 msgstr ""
 
@@ -7407,7 +7473,7 @@ msgid "paused"
 msgstr ""
 
 #: isik/django/apps/inbound/bases.py:72
-#: isik/django/apps/notifications/audience/bases.py:161
+#: isik/django/apps/notifications/audience/bases.py:162
 msgid "payload"
 msgstr ""
 
@@ -7445,7 +7511,7 @@ msgstr ""
 msgid "plain_views() answers True, False or a reason, not %(verdict)r for %(route)s."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:276
+#: isik/django/apps/notifications/audience/bases.py:287
 msgid "platform"
 msgstr ""
 
@@ -7522,7 +7588,7 @@ msgstr ""
 msgid "ranked() ranks by a votes() attachment, not %(field)r"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:168
+#: isik/django/apps/notifications/audience/bases.py:169
 msgid "read at"
 msgstr ""
 
@@ -7538,7 +7604,7 @@ msgstr ""
 msgid "received at"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:481
+#: isik/django/apps/notifications/bases.py:487
 msgid "record key"
 msgstr ""
 
@@ -7623,7 +7689,7 @@ msgstr ""
 msgid "replace"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:554
+#: isik/django/apps/notifications/bases.py:560
 msgid "request"
 msgstr ""
 
@@ -7643,7 +7709,7 @@ msgstr ""
 msgid "reset"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:561
+#: isik/django/apps/notifications/bases.py:567
 msgid "response"
 msgstr ""
 
@@ -7712,11 +7778,11 @@ msgstr ""
 msgid "scope revoked"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:210
+#: isik/django/apps/notifications/audience/bases.py:211
 msgid "secret"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:218
+#: isik/django/apps/notifications/audience/bases.py:219
 msgid "secret previous"
 msgstr ""
 
@@ -7777,7 +7843,7 @@ msgid "started"
 msgstr ""
 
 #: isik/django/apps/exports/bases.py:96
-#: isik/django/apps/notifications/bases.py:583
+#: isik/django/apps/notifications/bases.py:589
 #: isik/django/apps/tasks/bases.py:350
 msgid "started at"
 msgstr ""
@@ -7801,7 +7867,7 @@ msgstr ""
 msgid "status"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:568
+#: isik/django/apps/notifications/bases.py:574
 msgid "status code"
 msgstr ""
 
@@ -7809,12 +7875,12 @@ msgstr ""
 msgid "storage"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:139
+#: isik/django/apps/notifications/audience/bases.py:140
 #: isik/django/apps/notifications/bases.py:169
 msgid "subject id"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:131
+#: isik/django/apps/notifications/audience/bases.py:132
 #: isik/django/apps/notifications/bases.py:161
 msgid "subject label"
 msgstr ""
@@ -7831,7 +7897,7 @@ msgstr ""
 msgid "subscriptions"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:580
+#: isik/django/apps/notifications/bases.py:586
 msgid "succeeded"
 msgstr ""
 
@@ -7934,7 +8000,7 @@ msgstr ""
 msgid "title"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:285
+#: isik/django/apps/notifications/audience/bases.py:296
 msgid "token"
 msgstr ""
 
@@ -7965,7 +8031,7 @@ msgstr ""
 msgid "transitions= names %(values)s, which the field neither offers nor retires."
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:594
+#: isik/django/apps/notifications/bases.py:600
 msgid "triggered by"
 msgstr ""
 
@@ -8014,7 +8080,7 @@ msgstr ""
 msgid "updated at"
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:204
+#: isik/django/apps/notifications/audience/bases.py:205
 msgid "url"
 msgstr ""
 
@@ -8024,9 +8090,9 @@ msgstr ""
 msgid "user"
 msgstr ""
 
-#: isik/django/apps/notifications/bases.py:472
-#: isik/django/apps/notifications/bases.py:496
-#: isik/django/apps/notifications/bases.py:517
+#: isik/django/apps/notifications/bases.py:478
+#: isik/django/apps/notifications/bases.py:502
+#: isik/django/apps/notifications/bases.py:523
 msgid "user id"
 msgstr ""
 
@@ -8040,7 +8106,7 @@ msgstr ""
 msgid "validate_inputs() was given validators for parameters %(func)r doesn't have: %(unknown)s."
 msgstr ""
 
-#: isik/django/apps/notifications/audience/bases.py:37
+#: isik/django/apps/notifications/audience/bases.py:38
 #: isik/django/apps/notifications/bases.py:153
 msgid "variant"
 msgstr ""
@@ -8050,6 +8116,8 @@ msgid "variants"
 msgstr ""
 
 #: isik/django/apps/documents/bases.py:205
+#: isik/django/apps/notifications/audience/bases.py:248
+#: isik/django/apps/notifications/bases.py:455
 msgid "version"
 msgstr ""
 

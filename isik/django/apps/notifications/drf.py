@@ -41,7 +41,7 @@ from isik.common.utils.exemptions import makes_own_exemptions
 from isik.django.apps.common.db.models import touch_rows
 from isik.django.apps.common.forcing import force_sources
 from isik.django.apps.idempotency.drf import IdempotencyMixin, NoIdempotencyKey, NoReplay
-from isik.django.apps.notifications import conf
+from isik.django.apps.notifications import conf, versions
 from isik.django.apps.notifications.audience.helpers import (
     DeviceRefused,
     SubscriptionRefused,
@@ -298,6 +298,7 @@ def endpoint_serializer(model):
                 "inert_kinds",
                 "consecutive_failures",
                 "parked_at",
+                "version",
                 "secret",
                 "updated_at",
             ]
@@ -323,6 +324,15 @@ def endpoint_serializer(model):
                 if not sent_on_webhook(channels)
             ]
             return data
+
+        def validate_version(self, version):
+            oldest, current = versions.oldest_version(), versions.current_version()
+            if not oldest <= version <= current:
+                raise ValidationError(
+                    _("Choose a webhook version from %(oldest)s to %(current)s.")
+                    % {"oldest": oldest, "current": current}
+                )
+            return version
 
         def validate_kinds(self, wanted):
             problem = kinds_problem(wanted)
@@ -825,6 +835,38 @@ class EndpointViewSet(
         endpoint.secret_previous = None
         endpoint.save()
         return self._answer(endpoint)
+
+    @extend_schema(
+        responses=inline_serializer(
+            "WebhookVersions",
+            {
+                "current": serializers.IntegerField(help_text=gettext_lazy("The version a new endpoint starts on.")),
+                "oldest": serializers.IntegerField(help_text=gettext_lazy("The oldest version an endpoint may be on.")),
+                "changes": inline_serializer(
+                    "WebhookVersionChange",
+                    {
+                        "version": serializers.IntegerField(),
+                        "note": serializers.CharField(),
+                        "kinds": serializers.ListField(child=serializers.CharField()),
+                    },
+                    many=True,
+                ),
+            },
+        )
+    )
+    @action(detail=False, methods=["get"])
+    def versions(self, request, *args, **kwargs):
+        """
+        The webhook versions an endpoint may be on, and what each one changed from the version before - the kinds
+        whose data it reshaped.
+        """
+        oldest = versions.oldest_version()
+        changes = [
+            {"version": change.version, "note": str(change.note), "kinds": sorted(change.down)}
+            for change in versions.changes()
+            if change.version > oldest
+        ]
+        return Response({"current": versions.current_version(), "oldest": oldest, "changes": changes})
 
     @extend_schema(request=None)
     @action(detail=True, methods=["post"])

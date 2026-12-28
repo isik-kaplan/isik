@@ -139,6 +139,8 @@ ISIK = {
         "ATTACHMENTS": {"LIBRARIES": "tests.testapp.libraries"},
         "INBOUND": {
             "SOURCES": "tests.testapp.inbound_sources",
+            "BOUNCE_ADAPTER": "stalwart",
+            "BOUNCE_WEBHOOK_KEY": "stalwart-test-key",
             "BACKOFF": (60, 300),
             "STRANDED_AFTER": timedelta(minutes=10),
         },

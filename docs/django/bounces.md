@@ -2,7 +2,9 @@
 
 `isik.django.bounces`: an email a mail server refused, as one type wherever it's learned - an SMTP reply while
 sending (the [email channel](apps/notifications/channels.md#email) and `record_email()`), or a report a mail server
-sends after (a provider's adapter, such as [Stalwart's](apps/inbound/README.md#stalwart)).
+sends after ([mail reports](apps/inbound/README.md#mail-reports), read by an adapter such as Stalwart's). A report's
+bounce is `reported`: it's of an email the server took, and maybe of another app's through the same server - tell
+whether it's of one you sent before counting it.
 
 ```python
 from django.dispatch import receiver

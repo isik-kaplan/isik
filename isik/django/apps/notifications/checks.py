@@ -24,7 +24,7 @@ from django.template.loader import get_template
 from isik._internal.reasons import require_exemption
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.checks import Check, CheckOption, isik_check
-from isik.django.apps.notifications import bases, conf, exemptions, hooks, swapping
+from isik.django.apps.notifications import bases, conf, exemptions, hooks, swapping, versions
 from isik.django.apps.notifications import kinds as declarations
 from isik.django.apps.notifications.audience.bases import AbstractForceableSubscription
 from isik.django.apps.notifications.audience.swapping import DEFAULTS as AUDIENCE_DEFAULTS
@@ -707,9 +707,48 @@ def unmirrored_problems(databases):
     ]
 
 
+def version_problems():
+    """Where the declared webhook versions can't be sent: a repeat or a gap, or a step down nothing can take."""
+    problems, declared = [], [change.version for change in versions.declared]
+    for version in sorted({version for version in declared if declared.count(version) > 1}):
+        problems.append(_("Webhook version %(version)s is declared more than once.") % {"version": version})
+    oldest, current = versions.oldest_version(), versions.current_version()
+    if not 1 <= oldest <= current:
+        problems.append(
+            _("Webhook versions are retired below %(oldest)s, and the current one is %(current)s.")
+            % {"oldest": oldest, "current": current}
+        )
+    for version in sorted(set(range(max(oldest, 1) + 1, current + 1)) - set(declared)):
+        problems.append(
+            _("Webhook version %(version)s isn't declared, so nothing steps a delivery down through it.")
+            % {"version": version}
+        )
+    known = declarations.kinds()
+    for change in versions.changes():
+        if change.version < 2:
+            problems.append(
+                _("Webhook version %(version)s is declared - version 1 is the shape before any change.")
+                % {"version": change.version}
+            )
+        if not change.down:
+            problems.append(_("Webhook version %(version)s changes no kind.") % {"version": change.version})
+        for kind, step in change.down.items():
+            if kind not in known:
+                problems.append(
+                    _("Webhook version %(version)s steps %(kind)s down, and no kind is declared by that name.")
+                    % {"version": change.version, "kind": kind}
+                )
+            if not callable(step):
+                problems.append(
+                    _("Webhook version %(version)s steps %(kind)s down with %(step)r, which isn't a function.")
+                    % {"version": change.version, "kind": kind, "step": step}
+                )
+    return problems
+
+
 def notification_problems():
-    """Every problem with the notifications' settings and declared kinds."""
-    return setting_problems() + kind_problems()
+    """Every problem with the notifications' settings, declared kinds and webhook versions."""
+    return setting_problems() + kind_problems() + version_problems()
 
 
 def sensitive_snapshot_warnings():

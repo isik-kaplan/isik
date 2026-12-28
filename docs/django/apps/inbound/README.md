@@ -80,30 +80,47 @@ def invoice(event):
   kept; `PayloadKept.UNTIL_HANDLED` drops it once the event is handled - the row stays, to dedupe resends and
   say what happened. What a sender posts is somebody's data whose shape the project didn't choose.
 
-## Stalwart
+## Mail reports
 
-`declare_stalwart_source(name, secrets=...)` (`isik.django.apps.inbound.stalwart`) declares Stalwart's webhooks
-(1.3): `{"events": [...]}` verified by `X-Signature`, a base64 HMAC-SHA256 of the body with the webhook's key.
-Stalwart numbers each event with a counter it numbers again when a retry is rebuilt and after a restart, so an
-event's id here is `content_id()` of it without `id`.
+A mail server's reports of mail it couldn't deliver, after it took it, are a source read by an adapter
+(`isik.django.apps.inbound.mail_reports`) and heard as `email_bounced` ([bounces](../../bounces.md)). Name the
+adapter, give its webhook's key, and mount the view:
 
 ```python
-declare_stalwart_source("stalwart", secrets=lambda request: [settings.STALWART_WEBHOOK_KEY])
+ISIK["DJANGO"]["INBOUND"] = {..., "BOUNCE_ADAPTER": "stalwart", "BOUNCE_WEBHOOK_KEY": env("BOUNCE_WEBHOOK_KEY")}
+
+urlpatterns = [path("inbound/email/", mail_reports.receive, name="mail-reports"), ...]
 ```
 
-It handles `BOUNCES` itself - `delivery.dsn-perm-fail`, the one event every permanent failure is, one per
-recipient, and the only one holding the reply's enhanced status. Its text says where in sending and what was
-replied - "Unexpected response for RCPT TO:<...>: Code: 550, Enhanced code: 5.1.1, Message: No such user", or
-`MAIL FROM` or `DATA` - read into the bounce's stage, code, enhanced status ("0.0.0", a reply without one, is none)
-and text. "DNS lookup failed: ..." is a recipient's domain answering no lookup: enhanced `5.1.2`, or `5.1.10` for a
-null MX. A text in any other form bounces nothing and is logged. It sends `email_bounced` with each
-[bounce](../../bounces.md) inside the transaction marking the event handled (`bounces_of(event)` reads them).
+`BOUNCE_ADAPTER` is a built-in adapter's name - `stalwart` - or the dotted path of a `MailReports` subclass of the
+project's; unset, there are no mail reports, and the view answers 404. One it can't find is refused by `isik.E028`.
+`BOUNCE_WEBHOOK_KEY` is read as each report is verified; unset, every report is refused. The source is named for the
+adapter (its `name`) and declared when the app is ready. Its payload is kept only until handled - a mail server
+shared with other apps reports their mail too - and every event type it sends is handled: a report holding no
+bounce is dropped. Each bounce is sent with `reported=True`, sent by the adapter's class.
+
+A `MailReports` subclass says how its server's requests read - `verifier()`, `events(request, payload)`,
+`event_id(request, event)`, `event_type(request, event)` - and `bounces(event)`, a `Bounce` for each address an
+event says was refused, each `reported=True`. `partition` is f(request) -> the partition a request is for, where the
+app sets partitions. `webhook_keys(request)` is `BOUNCE_WEBHOOK_KEY` as a verifier's `secrets`.
+
+### Stalwart
+
+Stalwart's webhooks (1.3) are `{"events": [...]}`, verified by `X-Signature`, a base64 HMAC-SHA256 of the body with
+the webhook's key. Stalwart numbers each event with a counter it numbers again when a retry is rebuilt and after a
+restart, so an event's id here is `content_id()` of it without `id`.
+
+`BOUNCES` - `delivery.dsn-perm-fail`, the one event every permanent failure is, one per recipient, and the only one
+holding the reply's enhanced status - is read as a bounce (`stalwart.bounces_of(event)`). Its text says where in
+sending and what was replied - "Unexpected response for RCPT TO:<...>: Code: 550, Enhanced code: 5.1.1, Message: No
+such user", or `MAIL FROM` or `DATA` - read into the bounce's stage, code, enhanced status ("0.0.0", a reply without
+one, is none) and text. "DNS lookup failed: ..." is a recipient's domain answering no lookup: enhanced `5.1.2`, or
+`5.1.10` for a null MX. A text in any other form bounces nothing and is logged.
 
 A refusal also sends `delivery.rcpt-to-rejected`, `-mail-from-rejected` or `-message-rejected`, without its enhanced
-status - and a temporary one sends only those. Leave them out of the webhook's events, or handle them yourself.
-Stalwart sends only the events a webhook lists with `eventsPolicy` "include". The failures of Stalwart's own
-delivery reports come too, their sender "<>". Every other type is written down for a handler of the project's.
-`header=`, `partition=` and `payload_kept=` are `declare_source()`'s.
+status - and a temporary one sends only those: leave them out of the webhook's events. Stalwart sends only the events
+a webhook lists with `eventsPolicy` "include". The failures of Stalwart's own delivery reports come too, their sender
+"<>".
 
 ## Handlers
 

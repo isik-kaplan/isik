@@ -696,6 +696,7 @@ class TestSendingWebhooks:
         notice = delivery.notice
         assert body == {
             "id": str(delivery.pk),
+            "version": 1,
             "kind": "parcel_flagged",
             "variant": "lost",
             "occurred_at": body["occurred_at"],

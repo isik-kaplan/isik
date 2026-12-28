@@ -5,7 +5,6 @@ from datetime import timedelta
 
 from isik.django.apps.inbound.choices import PayloadKept
 from isik.django.apps.inbound.sources import IsikSignature, Unidentified, declare_source, handles
-from isik.django.apps.inbound.stalwart import declare_stalwart_source
 
 
 SECRET = "acme-test-secret"
@@ -40,5 +39,5 @@ def ping(event):
     HANDLED.append(("ping", event.pk))
 
 
+# The mail reports' webhook key, ISIK['DJANGO']['INBOUND']['BOUNCE_WEBHOOK_KEY'].
 STALWART_KEY = "stalwart-test-key"
-declare_stalwart_source("stalwart", secrets=lambda request: [STALWART_KEY])

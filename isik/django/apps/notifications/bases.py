@@ -448,6 +448,12 @@ class AbstractWebhookDelivery(UUIDPrimaryKeyModel):
         db_comment="The endpoint's primary key, as text, in the delivery's partition. Not a key: it may be deleted.",
         verbose_name=gettext_lazy("endpoint id"),
     )
+    version = models.PositiveIntegerField(
+        db_default=1,
+        help_text=gettext_lazy("The webhook version it's sent at - its endpoint's when it was made."),
+        db_comment="The webhook version it is sent at, on every attempt: its endpoint's when it was made.",
+        verbose_name=gettext_lazy("version"),
+    )
 
     class Meta:
         abstract = True

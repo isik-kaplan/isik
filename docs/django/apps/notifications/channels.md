@@ -92,7 +92,7 @@ Content-Type: application/json
 Idempotency-Key: 6f1c...            (the delivery's id - the same on every attempt)
 X-Acme-Signature: t=1761600000,v1=5d2a...[,v1=<by the previous secret>]
 
-{"id": "6f1c...", "kind": "parcel_flagged", "variant": "lost", "occurred_at": "...",
+{"id": "6f1c...", "version": 1, "kind": "parcel_flagged", "variant": "lost", "occurred_at": "...",
  "subject": {"label": "shop.Parcel", "id": "42", "partition": null},
  "data": {...snapshot...}, "previous": null}
 ```
@@ -108,6 +108,37 @@ is needed only when some kind is sent by webhook, and must be an HTTP token. It'
 receiver is built against, not a label: never derive it from a display or branding name that can change.
 
 **Receivers dedupe on `Idempotency-Key`.** A webhook is delivered at least once - see the README.
+
+**Versions.** `version` is the webhook version the body is shaped as - one number for every kind's data,
+from `isik.django.apps.notifications.versions`. Version 1 is a project's shape before any change. Changing
+a kind's data raises it, declared beside the kinds with a step down for each kind it changes - a function
+turning that kind's data in the new version's shape into the one before's:
+
+```python
+webhook_change(
+    2,
+    note=_("parcel_flagged: status is {code, label}, and was a string"),
+    down={PARCEL_FLAGGED: lambda data, variant: {**data, "status": data["status"]["code"]}},
+)
+```
+
+Each endpoint keeps the version it's on (`version`) until its owner moves it; a new one starts on the
+current version, the highest declared. A delivery is made at its endpoint's version and sent at it on every
+attempt, so a retry never changes shape under one `Idempotency-Key`: its `data`, and its `previous`, are
+stepped down through each change above that version, newest first. A kind a change doesn't name passes
+through it, and `variant` is never changed - a step is told it, to step each variant its own way.
+`isik.E014` refuses a version declared twice, version 1 declared, a kept version missing, a change naming no
+kind or one nobody declared, and a step that isn't a function.
+
+`retire_webhook_versions(below=N)` retires the versions under N: an endpoint can't be moved to one, a
+delivery made at one isn't sent, and their changes may be deleted. Move the endpoints still on one first, in a
+data migration of the project's:
+
+```python
+operations = [migrations.RunPython(raise_endpoint_versions(3), migrations.RunPython.noop)]
+```
+
+An endpoint and a delivery written before versions were - and any row written without one - are on 1.
 
 **Where a webhook may go.** An endpoint is a URL someone gives, so by default a webhook only ever reaches
 a **public** address: loopback, private, link-local and every other non-global address is refused -

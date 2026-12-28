@@ -12,9 +12,10 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import Client, TestCase
 
 from isik.django.apps.inbound import pipeline
+from isik.django.apps.inbound.mail_reports import StalwartReports
 from isik.django.apps.inbound.models import InboundEvent
 from isik.django.apps.inbound.sources import BodySignature, Unverified, content_id, sources
-from isik.django.apps.inbound.stalwart import BOUNCES, bounced, bounces_of
+from isik.django.apps.inbound.stalwart import BOUNCES, bounces_of
 from isik.django.bounces import Bounce, BounceStage, email_bounced
 from tests.testapp.inbound_sources import STALWART_KEY
 
@@ -49,7 +50,7 @@ def post(events, key=STALWART_KEY, raw=None):
     body = raw if raw is not None else json.dumps({"events": events}).encode()
     with TestCase.captureOnCommitCallbacks(execute=True):
         return Client().post(
-            "/in/stalwart/", body, content_type="application/json", headers={"X-Signature": signature(body, key)}
+            "/in/email/", body, content_type="application/json", headers={"X-Signature": signature(body, key)}
         )
 
 
@@ -118,17 +119,12 @@ class TestReceiving:
         assert (answered.status_code, answered.json()["code"]) == (401, "unverified")
         assert not InboundEvent.objects.exists()
 
-    def test_the_source_takes_the_bounce_types(self):
-        source = sources["stalwart"]
-        assert (source.verifier.header, source.payload_kept, source.partition) == (
-            "X-Signature",
-            "with_the_event",
-            None,
-        )
+    def test_its_events_kept_until_handled_and_each_type_handled(self):
         from isik.django.apps.inbound.sources import handler_for
 
-        assert all(handler_for("stalwart", each) is bounced for each in BOUNCES)
-        assert handler_for("stalwart", "delivery.delivered") is None
+        source = sources["stalwart"]
+        assert (source.verifier.header, source.payload_kept, source.partition) == ("X-Signature", "until_handled", None)
+        assert handler_for("stalwart", "delivery.delivered") is handler_for("stalwart", BOUNCES[0]) is not None
 
 
 def failed(details, to="nobody@gone.test", sender="admin@ours.test"):
@@ -163,7 +159,7 @@ class TestHandling:
 
         assert pipeline.process(None, str(event.pk)).state == "processed"
         [(sender, bounce)] = seen
-        assert sender is bounced
+        assert sender is StalwartReports
         assert bounce == Bounce(
             address="nobody@gone.test",
             stage=BounceStage.RCPT_TO,
@@ -174,6 +170,7 @@ class TestHandling:
             when=datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
             sender="admin@ours.test",
             hostname="sw-trial-hook",
+            reported=True,
         )
         assert bounce.against_address is True
 
@@ -249,6 +246,7 @@ class TestBouncesOf:
             when=datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
             sender="admin@ours.test",
             hostname="sw-trial-hook",
+            reported=True,
         )
         assert bounce.against_address is True
 
@@ -366,45 +364,6 @@ class TestDeclaring:
             module.sources.pop(name, None)
             for key in [key for key in module.handlers if key[0] == name]:
                 del module.handlers[key]
-
-    def test_what_it_declares(self, declared):
-        from isik.django.apps.inbound.choices import PayloadKept
-        from isik.django.apps.inbound.sources import handler_for
-        from isik.django.apps.inbound.stalwart import declare_stalwart_source
-
-        def secrets(request):
-            return ["k"]
-
-        def partition(request):
-            return "p1"
-
-        declared.append("stalwart-own")
-        source = declare_stalwart_source(
-            "stalwart-own", secrets=secrets, header="X-Own", partition=partition, payload_kept=PayloadKept.UNTIL_HANDLED
-        )
-
-        assert source is sources["stalwart-own"]
-        assert (source.name, source.partition, source.payload_kept) == ("stalwart-own", partition, "until_handled")
-        assert (source.verifier.header, source.verifier.secrets) == ("X-Own", secrets)
-        assert source.verifier.encode(b"\x01") == "AQ=="
-        assert source.events("request", {"events": [1, 2]}) == [1, 2]
-        assert source.event_id("request", rejected()) == content_id(rejected(), leaving_out=("id",))
-        assert source.event_type("request", rejected()) == "delivery.rcpt-to-rejected"
-        assert source.identifies_events is True
-        assert all(handler_for("stalwart-own", each) is bounced for each in BOUNCES)
-        assert handler_for("stalwart-own", "delivery.delivered") is None
-
-    def test_its_defaults(self, declared):
-        from isik.django.apps.inbound.stalwart import declare_stalwart_source
-
-        declared.append("stalwart-plain")
-        source = declare_stalwart_source("stalwart-plain", secrets=lambda request: ["k"])
-
-        assert (source.verifier.header, source.partition, source.payload_kept) == (
-            "X-Signature",
-            None,
-            "with_the_event",
-        )
 
     def test_a_sources_events_are_asked_with_the_request(self, declared, asked):
         from isik.django.apps.inbound.sources import SharedSecret, declare_source

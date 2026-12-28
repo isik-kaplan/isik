@@ -8,7 +8,7 @@ from django.core.checks import Error, Tags
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.checks import Check, isik_check
-from isik.django.apps.inbound import conf
+from isik.django.apps.inbound import conf, mail_reports
 from isik.django.apps.inbound.sources import handlers, sources
 from isik.django.apps.inbound.swapping import DEFAULTS as SWAPPABLE
 from isik.django.conf import swappable_keys
@@ -48,6 +48,16 @@ def setting_problems():
     retention = conf.setting("RETENTION")
     if retention is not None and not _is_period(retention):
         problems.append(_("%(area)s['RETENTION'] is a timedelta longer than none, or None.") % {"area": AREA})
+    try:
+        mail_reports.adapter_class()
+    except mail_reports.UnknownAdapter:
+        problems.append(
+            _(
+                "%(area)s['BOUNCE_ADAPTER'] is %(named)r - a built-in adapter's name (%(built_in)s), the dotted path "
+                "of a MailReports subclass, or None for no mail reports."
+            )
+            % {"area": AREA, "named": conf.setting("BOUNCE_ADAPTER"), "built_in": ", ".join(mail_reports.BUILT_IN)}
+        )
     if (conf.setting("PARTITIONS") is None) != (conf.setting("IN_PARTITION") is None):
         problems.append(_("%(area)s sets one of PARTITIONS and IN_PARTITION - set both, or neither.") % {"area": AREA})
     return problems

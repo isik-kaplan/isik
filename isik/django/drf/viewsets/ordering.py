@@ -1,4 +1,5 @@
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.encoding import force_str
 from rest_framework.filters import OrderingFilter
 
 from isik._internal.translation import gettext as _
@@ -47,7 +48,31 @@ class DeclaredOrderingFilter(OrderingFilter):
     `OrderingFilter` that also resolves `declared_ordering` - see `DeclaredOrderingMixin`. A
     drop-in replacement for plain `OrderingFilter`: with no `declared_ordering` set, it behaves
     identically.
+
+    Its schema names each term a view orders by - each of its `ordering_fields` and `declared_ordering` keys, and
+    each one's "-" form - as the `ordering` parameter's enum, so a generated client refuses any other. A view whose
+    `ordering_fields` isn't a list (`"__all__"`, or none) keeps a plain string. One term is what the schema says;
+    the view still takes several, comma-separated.
     """
+
+    def get_schema_operation_parameters(self, view):
+        schema = {"type": "string"}
+        fields = getattr(view, "ordering_fields", None)
+        if isinstance(fields, (list, tuple)):
+            # A field listed in its "-" form alone is never one DRF orders by - it strips a term's "-" before looking.
+            keys = [field for field in fields if not field.startswith("-")]
+            keys += list(getattr(view, "declared_ordering", {}))
+            schema["enum"] = [term for key in dict.fromkeys(keys) for term in (key, f"-{key}")]
+        description = force_str(self.ordering_description)
+        return [
+            {
+                "name": self.ordering_param,
+                "required": False,
+                "in": "query",
+                "description": description,
+                "schema": schema,
+            }
+        ]
 
     def remove_invalid_fields(self, queryset, fields, view, request):
         declared_ordering = getattr(view, "declared_ordering", {})
