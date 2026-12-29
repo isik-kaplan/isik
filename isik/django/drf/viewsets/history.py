@@ -15,6 +15,7 @@ from django_filters.rest_framework import (
     ChoiceFilter,
     DateTimeFilter,
     FilterSet,
+    MultipleChoiceFilter,
     NumberFilter,
     UUIDFilter,
 )
@@ -174,15 +175,16 @@ class _ObjectFilter(NarrowingFilterMixin, CharFilter):
         return self.view.history_about(qs, [pk])
 
 
-class _PartFilter(NarrowingFilterMixin, ChoiceFilter):
-    """`part` - the rows of one stream of an object's history, by its key."""
+class _PartFilter(NarrowingFilterMixin, MultipleChoiceFilter):
+    """`part` - the rows of the streams of an object's history it names by key, `?part=items&part=labels`."""
 
     def __init__(self, *, view, **kwargs):
         self.view = view
         super().__init__(**kwargs)
 
     def narrow(self, qs, value):
-        return qs.filter(pgh_model=self.view.history_stream_labels()[value])
+        labels = self.view.history_stream_labels()
+        return qs.filter(pgh_model__in=[labels[key] for key in value])
 
 
 class _RowField(serializers.Field):

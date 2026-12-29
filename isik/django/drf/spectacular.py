@@ -10,7 +10,7 @@ from itertools import zip_longest
 from django import forms
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Choices
-from django_filters import ChoiceFilter
+from django_filters import ChoiceFilter, MultipleChoiceFilter
 from drf_spectacular.openapi import AutoSchema as _BaseAutoSchema
 from drf_spectacular.plumbing import deep_import_string, list_hash
 from drf_spectacular.types import OpenApiTypes
@@ -73,6 +73,8 @@ def _history_filter_parameters(filterset_class):
                 name=name,
                 type=_openapi_type_for_filter(filter_),
                 enum=[choice[0] for choice in choices] if choices else None,
+                # Several values, each its own ?name= - an array, exploded.
+                many=isinstance(filter_, MultipleChoiceFilter),
             )
         )
     return parameters

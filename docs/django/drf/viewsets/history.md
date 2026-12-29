@@ -202,7 +202,8 @@ GET /shelves/3/history/
   at it twice), each row is also narrowed to its declared path, so a child shelf's events aren't its
   parent's.
 - **Ordered by time** across streams (`-pgh_created_at`, then `-pgh_id`); one stream keeps `-pgh_id`.
-- **Filters:** `part` narrows to one stream; `object_id` is the object a row is about - on the
+- **Filters:** `part` narrows to the streams it names, one or several (`?part=items&part=labels`, an
+  array in the schema); `object_id` is the object a row is about - on the
   cross-object endpoint, every stream's rows for that owner. A value that isn't a key is a 400.
 - **Refused when the view is first routed** (`ImproperlyConfigured`, naming each problem): a stream
   that isn't a `HistoryStream`, a model that isn't tracked, a `path` that isn't a foreign key or

@@ -2171,47 +2171,47 @@ msgstr ""
 msgid "%(view)s.%(action)s can't be replayed by reference: its response isn't its own serializer over one of its own rows. Declare it in idempotency_no_replay_actions, or keep response bodies with an AbstractIdempotencyClaimWithBody."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:695
+#: isik/django/drf/viewsets/history.py:697
 #, python-format
 msgid "%(view)s.history_also[%(key)r] is %(value)r, not a HistoryStream."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:755
+#: isik/django/drf/viewsets/history.py:757
 #, python-format
 msgid "%(view)s.history_also[%(key)r] takes the key of %(model)s's own stream - name it otherwise."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:711
+#: isik/django/drf/viewsets/history.py:713
 #, python-format
 msgid "%(view)s.history_also[%(key)r]: %(events)s doesn't record %(path)r - track it in the history."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:698
+#: isik/django/drf/viewsets/history.py:700
 #, python-format
 msgid "%(view)s.history_also[%(key)r]: %(model)s isn't tracked - give it @track_events()."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:705
+#: isik/django/drf/viewsets/history.py:707
 #, python-format
 msgid "%(view)s.history_also[%(key)r]: %(path)r isn't a foreign key or one-to-one of %(model)s to %(owner)s."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:724
+#: isik/django/drf/viewsets/history.py:726
 #, python-format
 msgid "%(view)s.history_detail[%(key)r] is %(value)r, not (foreign key, attribute)."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:721
+#: isik/django/drf/viewsets/history.py:723
 #, python-format
 msgid "%(view)s.history_detail[%(key)r] names no stream of history_also."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:732
+#: isik/django/drf/viewsets/history.py:734
 #, python-format
 msgid "%(view)s.history_detail[%(key)r]: %(field)r isn't a foreign key of %(model)s."
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:737
+#: isik/django/drf/viewsets/history.py:739
 #, python-format
 msgid "%(view)s.history_detail[%(key)r]: %(model)s has no %(attribute)r."
 msgstr ""
@@ -2857,7 +2857,7 @@ msgstr ""
 msgid "Also those of what the project doesn't use."
 msgstr ""
 
-#: isik/django/drf/spectacular.py:146
+#: isik/django/drf/spectacular.py:148
 #, python-format
 msgid "Always %(code)s."
 msgstr ""
@@ -3889,7 +3889,7 @@ msgstr ""
 msgid "Not a %(format)s document: %(error)s"
 msgstr ""
 
-#: isik/django/drf/viewsets/history.py:173
+#: isik/django/drf/viewsets/history.py:174
 msgid "Not a valid key."
 msgstr ""
 
@@ -3961,7 +3961,7 @@ msgstr ""
 msgid "On unless turned off"
 msgstr ""
 
-#: isik/django/drf/spectacular.py:147
+#: isik/django/drf/spectacular.py:149
 #, python-format
 msgid "One of %(codes)s."
 msgstr ""
@@ -4203,7 +4203,7 @@ msgstr ""
 msgid "Retired %(kind)s."
 msgstr ""
 
-#: isik/django/drf/spectacular.py:173
+#: isik/django/drf/spectacular.py:175
 msgid "Retired - only a row already holding one has it, and nothing writes it anew."
 msgstr ""
 

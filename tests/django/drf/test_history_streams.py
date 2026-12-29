@@ -279,6 +279,21 @@ class TestFilters:
 
         assert [row["part"] for row in rows(history(shelf, part="items"))] == ["items"]
 
+    def test_part_takes_several_streams(self, shelf, tag):
+        ShelfItem.objects.create(shelf=shelf, name="cup")
+        ShelfLabel.objects.create(shelf=shelf, tag=tag)
+        in_order(Shelf, ShelfItem, ShelfLabel)
+
+        got = rows(history(shelf, part=["items", "labels"]))
+
+        assert [row["part"] for row in got] == ["labels", "items"]
+
+    def test_a_part_it_doesnt_have_is_refused(self, shelf):
+        response = history(shelf, part=["items", "drawers"])
+
+        assert response.status_code == 400
+        assert list(response.data) == ["part"]
+
     def test_object_id_is_the_object_a_row_is_about(self, shelf, superuser):
         other = Shelf.objects.create(name="garage")
         ShelfItem.objects.create(shelf=shelf, name="cup")

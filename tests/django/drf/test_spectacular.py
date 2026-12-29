@@ -6,7 +6,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import path
-from django_filters import ChoiceFilter, FilterSet
+from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 from django_filters.rest_framework import CharFilter, DateTimeFilter, NumberFilter
 from drf_spectacular.drainage import GENERATOR_STATS, reset_generator_stats
 from drf_spectacular.generators import SchemaGenerator
@@ -334,6 +334,7 @@ class TestHistoryFilterParametersUnit:
         class SampleFilterSet(FilterSet):
             status = AsymmetricChoiceFilter(choices=[("i", "Insert"), ("u", "Update")])
             name = CharFilter()
+            parts = MultipleChoiceFilter(choices=[("a", "A"), ("b", "B")])
 
         parameters = _history_filter_parameters(SampleFilterSet)
         by_name = {parameter.name: parameter for parameter in parameters}
@@ -347,6 +348,13 @@ class TestHistoryFilterParametersUnit:
         assert by_name["name"].location == "query"
         assert by_name["name"].required is False
         assert by_name["name"].enum is None
+        assert (by_name["status"].many, by_name["name"].many) == (False, False)
+
+        assert (by_name["parts"].type, by_name["parts"].many, by_name["parts"].enum) == (
+            OpenApiTypes.STR,
+            True,
+            ["a", "b"],
+        )
 
 
 class TestConditionalSerializerParametersUnit:

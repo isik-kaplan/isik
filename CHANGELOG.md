@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-29
+
+### Changed
+
+- `history_also`'s `part` filter takes several streams (`?part=items&part=labels`), and one keeps working. A history
+  filter that's a `MultipleChoiceFilter` is described in the schema as an array of its choices, exploded.
+
 ## [0.87.1] - 2026-12-28
 
 ### Fixed
