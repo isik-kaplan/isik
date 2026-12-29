@@ -84,6 +84,45 @@ it includes everything added since the request started: the `request.user` DRF a
 view, and any `pghistory.context(key=...)` a view adds. It's what
 [`HistoryContextTask`](../../../celery/README.md) uses to carry a request's cause to a worker.
 
+## A secret's change without its value - `hashed=`
+
+`track_events(hashed=["code"])` (or `track_history(hashed=...)`) keeps a digest of each named column in its events
+in place of the value: the history shows that it changed, never what it was or became. `exclude=` would hide the
+change too.
+
+```python
+@track_events(hashed=["recovery_code", "pin"])
+class Account(BaseModel):
+    recovery_code = models.CharField(max_length=16)
+    pin = models.IntegerField(null=True)
+```
+
+- The digest is HMAC-SHA256, in hex, of the table, the column, the row's primary key and the value, each
+  length-prefixed. It's keyed by `ISIK['DJANGO']['HISTORY']['DIGEST_KEY']`, which isn't stored in the database, so a
+  dump can't be searched for a guessed value. Because the row is part of it, two rows holding one value don't show
+  that they do. One row's events still compare, so its changes are listed. A NULL stays NULL.
+- The event table's trigger (`digest_hashed_columns`) computes it, so every write is covered, whoever makes it.
+  The key reaches Postgres as the session setting `isik.history_key`, which isik sets on every new connection.
+  Without it the trigger refuses the event, and with it the write it records. `isik.E039` reports a hashed
+  history while `DIGEST_KEY` is unset.
+- The key is sent bound on the server (psycopg 3), so `pg_stat_activity` and a statement log show a placeholder, not
+  the key. A server logging bound parameters (`log_parameter_max_length`) logs it.
+- Behind a pooler sharing one connection between sessions - pgbouncer's transaction pooling - the session that
+  writes isn't always the one the key was set on, and its writes are refused. `set_history_key(connection,
+  local=True)` sets it for the transaction alone. Call it at the start of each transaction that writes a hashed
+  history.
+- A hashed field is a text, UUID or integer field, whose value reads as the same text in every session, on a history
+  with a `pgh_obj`. Its event column is text.
+- Rotating the key leaves one row's digests before and after the rotation unlike each other: its first change after
+  it is listed whether or not the value changed.
+- Events recorded before a column was hashed keep its values; the migration changes the column's type, not them.
+- `history_digest(table, column, pk, value, key)` is the digest of `value`, to tell whether an event held it.
+- [`generic_history_serializer()`](../../../drf/serializers/history.md) lists a hashed column's change as
+  `[None, None]` without being told to, and never shows the digest.
+
+A column the row itself keeps enciphered ([`EncryptedField`](../fields/encrypted.md)) needs none of this: its events
+copy the ciphertext.
+
 ## Real, indexed columns from context - `ContextField`
 
 pghistory's own `pgh_context` is JSON, joined off a shared table, and unindexed by default - fine

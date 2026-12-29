@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-29
+
+### Added
+
+- `EncryptedField` (`isik.django.apps.common.fields`, extra `isik[encrypted]`): text stored enciphered with Fernet,
+  prefixed `fernet:`, and read back in the clear. A value without the prefix reads as it stands. Keys are
+  `ISIK['DJANGO']['ENCRYPTION']['KEYS']`: the first enciphers, every one deciphers. Without a key it refuses to store
+  a value, unless `plaintext_without_a_key=True`. `encipher()`/`decipher()` beside it, and `RefusePlaintext`, a
+  trigger refusing a value reaching the column in the clear.
+- `track_events(hashed=[...])`/`track_history(hashed=...)`: the events keep a keyed digest of each named column in
+  place of its value (HMAC-SHA256 of table, column, row and value, computed by a trigger on the event table), so the
+  history shows that it changed and never what it was. The key is `ISIK['DJANGO']['HISTORY']['DIGEST_KEY']`, set on
+  every connection as `isik.history_key` bound on the server; `set_history_key(connection, local=True)` sets it for a
+  transaction behind a transaction pooler. A write its history can't key is refused, and `isik.E039` reports a hashed
+  history without the key. `generic_history_serializer()` lists a hashed column's change as `[None, None]` and never
+  shows it. `history_digest()` is the digest of a value.
+- `forget_history_classes(*view_classes)`: a `HistoryMixin` view builds its history filterset and serializer again
+  when next read - for a test run, so each test runs a `default_history_filters()` override itself.
+
 ## [0.88.1] - 2026-12-29
 
 ### Fixed

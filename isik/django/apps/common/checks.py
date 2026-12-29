@@ -58,6 +58,7 @@ else in `ISIK['DJANGO']['CHECKS']` - a string where an enum belongs included - i
 | Check.EXPORTS              | isik.E036              | an export that can't be written or leaves data out or in     |
 | Check.REFERENCES           | isik.E037, isik.W011   | a rich text reference that can't work, or finds nothing     |
 | Check.TASKS                | isik.E038              | a task app setting, model or declaration that can't work    |
+| Check.HASHED_HISTORY       | isik.E039              | a history keeping digests with no key to key them by        |
 
 These always run: `isik.E022` refuses an `ISIK` that isn't a dict of the keys isik reads, `isik.E023` a
 swappable model setting a project set itself that disagrees with the model `ISIK` names for it, and - where
@@ -120,6 +121,7 @@ class Check(Enum):
     EXPORTS = "exports"
     REFERENCES = "references"
     TASKS = "tasks"
+    HASHED_HISTORY = "hashed_history"
 
 
 class CheckOption(Enum):
@@ -652,6 +654,15 @@ def every_history_is_append_only(options, **kwargs):
     return [
         Error(problem, hint=hint, id="isik.E030") for problem in history_append_only_problems(_project_configs(options))
     ]
+
+
+@isik_check(Check.HASHED_HISTORY, Tags.models)
+def every_hashed_history_has_a_key(options, **kwargs):
+    """A hashed column's digest is keyed, and a write its history can't key is refused."""
+    from isik.django.apps.common.db.history import hashed_history_problems
+
+    hint = _("See track_history(hashed=...) (isik.django.apps.common.db).")
+    return [Error(problem, hint=hint, id="isik.E039") for problem in hashed_history_problems(_project_configs(options))]
 
 
 @isik_check(Check.TRUNCATE_PROTECTION, Tags.models)

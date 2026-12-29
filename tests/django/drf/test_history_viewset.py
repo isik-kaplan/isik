@@ -17,7 +17,7 @@ from isik.django.drf.pagination import PageNumberPagination
 from isik.django.drf.viewsets import ViewSetRegistryExemption
 from isik.django.drf.viewsets import history as history_viewset_module
 from isik.django.drf.viewsets.base import BaseModelViewSet
-from isik.django.drf.viewsets.history import HistoryMixin, context_field_filter, context_filter
+from isik.django.drf.viewsets.history import HistoryMixin, context_field_filter, context_filter, forget_history_classes
 from tests.testapp.models import Comment, ContextTrackedWidget, EmailUser, TimestampedNote, Widget
 
 
@@ -69,10 +69,7 @@ def _reset_widget_viewset_history_caches():
     # reruns pytest in the same process never re-exercises either function after that first call,
     # and different tests against the same module-level viewset would silently share one build.
     # Reset before every test.
-    for viewset_cls in (WidgetViewSet, ContextTrackedWidgetViewSet):
-        for attr in ("_history_filterset_class", "_history_serializer_classes"):
-            if attr in viewset_cls.__dict__:
-                delattr(viewset_cls, attr)
+    forget_history_classes(WidgetViewSet, ContextTrackedWidgetViewSet)
 
 
 class TestHistoryMixin:
@@ -203,6 +200,29 @@ class TestHistoryMixin:
 
     def test_history_filterset_class_is_cached_per_class(self):
         assert WidgetViewSet.history_filterset_class is WidgetViewSet.history_filterset_class
+
+    def test_forgotten_both_are_built_again_every_view_when_none_is_named(self):
+        class Again(WidgetViewSet):
+            exempt_from_registry = ViewSetRegistryExemption(reason="a test's own class, defined again on every run")
+
+        class AgainBelow(Again):
+            exempt_from_registry = ViewSetRegistryExemption(reason="a test's own class, defined again on every run")
+
+        def built():
+            return [
+                (view.history_filterset_class, view.history_serializer_class)
+                for view in (WidgetViewSet, ContextTrackedWidgetViewSet, AgainBelow)
+            ]
+
+        before = built()
+        forget_history_classes(WidgetViewSet)
+        named = built()
+        forget_history_classes()
+        after = built()
+
+        assert named[0][0] is not before[0][0] and named[0][1] is not before[0][1]
+        assert named[1:] == before[1:]
+        assert all(a[0] is not b[0] and a[1] is not b[1] for a, b in zip(after, named, strict=True))
 
     def test_history_filterset_class_is_named_for_what_it_is_over_every_event(self):
         built = WidgetViewSet.history_filterset_class

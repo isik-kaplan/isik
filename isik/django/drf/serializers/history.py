@@ -187,7 +187,8 @@ def generic_history_serializer(model, serializer, *, shows_change_of=(), ignores
     previous event (`None` on insert). Computed in SQL by `pghistory.models.Events`.
 
     `shows_change_of` names tracked model fields the resource hides whose changes should still
-    appear, as `[None, None]` - the event shows that the password changed, never either hash:
+    appear, as `[None, None]` - the event shows that the password changed, never either hash. A field
+    hashed in the history (`track_events(hashed=[...])`) appears so without being named, and isn't shown:
 
         generic_history_serializer(User, UserSerializer, shows_change_of=["password"])
         # {"event_id": 4, "action": "update", "changes": {"password": [None, None]}, ...}
@@ -214,8 +215,8 @@ def generic_history_serializer(model, serializer, *, shows_change_of=(), ignores
 
     Raises `ImproperlyConfigured` if a shown field is named `event_id`/`event_created_at`/`action`/
     `changes`/`actor_id` or after a `ContextField`, if `shows_change_of` names a field that isn't
-    tracked or that the serializer already shows, and if `ignores_change_of` names a field that isn't
-    tracked or that `shows_change_of` names.
+    tracked or that the serializer already shows, if `ignores_change_of` names a field that isn't
+    tracked or that `shows_change_of` names, and if either names a hashed field.
     """
     event_model = event_model_for(model)
     context_fields = getattr(event_model, "pgh_context_fields", ())
@@ -225,7 +226,9 @@ def generic_history_serializer(model, serializer, *, shows_change_of=(), ignores
         for field in event_model._meta.fields
         if not field.name.startswith("pgh_") and field.name not in context_names
     }
-    shown = _shown_fields(serializer, tracked)
+    hashed = getattr(event_model, "pgh_hashed_fields", frozenset())
+    # A hashed column's value is a digest, never the resource's own.
+    shown = _shown_fields(serializer, {name: field for name, field in tracked.items() if name not in hashed})
     context = _context_fields(event_model, context_names)
 
     collisions = shown.keys() & (_META_FIELD_NAMES | context.keys())
@@ -238,8 +241,17 @@ def generic_history_serializer(model, serializer, *, shows_change_of=(), ignores
             % {"serializer": serializer.__name__, "fields": sorted(collisions), "model": model.__name__}
         )
 
+    named_hashed = sorted(hashed & {*shows_change_of, *ignores_change_of})
+    if named_hashed:
+        raise ImproperlyConfigured(
+            _(
+                "%(fields)s of %(model)s are hashed in its history, whose change is always listed - leave them out of "
+                "shows_change_of and ignores_change_of."
+            )
+            % {"fields": ", ".join(named_hashed), "model": model.__name__}
+        )
     shown_names = {event_field.name for _field, event_field in shown.values()}
-    marked = {}
+    marked = {tracked[name].column: name for name in hashed}
     for field_name in shows_change_of:
         if field_name not in tracked or field_name in shown_names:
             raise ImproperlyConfigured(

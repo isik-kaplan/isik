@@ -11,7 +11,13 @@ from rest_framework.test import APIRequestFactory
 
 from isik.django.drf.viewsets import ViewSetRegistryExemption
 from isik.django.drf.viewsets import history as history_module
-from isik.django.drf.viewsets.history import HistoryMixin, HistoryStream, _pk_filter_class, history_part_problems
+from isik.django.drf.viewsets.history import (
+    HistoryMixin,
+    HistoryStream,
+    _pk_filter_class,
+    forget_history_classes,
+    history_part_problems,
+)
 from tests.django.drf.support import UnguardedModelViewSet
 from tests.testapp.models import (
     Box,
@@ -96,9 +102,7 @@ class DeskViewSet(HistoryMixin, UnguardedModelViewSet):
 
 @pytest.fixture(autouse=True)
 def fresh_caches():
-    for attribute in ("_history_filterset_class", "_history_serializer_classes"):
-        if attribute in ShelfViewSet.__dict__:
-            delattr(ShelfViewSet, attribute)
+    forget_history_classes(ShelfViewSet)
 
 
 def history(shelf, **query):

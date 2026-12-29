@@ -7,7 +7,7 @@ from isik.django.drf.viewsets.guarded_fields import (
     WritesNoGuardedFields,
     writes_no_guarded_fields,
 )
-from isik.django.drf.viewsets.history import HistoryMixin, context_filter
+from isik.django.drf.viewsets.history import HistoryMixin, context_filter, forget_history_classes
 from isik.django.drf.viewsets.missing_permissions import MissingPermissionsMixin
 from isik.django.drf.viewsets.ordering import DeclaredOrderingFilter, DeclaredOrderingMixin, ReverseOrderingMixin
 from isik.django.drf.viewsets.preconditions import NoPrecondition, NoReadableVersion, PreconditionMixin
@@ -40,6 +40,7 @@ __all__ = [
     "ViewSetRegistryMixin",
     "WritesNoGuardedFields",
     "context_filter",
+    "forget_history_classes",
     "none_during_schema_generation",
     "writes_no_guarded_fields",
 ]

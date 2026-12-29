@@ -126,6 +126,9 @@ ISIK = {
         "FEEDBACK": {"COMMENTS_TIPTAP_SCHEMA_PATH": TIPTAP_SCHEMA_PATH},
         "RICHTEXT": {"SCHEMA_PATH": RICHTEXT_SCHEMA_PATH, "REFERENCES": "tests.testapp.references"},
         "SESSIONS": {"HEADER_NAME": "X-Session-Key"},
+        # Test keys, nothing's secret.
+        "HISTORY": {"DIGEST_KEY": "history digest test key"},
+        "ENCRYPTION": {"KEYS": ["SE8WhO6kU2nKJWyUp89BEeN4jqvAtwWB_ix4KI97164="]},
         "NOTIFICATIONS": {
             "PROJECT_NAME": "Testapp",
             # Where the actor lives - the schema a multi-schema project would say.

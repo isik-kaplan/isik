@@ -32,5 +32,7 @@ for label in (
     "testapp.SyncTask",
     "testapp.SyncBoard",
     "testapp.Ticket",
+    "testapp.Vault",
+    "testapp.Credential",
 ):
     exported(label, nothing=True)

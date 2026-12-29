@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import hmac
 from contextvars import ContextVar
 from dataclasses import dataclass
 
@@ -19,6 +21,7 @@ from isik.common.utils.sentinel import Sentinel
 from isik.django.apps.common.db.constraints import fitted_name
 from isik.django.apps.common.db.triggers import ProtectTruncate
 from isik.django.apps.common.generated import mark_generated
+from isik.django.conf import django_setting
 
 
 _NOT_GIVEN = Sentinel("TRACK_EVENTS_NOT_GIVEN")
@@ -160,6 +163,152 @@ def context_fields_trigger(context_fields):
     return attrs, trigger
 
 
+# The session setting a hashed column's digest is keyed by - set_history_key() sets it.
+HISTORY_KEY_SETTING = "isik.history_key"
+# The fields a hashed column can be: those whose value reads as the same text in every session.
+_HASHABLE = (models.CharField, models.TextField, models.UUIDField, models.IntegerField)
+# HMAC's block and pads (RFC 2104), for SHA-256.
+_BLOCK, _INNER_PAD, _OUTER_PAD = 64, 0x36, 0x5C
+
+
+def _part(text):
+    """`text` length-prefixed, so no two sequences of parts run together into the same message."""
+    return f"{len(text)}:{text}"
+
+
+def hashed_columns_trigger(model, hashed):
+    """
+    `hashed` - field names of `model` - -> (the event model's `attrs` for them, the one trigger replacing each in an
+    event with its digest), what `track_history(hashed=...)` adds to its `pghistory.track()` call.
+
+    The digest is HMAC-SHA256 (hex) of the table, the column, the row's primary key and the value, each
+    length-prefixed: keyed by the session setting `isik.history_key` (`set_history_key()`), so a dump of the database
+    can't be searched for a guessed value, and by row, so two rows holding one value don't show it. A NULL stays NULL.
+    Without the key set, the event - and the write it records - is refused.
+    """
+    if not hashed:
+        return {}, None
+    fields = [model._meta.get_field(name) for name in hashed]
+    table = model._meta.concrete_model._meta.db_table
+    attrs = {
+        field.name: models.TextField(
+            null=field.null,
+            blank=field.blank,
+            db_column=field.db_column,
+            verbose_name=field.verbose_name,
+            help_text=field.help_text,
+            db_comment=field.db_comment,
+        )
+        for field in fields
+    }
+    attrs["pgh_hashed_fields"] = frozenset(hashed)
+    digests = "\n".join(
+        f'IF NEW."{field.column}" IS NOT NULL THEN\n'
+        f'    NEW."{field.column}" := encode(sha256(_outer || sha256(_inner || convert_to('
+        f"'{_part(table)}{_part(field.column)}' || length(NEW.pgh_obj_id::text) || ':' || NEW.pgh_obj_id::text"
+        f" || length(NEW.\"{field.column}\") || ':' || NEW.\"{field.column}\", 'UTF8'))), 'hex');\n"
+        "END IF;"
+        for field in fields
+    )
+    func = f"""
+        _key := convert_to(COALESCE(current_setting('{HISTORY_KEY_SETTING}', true), ''), 'UTF8');
+        IF _key = ''::bytea THEN
+            RAISE EXCEPTION '{HISTORY_KEY_SETTING} is unset, so there is nothing to key a hashed column''s digest by';
+        END IF;
+        IF length(_key) > {_BLOCK} THEN
+            _key := sha256(_key);
+        END IF;
+        _key := _key || decode(repeat('00', {_BLOCK} - length(_key)), 'hex');
+        _inner := _key;
+        _outer := _key;
+        FOR _i IN 0..{_BLOCK - 1} LOOP
+            _inner := set_byte(_inner, _i, get_byte(_key, _i) # {_INNER_PAD});
+            _outer := set_byte(_outer, _i, get_byte(_key, _i) # {_OUTER_PAD});
+        END LOOP;
+        {digests}
+        RETURN NEW;
+    """
+    trigger = pgtrigger.Trigger(
+        name="digest_hashed_columns",
+        when=pgtrigger.Before,
+        operation=pgtrigger.Insert,
+        declare=[("_key", "bytea"), ("_inner", "bytea"), ("_outer", "bytea")],
+        func=func,
+    )
+    return attrs, trigger
+
+
+def history_digest(table, column, pk, value, key):
+    """The digest `hashed_columns_trigger()` keeps of `value`, in `column` of `table`'s row `pk` - to tell whether
+    an event held a value, without the event holding it."""
+    message = "".join(_part(str(part)) for part in (table, column, pk, value))
+    return hmac.new(key.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+
+def set_history_key(connection, *, local=False):
+    """
+    Sets `connection`'s `isik.history_key` to `ISIK['DJANGO']['HISTORY']['DIGEST_KEY']` - isik does it on every new
+    connection. `local=True` sets it for the transaction alone, for a connection a pooler shares between sessions
+    (pgbouncer's transaction pooling), where a session setting reaches only the session that set it.
+
+    Sent bound on the server, so the key isn't in the statement's text - `pg_stat_activity` and a statement log show
+    the placeholder. A server logging bound parameters (`log_parameter_max_length`) logs it.
+    """
+    import psycopg
+
+    key = django_setting("HISTORY", "DIGEST_KEY")
+    if not key:
+        return
+    connection.ensure_connection()
+    with psycopg.Cursor(connection.connection) as cursor:
+        cursor.execute("SELECT set_config(%s, %s, %s)", [HISTORY_KEY_SETTING, key, local])
+
+
+def _set_history_key(sender, connection, **kwargs):
+    if connection.vendor == "postgresql":
+        set_history_key(connection)
+
+
+def hashed_history_problems(app_configs):
+    """
+    Each event model of `app_configs` keeping a digest of a column while `ISIK['DJANGO']['HISTORY']['DIGEST_KEY']`
+    is unset - every write it records would be refused. The system check `isik.E039` reports them.
+    """
+    if django_setting("HISTORY", "DIGEST_KEY"):
+        return []
+    labels = {config.label for config in app_configs}
+    return [
+        _(
+            "%(model)s keeps digests of %(fields)s, and ISIK['DJANGO']['HISTORY']['DIGEST_KEY'] is unset - every "
+            "write it records would be refused."
+        )
+        % {"model": model._meta.label, "fields": ", ".join(sorted(model.pgh_hashed_fields))}
+        for model in apps.get_models()
+        if getattr(model, "pgh_hashed_fields", None) and model._meta.app_label in labels
+    ]
+
+
+def _refuse_unhashable(cls, hashed, fields, exclude, obj_field):
+    if not hashed:
+        return
+    if obj_field is None:
+        raise ImproperlyConfigured(
+            _("%(model)s's history has no pgh_obj to key a hashed column's digest by - hashed= needs one.")
+            % {"model": cls.__name__}
+        )
+    for name in hashed:
+        field = next((each for each in cls._meta.concrete_fields if each.name == name), None)
+        tracked = field is not None and (fields is None or name in fields) and name not in (exclude or ())
+        if not tracked or field.is_relation or not isinstance(field, _HASHABLE):
+            raise ImproperlyConfigured(
+                _(
+                    "%(model)s's history can't hash %(field)r - hashed= takes tracked text, UUID and integer fields, "
+                    "whose value reads as the same text in every session."
+                )
+                % {"model": cls.__name__, "field": name}
+            )
+
+
 def object_stream_index(table):
     """
     `(pgh_obj, -pgh_id)` - what reading one object's history needs. Each event's predecessor is found
@@ -257,7 +406,7 @@ def history_append_only_problems(app_configs):
     ]
 
 
-def track_history(*trackers, context_fields=(), append_only=None, **kwargs):
+def track_history(*trackers, context_fields=(), append_only=None, hashed=(), **kwargs):
     """
     `pghistory.track()` as called - its trackers (pghistory's own when none), its table name and options -
     with what isik holds every history to, for a model `track_events()`'s own defaults don't fit (a proxy
@@ -277,18 +426,26 @@ def track_history(*trackers, context_fields=(), append_only=None, **kwargs):
       `manage.py exemptions`, and the event model carries it, which `isik.E030` reads. Nothing else does:
       pghistory's `PGHISTORY_APPEND_ONLY` isn't read, a history that can be edited isn't one.
 
+    - `hashed` - tracked fields whose events keep a digest of the value in its place (`hashed_columns_trigger()`):
+      the history shows that it changed, never what it was. A text, UUID or integer field, on a history with a
+      `pgh_obj`. Needs `ISIK['DJANGO']['HISTORY']['DIGEST_KEY']` (`isik.E039`). Events recorded before a column was
+      hashed keep its values.
+
     The event model is marked as isik's (`generated_models("event")`).
     """
 
     def track_model_history(cls):
         _refuse_colliding_context_fields(cls, context_fields, kwargs.get("fields"), kwargs.get("exclude"))
+        _refuse_unhashable(
+            cls, hashed, kwargs.get("fields"), kwargs.get("exclude"), kwargs.get("obj_field", _NOT_GIVEN)
+        )
         options = dict(kwargs)
         meta = dict(options.get("meta", {}))
-        attrs, trigger = context_fields_trigger(context_fields)
-        if attrs:
-            options["attrs"] = {**attrs, **options.get("attrs", {})}
-        if trigger:
-            meta["triggers"] = [*meta.get("triggers", []), trigger]
+        for attrs, trigger in (context_fields_trigger(context_fields), hashed_columns_trigger(cls, hashed)):
+            if attrs:
+                options["attrs"] = {**attrs, **options.get("attrs", {})}
+            if trigger:
+                meta["triggers"] = [*meta.get("triggers", []), trigger]
         options["append_only"] = _append_only(append_only)
         if options["append_only"]:
             # pghistory's append_only refuses updates and deletes; a TRUNCATE would still empty the table at once.
@@ -309,7 +466,7 @@ def track_events(*, trackers=None, condition=None, context_fields=(), append_onl
     """
     `track_history()` with isik's own defaults: an event on every insert, update and delete, the event
     table named after its model's (`<table>_event`), and the `(pgh_obj, -pgh_id)` stream index
-    (`object_stream_index()`). `context_fields` and `append_only` are `track_history()`'s.
+    (`object_stream_index()`). `context_fields`, `append_only` and `hashed` are `track_history()`'s.
 
     - `trackers` - the events to record, in place of insert/update/delete: pghistory's own trackers,
       with conditions of their own (`UpdateEvent(condition=pghistory.AnyChange("name"))`).

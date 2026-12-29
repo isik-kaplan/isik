@@ -27,7 +27,7 @@ from isik.django.drf.spectacular import (
 )
 from isik.django.drf.viewsets import ViewSetRegistryExemption
 from isik.django.drf.viewsets.base import BaseModelViewSet
-from isik.django.drf.viewsets.history import HistoryMixin, context_filter
+from isik.django.drf.viewsets.history import HistoryMixin, context_filter, forget_history_classes
 from tests.testapp.models import Widget
 
 
@@ -86,9 +86,7 @@ def _reset_widget_viewset_history_caches():
     # this has to run before every test rather than letting history_filterset_class's classproperty
     # caching silently reuse whatever the first test in this file happened to build it with (here,
     # whether HistoryMiddleware was installed at the time).
-    for attr in ("_history_filterset_class", "_history_serializer_classes"):
-        if attr in WidgetViewSet.__dict__:
-            delattr(WidgetViewSet, attr)
+    forget_history_classes(WidgetViewSet)
 
 
 def _history_component_warnings():

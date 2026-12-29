@@ -762,3 +762,32 @@ def history_part_problems(view):
     for key, detail in view.history_detail.items():
         problems.extend(_detail_problems(view, key, detail))
     return problems
+
+
+# What a HistoryMixin view builds once and keeps on its own class.
+_BUILT_HISTORY_CLASSES = ("_history_filterset_class", "_history_serializer_classes")
+
+
+def _history_views(view_class):
+    for each in view_class.__subclasses__():
+        yield each
+        yield from _history_views(each)
+
+
+def forget_history_classes(*view_classes):
+    """
+    Makes each of `view_classes` - every `HistoryMixin` view, when none are named - build its
+    `history_filterset_class` and `history_serializer_class` again when next read. A view builds them once
+    and keeps them for the life of the process, so in a test run the first test reading one builds it for
+    every test after - an override of `default_history_filters()` is run by whichever test came first, and
+    a mutation tool rerunning the tests in one process credits it to that test alone. Call it before each
+    test:
+
+        @pytest.fixture(autouse=True)
+        def fresh_history_classes():
+            forget_history_classes()
+    """
+    for view_class in view_classes or set(_history_views(HistoryMixin)):
+        for attribute in _BUILT_HISTORY_CLASSES:
+            if attribute in view_class.__dict__:
+                delattr(view_class, attribute)

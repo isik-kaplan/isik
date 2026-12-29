@@ -769,6 +769,7 @@ source = { editable = "." }
 all = [
     { name = "celery" },
     { name = "click" },
+    { name = "cryptography" },
     { name = "dalf" },
     { name = "django", version = "5.2.12", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -836,6 +837,15 @@ drf = [
     { name = "django-pghistory" },
     { name = "djangorestframework" },
     { name = "drf-spectacular" },
+    { name = "mjml-python" },
+    { name = "whitenoise" },
+]
+encrypted = [
+    { name = "cryptography" },
+    { name = "django", version = "5.2.12", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "django-lifecycle" },
+    { name = "django-pghistory" },
     { name = "mjml-python" },
     { name = "whitenoise" },
 ]
@@ -963,6 +973,8 @@ requires-dist = [
     { name = "celery", marker = "extra == 'tasks'" },
     { name = "click", marker = "extra == 'all'", specifier = ">=8.1" },
     { name = "click", marker = "extra == 'cli'", specifier = ">=8.1" },
+    { name = "cryptography", marker = "extra == 'all'" },
+    { name = "cryptography", marker = "extra == 'encrypted'" },
     { name = "dalf", marker = "extra == 'all'" },
     { name = "dalf", marker = "extra == 'django-admin'" },
     { name = "django", marker = "extra == 'all'" },
@@ -971,6 +983,7 @@ requires-dist = [
     { name = "django", marker = "extra == 'django'" },
     { name = "django", marker = "extra == 'django-admin'" },
     { name = "django", marker = "extra == 'drf'" },
+    { name = "django", marker = "extra == 'encrypted'" },
     { name = "django", marker = "extra == 'inbound'" },
     { name = "django", marker = "extra == 'notifications'" },
     { name = "django", marker = "extra == 'push'" },
@@ -990,6 +1003,7 @@ requires-dist = [
     { name = "django-lifecycle", marker = "extra == 'django'" },
     { name = "django-lifecycle", marker = "extra == 'django-admin'" },
     { name = "django-lifecycle", marker = "extra == 'drf'" },
+    { name = "django-lifecycle", marker = "extra == 'encrypted'" },
     { name = "django-lifecycle", marker = "extra == 'inbound'" },
     { name = "django-lifecycle", marker = "extra == 'notifications'" },
     { name = "django-lifecycle", marker = "extra == 'push'" },
@@ -1007,6 +1021,7 @@ requires-dist = [
     { name = "django-pghistory", marker = "extra == 'django'" },
     { name = "django-pghistory", marker = "extra == 'django-admin'" },
     { name = "django-pghistory", marker = "extra == 'drf'" },
+    { name = "django-pghistory", marker = "extra == 'encrypted'" },
     { name = "django-pghistory", marker = "extra == 'inbound'" },
     { name = "django-pghistory", marker = "extra == 'notifications'" },
     { name = "django-pghistory", marker = "extra == 'push'" },
@@ -1041,6 +1056,7 @@ requires-dist = [
     { name = "mjml-python", marker = "extra == 'django'" },
     { name = "mjml-python", marker = "extra == 'django-admin'" },
     { name = "mjml-python", marker = "extra == 'drf'" },
+    { name = "mjml-python", marker = "extra == 'encrypted'" },
     { name = "mjml-python", marker = "extra == 'inbound'" },
     { name = "mjml-python", marker = "extra == 'notifications'" },
     { name = "mjml-python", marker = "extra == 'push'" },
@@ -1065,6 +1081,7 @@ requires-dist = [
     { name = "whitenoise", marker = "extra == 'django'" },
     { name = "whitenoise", marker = "extra == 'django-admin'" },
     { name = "whitenoise", marker = "extra == 'drf'" },
+    { name = "whitenoise", marker = "extra == 'encrypted'" },
     { name = "whitenoise", marker = "extra == 'inbound'" },
     { name = "whitenoise", marker = "extra == 'notifications'" },
     { name = "whitenoise", marker = "extra == 'push'" },
@@ -1075,7 +1092,7 @@ requires-dist = [
     { name = "whitenoise", marker = "extra == 'tasks'" },
     { name = "whitenoise", marker = "extra == 'tiptap'" },
 ]
-provides-extras = ["all", "billing", "celery", "cli", "django", "django-admin", "drf", "inbound", "notifications", "push", "richtext", "scheduling", "sentry", "sms", "sync", "tasks", "templated-fields", "tiptap"]
+provides-extras = ["all", "billing", "celery", "cli", "django", "django-admin", "drf", "encrypted", "inbound", "notifications", "push", "richtext", "scheduling", "sentry", "sms", "sync", "tasks", "templated-fields", "tiptap"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -17,6 +17,7 @@ from tests.testapp.models import (
     EmailUser,
     Poster,
     TimestampedNote,
+    Vault,
     VersionedNote,
     Widget,
 )
@@ -544,3 +545,32 @@ class TestAFeedOverSeveralEventModels:
         read-only relation from `field.parent.Meta.model`, and documents it as a bare string without
         one - so the schema isik itself generates was wrong about every relation in a history."""
         assert widget_history().Meta.model is event_model_for(Widget)
+
+
+class VaultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Vault
+        fields = ["label", "code", "pin"]
+
+
+class TestHashed:
+    def test_a_hashed_change_is_listed_without_either_value_and_its_digest_never_shown(self):
+        vault = Vault.objects.create(label="front", code="1234")
+        vault.code, vault.label = "5678", "back"
+        vault.save()
+
+        inserted, updated = rendered(generic_history_serializer(Vault, VaultSerializer), vault, model=Vault)
+
+        assert updated["changes"] == {"label": ["front", "back"], "code": [None, None]}
+        assert {"code", "pin"}.isdisjoint(inserted)
+        assert inserted["label"] == "front"
+        assert generic_history_serializer(Vault, VaultSerializer).history_columns == {"label", "code", "pin", "token"}
+
+    @pytest.mark.parametrize("option", ["shows_change_of", "ignores_change_of"])
+    def test_naming_a_hashed_field_is_refused(self, option):
+        with pytest.raises(ImproperlyConfigured) as raised:
+            generic_history_serializer(Vault, VaultSerializer, **{option: ["pin", "label", "code"]})
+        assert str(raised.value) == (
+            "code, pin of Vault are hashed in its history, whose change is always listed - leave them out of "
+            "shows_change_of and ignores_change_of."
+        )

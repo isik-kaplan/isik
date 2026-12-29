@@ -47,6 +47,7 @@ from isik.django.apps.common.db.constraints import as_condition, no_database_for
 from isik.django.apps.common.db.richtext import RichTextField, Variable
 from isik.django.apps.common.db.richtext.references import Mention, Referenced
 from isik.django.apps.common.db.scopes import ScopedForeignKey, ScopedModel
+from isik.django.apps.common.fields.encrypted import EncryptedField, RefusePlaintext
 from isik.django.apps.common.fields.generic_foreign_key import AutoGenericForeignKey
 from isik.django.apps.common.forcing import declare_force_source
 from isik.django.apps.exports.bases import AbstractDataExport
@@ -1222,3 +1223,27 @@ class TrackedTicket(Ticket):
     class Meta:
         proxy = True
         app_label = "testapp"
+
+
+@track_events(hashed=["code", "pin", "token"])
+class Vault(UUIDPrimaryKeyModel):
+    """A row whose history keeps digests of its secrets - code shorter than its digest - and its label as it is."""
+
+    label = models.CharField(max_length=50)
+    code = models.CharField(max_length=8, null=True, blank=True)
+    pin = models.IntegerField(null=True, blank=True)
+    token = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        app_label = "testapp"
+
+
+class Credential(UUIDPrimaryKeyModel):
+    """A secret enciphered by its field, its column refusing a value arriving in the clear; a note that may go clear."""
+
+    password = EncryptedField(blank=True)
+    note = EncryptedField(blank=True, plaintext_without_a_key=True)
+
+    class Meta:
+        app_label = "testapp"
+        triggers = [RefusePlaintext(name="password_enciphered", field="password")]

@@ -168,6 +168,7 @@ class TestTheSettings:
             "exports",
             "references",
             "tasks",
+            "hashed_history",
         ]
         assert [option.value for option in CheckOption] == [
             "enabled",
@@ -248,7 +249,7 @@ class TestTheSettingsCheck:
             "Check.CONSTRAINT_MESSAGES, Check.SCOPED_KEYS, Check.CHOICE_RULES, Check.SYNC, Check.INBOUND, "
             "Check.ACCOUNTS, Check.APPEND_ONLY_HISTORY, Check.SCHEDULING, Check.RICH_TEXT, "
             "Check.SCHEDULED_TASK_DESCRIPTIONS, Check.PERMISSIONS, Check.BILLING, Check.EXPORTS, Check.REFERENCES, "
-            "Check.TASKS."
+            "Check.TASKS, Check.HASHED_HISTORY."
         ]
 
     def test_an_entry_not_a_dict(self, settings):
@@ -727,6 +728,22 @@ class TestAppendOnlyHistory:
 
         assert [(error.id, error.msg, error.hint) for error in errors] == [
             ("isik.E030", "one", "See track_history() and EditableHistory (isik.django.apps.common.db).")
+        ]
+        assert [config.label for config in seen[0]] == ["testapp"]
+
+
+class TestHashedHistory:
+    def test_the_test_project_has_none(self):
+        assert checks.every_hashed_history_has_a_key(app_configs=None) == []
+
+    def test_the_check_reports_them(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(db_history, "hashed_history_problems", lambda configs: seen.append(configs) or ["one"])
+
+        errors = checks.every_hashed_history_has_a_key(app_configs=None)
+
+        assert [(error.id, error.msg, error.hint) for error in errors] == [
+            ("isik.E039", "one", "See track_history(hashed=...) (isik.django.apps.common.db).")
         ]
         assert [config.label for config in seen[0]] == ["testapp"]
 

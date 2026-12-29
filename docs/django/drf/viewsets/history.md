@@ -116,6 +116,15 @@ GET /widgets/history/?object_id=3&action=update
   (same pattern as `FilterSetMixin.filterset_class`), not rebuilt on every request. Override the
   `history_serializer_cache_key()` classmethod when the history differs by something the class alone
   doesn't say - a schema per surface, a language - and each key gets its own serializer.
+  `forget_history_classes(*view_classes)` - every `HistoryMixin` view when none are named - makes them
+  build both again when next read. Call it before each test, so each test runs what it builds (an
+  override of `default_history_filters()`) itself rather than the first test of the process for all:
+
+  ```python
+  @pytest.fixture(autouse=True)
+  def fresh_history_classes():
+      forget_history_classes()
+  ```
 - `history_serializer_bases = (ActorLabelSerializer,)` mixes serializer classes of your own into the
   one built - fields every row shows that isik doesn't, read from `context["history_page"]`:
 

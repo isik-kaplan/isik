@@ -17,11 +17,15 @@ class CommonConfig(AppConfig):
     ]
 
     def ready(self):
+        from django.db.backends.signals import connection_created
+
         from isik.django.apps.common.db.constraints import install
+        from isik.django.apps.common.db.history import _set_history_key
 
         for module in self.modules_to_initialize:
             importlib.import_module(module)
         import_references()
+        connection_created.connect(_set_history_key, dispatch_uid="isik_history_key")
         # Last, so every model is final - including one that builds its own columns from a
         # `class_prepared` receiver of its own.
         install()

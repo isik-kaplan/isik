@@ -16,6 +16,7 @@ Plain-Python helpers that come up in Django code just as often live in `isik.com
 - [db/](db/README.md) — `BaseModel`, history tracking, lookups, ORM helpers
 - [email/](email/templates.md) — MJML/text email template rendering
 - [fields/](fields/generic_foreign_key.md) — `AutoGenericForeignKey`
+- [fields/encrypted](fields/encrypted.md) — `EncryptedField`, `encipher()`/`decipher()`, `RefusePlaintext`
 - [middleware/](middleware/README.md) — the `Middleware` base, media serving and cookie/header session middleware
 - [skippable_validators/](skippable_validators/README.md) — selectively bypass model field validators
 - `urlconfs.py` — `project_urlconfs(urlconf=None)`: `ROOT_URLCONF` plus each django-hosts host's urlconf
