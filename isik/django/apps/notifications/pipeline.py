@@ -16,13 +16,13 @@ import smtplib
 import time
 from datetime import timedelta
 
-import pgtrigger
 from django.db import DatabaseError, transaction
 from django.db.models import F, Min
 from django.db.models.functions import Now
 from django.utils import timezone
 
 from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.triggers import ignore_triggers
 from isik.django.apps.notifications import conf
 from isik.django.apps.notifications.audience.bases import AbstractForceableSubscription
 from isik.django.apps.notifications.audience.swapping import get_subscription_model
@@ -595,7 +595,7 @@ def prune_attempts():
         return 0
     old = get_delivery_attempt_model()._default_manager.filter(started_at__lt=timezone.now() - retention)
     pruned = [attempt.pk for attempt in old[: conf.setting("HOUSEKEEPING_BATCH")]]
-    with pgtrigger.ignore(*_protections(get_delivery_attempt_model())):
+    with ignore_triggers(*_protections(get_delivery_attempt_model())):
         get_delivery_attempt_model()._default_manager.filter(pk__in=pruned).delete()
     return len(pruned)
 
@@ -619,7 +619,7 @@ def prune_notices():
             .exclude(shards__state__in=[ShardState.PENDING, ShardState.CLAIMED])
         )
         pruned = [notice.pk for notice in done[: conf.setting("HOUSEKEEPING_BATCH")]]
-        with pgtrigger.ignore(*_protections(get_notice_model(), get_delivery_attempt_model())):
+        with ignore_triggers(*_protections(get_notice_model(), get_delivery_attempt_model())):
             get_notice_model()._default_manager.filter(pk__in=pruned).delete()
     return len(pruned)
 

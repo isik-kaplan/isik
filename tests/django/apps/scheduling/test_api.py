@@ -69,6 +69,8 @@ class TestReading:
         assert response.status_code == 200
         assert response.json() == {
             "name": CLEANUP,
+            "partition": None,
+            "writable": True,
             "title": None,
             "description": None,
             "task": "testapp.cleanup",

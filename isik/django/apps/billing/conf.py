@@ -5,6 +5,7 @@
         "BACKEND": "isik.django.apps.billing.revenuecat.RevenueCat",
         "OPTIONS": {"SECRETS": [env("REVENUECAT_WEBHOOK_SECRET")]},
         "ENTITLEMENTS": {"pro": "pro"},
+        "PRODUCTS": {"acme_pro_lifetime": ["pro"]},
         "LEEWAY": timedelta(days=1),
         "PERIODS": {"acme_pro_monthly": "monthly", "acme_pro_yearly": "yearly"},
         "SUBSCRIPTION_MODEL": "billing.Subscription",
@@ -27,9 +28,11 @@ KEYS = (
     "OPTIONS",
     # {the store's entitlement: the declared feature it grants}.
     "ENTITLEMENTS",
+    # {product: [the declared features it grants]} - for an event naming no entitlements.
+    "PRODUCTS",
     # How long past the store's expiry a grant lasts - a timedelta, so a renewal told late doesn't cut a payer off.
     "LEEWAY",
-    # {product: its period} - what a subscription's period says, for display. A product it doesn't name has none.
+    # {product: its period} - what a subscription's period says, for display, as BillingBackend.period() reads it.
     "PERIODS",
     "SUBSCRIPTION_MODEL",
 )
@@ -43,8 +46,8 @@ def configured():
 
 
 def setting(name):
-    """`name`'s value, or None where it isn't set - OPTIONS and PERIODS an empty dict."""
-    return configured().get(name, {} if name in ("OPTIONS", "PERIODS") else None)
+    """`name`'s value, or None where it isn't set - OPTIONS, PRODUCTS and PERIODS an empty dict."""
+    return configured().get(name, {} if name in ("OPTIONS", "PRODUCTS", "PERIODS") else None)
 
 
 def backend():

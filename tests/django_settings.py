@@ -171,6 +171,7 @@ ISIK = {
             "BACKEND": "isik.django.apps.billing.revenuecat.RevenueCat",
             "OPTIONS": {"SECRETS": ["revenuecat-test-secret"]},
             "ENTITLEMENTS": {"pro": "webhooks", "early": "beta"},
+            "PRODUCTS": {"acme_lifetime": ["long_lived_tokens", "webhooks"]},
             "LEEWAY": timedelta(days=1),
             "PERIODS": {"acme_monthly": "monthly", "acme_yearly": "yearly"},
             "SUBSCRIPTION_MODEL": "testapp.Subscription",

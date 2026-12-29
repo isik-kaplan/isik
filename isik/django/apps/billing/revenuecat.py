@@ -59,7 +59,7 @@ class RevenueCat(BillingBackend):
             kind = EventKind.REFUNDED
         return BillingEvent(
             kind=kind,
-            at=_moment(event["event_timestamp_ms"]),
+            at=_moment(event.get("event_timestamp_ms")),
             reference=event.get("original_transaction_id") or "",
             holder_ids=(event.get("app_user_id"), event.get("original_app_user_id"), *(event.get("aliases") or ())),
             product=event.get("product_id") or "",
@@ -68,4 +68,5 @@ class RevenueCat(BillingBackend):
             in_trial=event.get("period_type") == "TRIAL",
             transferred_from=tuple(event.get("transferred_from") or ()),
             transferred_to=tuple(event.get("transferred_to") or ()),
+            store=event.get("store") or "",
         )

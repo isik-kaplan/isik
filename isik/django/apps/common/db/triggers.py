@@ -1,6 +1,7 @@
 """
 `ProtectTruncate`, the trigger refusing TRUNCATE on a table, and `allow_truncate()` and
-`flushing_through_truncate_protection()`, which let one through - the second for a test's flush.
+`flushing_through_truncate_protection()`, which let one through - the second for a test's flush - and
+`ignore_triggers()`, `pgtrigger.ignore()` around a savepoint of its own.
 
 `pgtrigger.Protect` can't refuse a TRUNCATE: it forces a row-level or AFTER statement trigger, and a
 TRUNCATE fires only statement-level ones, which can't carry its `referencing` clause. An append-only
@@ -17,6 +18,7 @@ it - `isik.E015` holds a project's to it:
 from contextlib import contextmanager
 
 import pgtrigger
+from django.db import transaction
 from django.test import TransactionTestCase
 
 from isik._internal.translation import gettext as _
@@ -68,9 +70,20 @@ def truncate_protections():
 
 
 @contextmanager
+def ignore_triggers(*uris):
+    """
+    `pgtrigger.ignore(*uris)` - every trigger, naming none - around a savepoint: a write inside that fails, a
+    trigger it wasn't let through refusing it, rolls back to the savepoint, so `ignore()`'s closing statement runs in
+    a transaction still usable and the error raised is the write's own, not a TransactionManagementError.
+    """
+    with pgtrigger.ignore(*uris), transaction.atomic():
+        yield
+
+
+@contextmanager
 def allow_truncate():
     """Lets a TRUNCATE through every `ProtectTruncate` while it's open."""
-    with pgtrigger.ignore(*truncate_protections()):
+    with ignore_triggers(*truncate_protections()):
         yield
 
 

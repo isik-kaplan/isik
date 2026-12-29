@@ -1,16 +1,20 @@
 """
 Applying a store's events - `apply()` - and what a delete-account warning reads, `has_renewing_subscription()`.
 
-Each event settles the holder's grants of the features its entitlements map to (`ENTITLEMENTS`), under the
-subscription's reference, until the store's expiry plus `LEEWAY` - revoking the mapped features it no longer
-entitles - and writes the subscription as it now stands. Expiry and refund revoke them; a transfer moves them to the
-receiving holder. Events arrive late and out of order: one older than the last applied to its subscription changes
-nothing.
+Each event settles the holder's grants of the features its entitlements map to (`ENTITLEMENTS`) - or, naming none,
+its product does (`PRODUCTS`) - under the subscription's reference, until the store's expiry plus `LEEWAY` - revoking
+the mapped features it no longer entitles - and writes the subscription as it now stands. Expiry and refund revoke
+them, as does a granting event arriving once that end has passed; a transfer moves them to the receiving holder.
+Events arrive late and out of order: one older than the last applied to its subscription changes nothing.
 """
 
+from dataclasses import replace
+
+from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist
 from django.db import transaction
 from django.utils import timezone
 
+from isik._internal.translation import gettext as _
 from isik.django.apps.billing import conf
 from isik.django.apps.billing.backends import EventKind
 from isik.django.apps.billing.swapping import get_subscription_model
@@ -25,43 +29,93 @@ GRANTING = (EventKind.STARTED, EventKind.RENEWED, EventKind.UNCANCELLED, EventKi
 RENEWING = (EventKind.STARTED, EventKind.RENEWED, EventKind.UNCANCELLED, EventKind.BILLING_ISSUE)
 
 
-def apply(event, *, source):
+def apply(event, *, source, received_at=None):
     """
-    Applies `event`, a `BillingEvent`, its grants from `source` - the backend's name. Returns whether it changed
-    anything: not for an event older than its subscription's last, nor one naming no holder.
+    Applies `event`, a `BillingEvent`, its grants from `source` - the backend's name - `at` `received_at` where it
+    doesn't say when it happened. Returns the subscription as it now stands, or None where nothing changed: for an
+    event older than its subscription's last, one naming no holder, or one naming neither a reference nor a product
+    whose holder hasn't exactly one subscription. A transfer returns the subscriptions it moved.
     """
+    if event.at is None:
+        if received_at is None:
+            raise ValueError(_("A billing event that doesn't say when it happened needs the time it was received."))
+        event = replace(event, at=received_at)
     with transaction.atomic():
         if event.kind == EventKind.TRANSFERRED:
             return _transfer(event, source)
         subscriptions = get_subscription_model()._default_manager.select_for_update()
-        subscription = subscriptions.filter(reference=event.reference).first()
+        if event.reference:
+            subscription = subscriptions.filter(reference=event.reference).first()
+            # Only a transfer moves a subscription to another holder.
+            holder = subscription.holder if subscription is not None else _holder(event.holder_ids)
+            reference = event.reference
+        else:
+            holder = _holder(event.holder_ids)
+            subscription, reference = _unreferenced(subscriptions, holder, event.product)
+        if holder is None or reference is None:
+            return None
         if subscription is not None and event.at < subscription.last_event_at:
-            return False
-        # Only a transfer moves a subscription to another holder.
-        holder = subscription.holder if subscription is not None else _holder(event.holder_ids)
-        if holder is None:
-            return False
-        entitled = {conf.setting("ENTITLEMENTS").get(name) for name in event.entitlements}
+            return None
+        if subscription is not None and not event.product:
+            # Naming none, it's about the product it's kept for - its period and its PRODUCTS features.
+            event = replace(event, product=subscription.product)
         ends = event.expires_at and event.expires_at + conf.setting("LEEWAY")
-        for feature in set(conf.setting("ENTITLEMENTS").values()):
-            if event.kind in GRANTING and feature in entitled:
-                settle(holder, feature, source=source, reference=event.reference, expires_at=ends)
+        # A granting event told once its grants would have ended is an expiry.
+        granting = event.kind in GRANTING and (ends is None or ends > timezone.now())
+        entitled = _entitled(event)
+        for feature in _features():
+            if granting and feature in entitled:
+                settle(holder, feature, source=source, reference=reference, expires_at=ends)
             else:
-                revoke(holder, feature, source=source, reference=event.reference)
-        get_subscription_model()._default_manager.update_or_create(
-            reference=event.reference,
-            defaults={
-                "holder": holder,
-                "product": event.product,
-                "period": conf.setting("PERIODS").get(event.product, ""),
-                "renews": event.kind in RENEWING,
-                "in_trial": event.in_trial,
-                "billing_issue": event.kind == EventKind.BILLING_ISSUE,
-                "expires_at": event.expires_at,
-                "last_event_at": event.at,
-            },
+                revoke(holder, feature, source=source, reference=reference)
+        defaults = {
+            "holder": holder,
+            "product": event.product,
+            "period": conf.backend()().period(event),
+            "renews": granting and event.kind in RENEWING,
+            "in_trial": event.in_trial,
+            "billing_issue": granting and event.kind == EventKind.BILLING_ISSUE,
+            "expires_at": event.expires_at,
+            "last_event_at": event.at,
+        }
+        if event.store:
+            defaults["store"] = event.store
+        subscription, _created = get_subscription_model()._default_manager.update_or_create(
+            reference=reference, defaults=defaults
         )
-    return True
+    return subscription
+
+
+def _unreferenced(subscriptions, holder, product):
+    """The subscription an event naming no reference is about, and its reference: the holder's one of `product` -
+    a new one's reference `"<holder's key>:<product>"` - or, naming no product, the holder's only one. (None, None)
+    where there's no telling."""
+    if holder is None:
+        return None, None
+    if product:
+        subscriptions = subscriptions.filter(holder=holder, product=product)
+    else:
+        subscriptions = subscriptions.filter(holder=holder)
+    try:
+        found = subscriptions.get()
+    except ObjectDoesNotExist:
+        return None, f"{holder.pk}:{product}" if product else None
+    except MultipleObjectsReturned:
+        return None, None
+    return found, found.reference
+
+
+def _entitled(event):
+    """The features `event` grants: its entitlements' - or, naming none, its product's."""
+    if event.entitlements:
+        return {conf.setting("ENTITLEMENTS").get(name) for name in event.entitlements}
+    return set(conf.setting("PRODUCTS").get(event.product, ()))
+
+
+def _features():
+    """Every feature the billing app grants - and so revokes where an event no longer entitles it."""
+    products = conf.setting("PRODUCTS").values()
+    return set(conf.setting("ENTITLEMENTS").values()).union(*products)
 
 
 def _holders(ids):
@@ -83,7 +137,8 @@ def _holder(ids):
 
 def _transfer(event, source):
     """Moves the subscriptions of the holders `transferred_from` names - or the one `reference` names - and their
-    grants, to the first holder `transferred_to` names; with none, their grants are revoked and they're deleted."""
+    grants, to the first holder `transferred_to` names; with none, their grants are revoked and they're deleted. Returns
+    those it moved."""
     receiver = _holder(event.transferred_to)
     subscriptions = (
         get_subscription_model()
@@ -92,7 +147,7 @@ def _transfer(event, source):
     )
     if event.reference:
         subscriptions = subscriptions.filter(reference=event.reference)
-    moved = False
+    moved = []
     for subscription in subscriptions:
         grants = get_grant_model()._default_manager.filter(
             holder=subscription.holder_id, source=source, reference=subscription.reference, status=GrantStatus.ACTIVE
@@ -106,7 +161,7 @@ def _transfer(event, source):
         else:
             subscription.holder, subscription.last_event_at = receiver, event.at
             subscription.save()
-        moved = True
+        moved.append(subscription)
     return moved
 
 

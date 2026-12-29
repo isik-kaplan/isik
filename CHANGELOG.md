@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-29
+
+### Upgrading
+
+- Migrations: `AbstractSubscription.store` is a new column, and `AbstractScheduledTaskState` gains `partition` with
+  `name` unique per partition in place of alone - run `makemigrations` for a project owning either model. isik's own
+  `ScheduledTaskState` migrates with `isik_scheduling` 0004. The constraint takes Postgres 15 or newer.
+- `apply()` returns the subscription it changed, or None, in place of a bool; a transfer returns the subscriptions it
+  moved.
+
+### Added
+
+- Billing: an event naming no reference is about the holder's subscription to its product - a new one's reference
+  `"<holder's key>:<product>"` - or, naming no product, the holder's only subscription; an empty reference is never
+  looked up.
+- Billing: `BillingEvent.at` may be None - the event then happened when the inbound event was received:
+  `apply(event, *, source, received_at=None)`, and the handler passes the inbound event's `received_at`. RevenueCat's
+  event without `event_timestamp_ms` is one.
+- Billing: a granting event arriving once its `expires_at` + `LEEWAY` has passed is applied as `expired`.
+- Billing: `AbstractSubscription.store` and `BillingEvent.store`, the store that sold it - RevenueCat's `store`. An
+  event naming none keeps the stored one.
+- Billing: `ISIK['DJANGO']['BILLING']['PRODUCTS']`, `{product: [features]}`, the features an event naming no
+  entitlements grants; `isik.E035` checks them.
+- Billing: `BillingBackend.period(event)`, the subscription's period - PERIODS' for its product by default.
+- `ignore_triggers(*uris)` (`isik.django.apps.common.db`): `pgtrigger.ignore()` around a savepoint of its own.
+- Scheduled tasks per partition: `AbstractScheduledTaskState.partition` (null deployment-wide; one row per task and
+  partition), and `ISIK['DJANGO']['SCHEDULING']`'s `PARTITIONS` (the partitions a task runs in), `EFFECTIVE_STATE`
+  (what beat runs it as in one) and `WRITABLE` (whether staff may change its row there) hooks. Beat runs an entry per
+  task and partition, sent with `PARTITION_HEADER`, which `partition_of()` reads; a run is written to its partition's
+  row. The state functions take `partition=`; `ScheduledTaskViewSet.scheduling_partition()` scopes the API to one,
+  answering each task's `partition` and `writable`. `forget_partition()` deletes a partition's rows.
+  `scheduled_task(scope=...)` carries anything the hooks read.
+
+### Fixed
+
+- A write isik makes past a trigger - erasing an account's rows and history, pruning sync log entries, attempts and
+  notices, sweeping task runs, syncing permission rows, `allow_truncate()` - that another trigger refuses raises that
+  trigger's error and leaves the transaction usable, where it ended in "current transaction is aborted".
+
 ## [0.89.0] - 2026-12-29
 
 ### Added

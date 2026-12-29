@@ -26,6 +26,7 @@ from django.db.models.constants import LOOKUP_SEP
 from django.db.models.deletion import Collector
 
 from isik.django.apps.accounts.erasures import erasures
+from isik.django.apps.common.db.triggers import ignore_triggers
 
 
 class _EveryRow(Collector):
@@ -57,7 +58,7 @@ def _events_of(model):
 
 def _erase(events):
     """Deletes each queryset of `events`. Every trigger stands aside: an event table is append-only."""
-    with pgtrigger.ignore():
+    with ignore_triggers():
         for each in events:
             each.delete()
 
@@ -113,7 +114,7 @@ def _delete(rows):
     doomed = _doomed(list(rows))
     protections = _protections(doomed)
     # pgtrigger.ignore() naming nothing ignores every trigger - a delete's own included.
-    with pgtrigger.ignore(*protections) if protections else nullcontext():
+    with ignore_triggers(*protections) if protections else nullcontext():
         rows.delete()
     _erase_history(doomed)
 
@@ -135,7 +136,7 @@ def _anonymize(user, registered):
 
 
 def _scrub_history(model, pk, values):
-    with pgtrigger.ignore():
+    with ignore_triggers():
         for event_model in _events_of(model):
             held = {name: value for name, value in values.items() if name in _field_names(event_model)}
             if held:

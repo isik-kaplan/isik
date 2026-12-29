@@ -33,7 +33,14 @@ def setting_problems():
         problems.append(_("%(area)s is missing %(keys)s.") % {"area": AREA, "keys": ", ".join(missing)})
     if not apps.is_installed("isik.django.apps.inbound"):
         problems.append(_("The billing app receives its webhooks through isik.django.apps.inbound - install it."))
-    return problems + _backend_problems() + _entitlement_problems() + _leeway_problems() + _model_problems()
+    return (
+        problems
+        + _backend_problems()
+        + _entitlement_problems()
+        + _product_problems()
+        + _leeway_problems()
+        + _model_problems()
+    )
 
 
 def _backend_problems():
@@ -63,6 +70,21 @@ def _entitlement_problems():
     if undeclared:
         return [
             _("%(area)s['ENTITLEMENTS'] names features that aren't declared: %(names)s.")
+            % {"area": AREA, "names": ", ".join(map(str, undeclared))}
+        ]
+    return []
+
+
+def _product_problems():
+    products = conf.setting("PRODUCTS")
+    if not isinstance(products, dict) or not all(isinstance(each, (list, tuple)) for each in products.values()):
+        return [_("%(area)s['PRODUCTS'] isn't a dict of lists of features.") % {"area": AREA}]
+    undeclared = sorted(
+        {feature for each in products.values() for feature in each if feature not in declarations.features}
+    )
+    if undeclared:
+        return [
+            _("%(area)s['PRODUCTS'] names features that aren't declared: %(names)s.")
             % {"area": AREA, "names": ", ".join(map(str, undeclared))}
         ]
     return []

@@ -18,10 +18,11 @@ from isik.django.scheduling import Outcome, Source
 
 class AbstractScheduledTaskState(BaseModel):
     """
-    What staff did to one declared scheduled task: whether it's paused, the schedule they gave it, and the restart
-    mode they chose - each kept, or set back to the declaration's at a scheduler start, as its `on_restart` says -
-    and when beat last sent it, which a scheduler start reads back - and its last run, as the worker ran it. Those
-    are bookkeeping fields: writing them moves neither the row's ETag nor its history.
+    What staff did to one declared scheduled task - deployment-wide, or in one partition: whether it's paused, the
+    schedule they gave it, and the restart mode they chose - each kept, or set back to the declaration's at a
+    scheduler start, as its `on_restart` says - and when beat last sent it, which a scheduler start reads back - and
+    its last run, as the worker ran it. Those are bookkeeping fields: writing them moves neither the row's ETag nor
+    its history.
     """
 
     BOOKKEEPING_FIELDS = (
@@ -35,10 +36,18 @@ class AbstractScheduledTaskState(BaseModel):
 
     name = models.CharField(
         max_length=200,
-        unique=True,
         help_text=gettext_lazy("The scheduled task's declared name."),
-        db_comment="The declared scheduled task this row is the state of - one row per name.",
+        db_comment="The declared scheduled task this row is the state of - one row per name and partition.",
         verbose_name=gettext_lazy("name"),
+    )
+    partition = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        help_text=gettext_lazy("The partition the task runs in as this row says - none deployment-wide."),
+        db_comment="The partition, as SCHEDULING's PARTITIONS hook names it, this row is the task's state in. Null "
+        "for the deployment-wide row.",
+        verbose_name=gettext_lazy("partition"),
     )
     paused = models.BooleanField(
         default=False,
@@ -130,9 +139,15 @@ class AbstractScheduledTaskState(BaseModel):
     class Meta:
         abstract = True
         constraints = [
+            models.UniqueConstraint(
+                fields=["name", "partition"],
+                nulls_distinct=False,
+                name="%(app_label)s_%(class)s_one_per_partition",
+                violation_error_message=gettext_lazy("A task has one row per partition, and one deployment-wide."),
+            ),
             models.CheckConstraint(
                 condition=models.Q(every__isnull=True) | models.Q(crontab__isnull=True),
                 name="%(app_label)s_%(class)s_one_schedule",
                 violation_error_message=gettext_lazy("A task runs every so often or at a crontab, not both."),
-            )
+            ),
         ]

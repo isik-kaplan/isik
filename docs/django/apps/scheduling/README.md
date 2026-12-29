@@ -125,6 +125,46 @@ healthcheck:
   test: ["CMD-SHELL", "find /tmp/beat-heartbeat -mmin -11 | grep -q ."]
 ```
 
+### Partitions
+
+A task can run once per partition - per tenant, say - each with a row of its own: `partition` names it, null for the
+deployment-wide row, one row per task and partition (a unique constraint with `nulls_distinct=False`, Postgres 15 or
+newer). Three hooks in `ISIK['DJANGO']['SCHEDULING']`, each a callable or its dotted path, say how:
+
+```python
+ISIK["DJANGO"]["SCHEDULING"] = {
+    "PARTITIONS": "ops.scheduling.partitions",            # f(task) -> ["acme", "globex", None]
+    "EFFECTIVE_STATE": "ops.scheduling.effective",        # f(task, deployment_row, partition_row) -> State
+    "WRITABLE": "ops.scheduling.writable",                # f(task, partition) -> bool
+}
+```
+
+- `PARTITIONS` - the partitions `task` runs in, None among them for deployment-wide. Unset, `[None]`: deployment-wide
+  alone. The scheduler asks it at each read, so a partition come or gone reaches beat within
+  `beat_max_loop_interval`. A partition without its row gets one as it's read, seeded from the declaration - an
+  insert only where a row is missing, so a read finding every row writes nothing. A partition it no longer names
+  drops out of beat; its rows stay, running nothing, until `forget_partition(partition)`
+  (`isik.django.apps.scheduling.state`) deletes them.
+- `EFFECTIVE_STATE` - the `State` (`every`, `crontab`, `paused`, `on_restart`) beat runs `task` as in a partition:
+  `partition_row` is None for the deployment-wide entry. Unset, the partition's row: its pause and restart mode, and
+  its schedule - where it gives none, the deployment row's, else the declaration's, so a schedule given
+  deployment-wide reaches every partition that hasn't one of its own. A project's own rule - a deployment row forcing every partition, a ceiling on how often - is this
+  hook.
+- `WRITABLE` - whether staff may change `task`'s row in `partition` (None for the deployment's). Unset, always. The
+  state functions ask it after the declaration, and refuse with `NotAllowed` - the API's 403.
+
+`scheduled_task(..., scope=...)` carries anything the hooks read - isik never does.
+
+Each partition's run is sent with the header `isik_scheduled_partition` (`PARTITION_HEADER`) beside
+`isik_scheduled_task`; a deployment-wide run has none. `partition_of(celery_task)` (`isik.django.scheduling`) reads
+it, for a project's task base to enter the partition before the body runs. The run is written to that partition's
+row - its start before the body, so a run failing to enter its partition is recorded there as failed. Its last run
+is kept per partition.
+
+`pause`, `resume`, `run_now`, `reschedule`, `set_on_restart`, `reset` and `reset_at_restart` take `partition=`, the
+deployment-wide row unless given. `reconcile()` gives each task its deployment-wide row, and at a start sets a `CODE`
+row back to the declaration's - a partition's too. A partition's history is its row's: the column is in it.
+
 `last_run_at` and the run fields are bookkeeping fields of the row (`BOOKKEEPING_FIELDS`, see
 [models](../common/db/models.md#bookkeeping-fields)) - writing them moves neither the row's `ETag` nor its
 history.
@@ -160,6 +200,7 @@ Each task answers with:
 ```json
 {
   "name": "billing.renew",
+  "partition": null,
   "title": "Renew subscriptions",
   "description": "Charges each subscription due today and extends it a month.",
   "task": "billing.tasks.renew",
@@ -167,6 +208,7 @@ Each task answers with:
   "saved": {"every": 3600, "crontab": null, "paused": false, "on_restart": null},
   "effective": {"every": 3600, "crontab": null, "paused": false, "on_restart": "code"},
   "may": ["view", "pause", "run_now"],
+  "writable": true,
   "run_by_hand_at": null,
   "last_run_at": "2026-11-25T03:00:00.004Z",
   "last_started_at": "2026-11-25T03:00:00.210Z",
@@ -176,9 +218,20 @@ Each task answers with:
 }
 ```
 
-`code` is what `reset/` sets back; `effective` is what the scheduler runs. `last_finished_at` and `last_outcome`
+`code` is what `reset/` sets back; `effective` is what the scheduler runs there, as `EFFECTIVE_STATE` says;
+`writable` is `WRITABLE`'s answer for its partition. `last_finished_at` and `last_outcome`
 are null while the last run runs. `may` lists `switch_on_restart` for a
 task whose declaration says `source_editable`.
+
+The viewset serves one partition's rows - `scheduling_partition()`'s, None (the deployment-wide ones) unless a
+subclass returns its own. A partition's API overrides it, and lists the tasks `PARTITIONS` runs there, a row added
+for each one missing:
+
+```python
+class OrganizationTaskViewSet(ScheduledTaskViewSet):
+    def scheduling_partition(self):
+        return self.request.tenant.schema_name
+```
 
 ## Owning the model
 

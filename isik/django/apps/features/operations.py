@@ -8,13 +8,13 @@ setting's resolved value sends `setting_changed`; each that brings a feature in 
 from contextlib import contextmanager
 from datetime import timedelta
 
-import pgtrigger
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models.functions import Now
 from django.utils import timezone
 
 from isik._internal.translation import gettext as _
+from isik.django.apps.common.db.triggers import ignore_triggers
 from isik.django.apps.common.forcing import checked_force, checked_release
 from isik.django.apps.features import conf, declarations
 from isik.django.apps.features.bases import ERASE, GrantStatus
@@ -429,7 +429,7 @@ def _erase_of(holder, holder_models):
     Erases `holder`'s rows of `holder_models` and their history. Every trigger stands aside for these deletes, not
     only the protections: the history's own delete trigger would otherwise write the erased rows back as history.
     """
-    with in_holder_schema(), pgtrigger.ignore():
+    with in_holder_schema(), ignore_triggers():
         for model in holder_models:
             _erase(model._default_manager.filter(holder=holder))
     forget(holder)

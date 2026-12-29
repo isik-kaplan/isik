@@ -36,8 +36,8 @@ def rows(db):
     return {row.name: row for row in get_task_state_model()._default_manager.all()}
 
 
-def row_of(name):
-    return get_task_state_model()._default_manager.get(name=name)
+def row_of(name, partition=None):
+    return get_task_state_model()._default_manager.get(name=name, partition=partition)
 
 
 @pytest.fixture

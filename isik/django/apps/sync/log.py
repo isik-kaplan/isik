@@ -12,11 +12,11 @@ import logging
 from dataclasses import dataclass
 from datetime import timedelta
 
-import pgtrigger
 from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from isik.django.apps.common.db.triggers import ignore_triggers
 from isik.django.apps.sync import conf
 from isik.django.apps.sync.choices import Operation
 from isik.django.apps.sync.swapping import get_sync_log_model
@@ -127,7 +127,7 @@ def prune_sync_log(batch=None):
         if last is None:
             return 0
         mark = Position(*last)
-        with pgtrigger.ignore(*_protections(log)):
+        with ignore_triggers(*_protections(log)):
             # Every entry up to the cut - with ones not yet old, in a transaction older than one that is - and
             # the last mark, which this one replaces.
             deleted, _ = entries.filter(~mark.after()).exclude(op=Operation.PRUNED).delete()

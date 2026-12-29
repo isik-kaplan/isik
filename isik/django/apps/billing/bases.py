@@ -41,6 +41,13 @@ class AbstractSubscription(UUIDPrimaryKeyModel):
         db_comment="The product's period from ISIK['DJANGO']['BILLING']['PERIODS'], or empty where it names none.",
         verbose_name=gettext_lazy("period"),
     )
+    store = models.CharField(
+        max_length=32,
+        blank=True,
+        help_text=gettext_lazy("The store that sold it."),
+        db_comment="The store that sold it, as the provider names it - empty until an event names one.",
+        verbose_name=gettext_lazy("store"),
+    )
     renews = models.BooleanField(
         help_text=gettext_lazy("Whether it renews at its end."),
         db_comment="Whether the store renews it at expires_at - false once cancelled, expired or refunded.",

@@ -115,6 +115,20 @@ class TestSyncing:
 
         assert Permission.objects.get(pk=other.pk).name == "Elsewhere"
 
+    def test_its_deletes_savepoint_on_the_database_its_given(self, db, monkeypatch):
+        sync_permissions(Declared.declared())
+        atomic, given = rows.transaction.atomic, []
+
+        def recorded(*args, **kwargs):
+            given.append((args, kwargs))
+            return atomic(*args, **kwargs)
+
+        monkeypatch.setattr(rows.transaction, "atomic", recorded)
+        sync_permissions([Declared.WIDGETS_SEE_WIDGET], ignore=deleting, using="default")
+
+        # Ours, around the delete - which opens its own after it.
+        assert given[0] == ((), {"using": "default"})
+
     def test_on_the_database_its_given(self, db, routed_nowhere):
         renamed = PermissionDeclaration("widgets:see:widget", label="Look at widgets")
 

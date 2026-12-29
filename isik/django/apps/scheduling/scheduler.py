@@ -1,9 +1,11 @@
 """
 isik's beat scheduler - `CELERY_BEAT_SCHEDULER = "isik.django.apps.scheduling.scheduler:Scheduler"`. Its schedule is
-the declared tasks, each as its row says - paused ones left out - read again every `beat_max_loop_interval`, so what
-staff change reaches beat within it. Each task's last run is kept on its row, so a restart keeps its clock. At its
-start it reconciles the rows (`state.reconcile(restart=True)`), and refuses a beat schedule of the Celery app's own
-beside the declarations, and a declaration naming a task Celery doesn't have. With `HEARTBEAT` set, it touches that
+the declared tasks, each in every partition `PARTITIONS` names for it, as `state.effective()` says - paused ones left
+out - read again every `beat_max_loop_interval`, so what staff change, and a partition come or gone, reaches beat
+within it. A partition's run carries `PARTITION_HEADER`; a partition without its row gets one as it's read. Each
+task's last run is kept on its row, so a restart keeps its clock. At its start it reconciles the rows
+(`state.reconcile(restart=True)`), and refuses a beat schedule of the Celery app's own beside the declarations, and a
+declaration naming a task Celery doesn't have. With `HEARTBEAT` set, it touches that
 file after each tick, so a container's healthcheck reads beat's liveness from the file's age - a tick comes at least
 every `beat_max_loop_interval`.
 """
@@ -61,7 +63,10 @@ class Scheduler(beat.Scheduler):
         """The entry's next run, as Celery's - with its last run written to its row, for a restart to read back."""
         new = super().reserve(entry)
         close_old_connections()
-        get_task_state_model()._default_manager.filter(name=new.name).update(last_run_at=new.last_run_at)
+        name, partition = self._keys[new.name]
+        get_task_state_model()._default_manager.filter(name=name, partition=partition).update(
+            last_run_at=new.last_run_at
+        )
         return new
 
     def _read(self):
@@ -70,25 +75,32 @@ class Scheduler(beat.Scheduler):
         from its row.
         """
         close_old_connections()
+        tasks = declared_tasks()
+        wanted = [(name, partition) for name, task in tasks.items() for partition in state.partitions(task)]
         saved = state.rows()
-        entries = {}
-        for name, task in declared_tasks().items():
-            row = saved[name]
-            current = state.effective_state(task, row)
+        missing = [key for key in wanted if key not in saved]
+        if missing:
+            saved = state.add_rows(missing)
+        entries, keys = {}, {}
+        for name, partition in wanted:
+            task, row = tasks[name], saved[name, partition]
+            current = state.effective(task, saved.get((name, None)), row if partition is not None else None)
             if current.paused or current.schedule is None:
                 continue
-            previous = self.data.get(name)
-            entries[name] = self.Entry(
-                name=name,
+            key = name if partition is None else f"{name}@{partition}"
+            previous = self.data.get(key)
+            entries[key] = self.Entry(
+                name=key,
                 task=task.task,
                 schedule=current.schedule,
                 args=task.args,
                 kwargs=task.kwargs,
-                options=task.send_options,
+                options=task.options_in(partition),
                 last_run_at=previous.last_run_at if previous is not None else row.last_run_at,
                 app=self.app,
             )
-        self.data = entries
+            keys[key] = name, partition
+        self.data, self._keys = entries, keys
         self._read_at = time.monotonic()
 
     @property

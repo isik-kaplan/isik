@@ -7,10 +7,10 @@ The tasks app's upkeep, each a scheduled task with no schedule of isik's - it ru
   longer than `LOST_AFTER` lost.
 """
 
-import pgtrigger
 from django.db.models import Q
 from django.utils import timezone
 
+from isik.django.apps.common.db.triggers import ignore_triggers
 from isik.django.apps.tasks import conf
 from isik.django.apps.tasks.choices import UNFINISHED, RunState
 from isik.django.apps.tasks.runs import effective_period
@@ -39,7 +39,7 @@ def clean_up(now=None):
         # Only a finished run has finished_at - the database holds them to it.
         due = runs.filter(task_name=task.name, finished_at__lte=now - keep, keep_forever=False)
         _delete_files(_with_files(due))
-        with pgtrigger.ignore(f"{get_run_model()._meta.label}:protect_run_delete"):
+        with ignore_triggers(f"{get_run_model()._meta.label}:protect_run_delete"):
             deleted += due.delete()[0]
     return {"runs": deleted}
 

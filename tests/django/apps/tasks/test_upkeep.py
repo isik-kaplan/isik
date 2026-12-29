@@ -97,8 +97,8 @@ class TestCleaningUp:
         finished(runs, "testapp.export_people", 91)
 
         # The tasks, each one's period read off its row; the one keeping runs for a time - its runs' files, its
-        # runs deleted, and the trigger it ignores put back.
-        with django_assert_num_queries(4):
+        # runs deleted inside a savepoint of their own, and the trigger it ignores put back.
+        with django_assert_num_queries(6):
             assert clean_up(NOW) == {"runs": 1}
 
     def test_staffs_forever(self, runs, tasks, celery):

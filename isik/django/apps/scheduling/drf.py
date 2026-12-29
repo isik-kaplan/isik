@@ -9,8 +9,11 @@ The scheduled tasks over REST - `ScheduledTaskViewSet`, which a project routes:
                                                  {"on_restart": "code" | "database"}; If-Match the task's ETag
     POST  scheduled-tasks/{name}/pause/          and resume/, run/, reset/, reset-at-restart/
 
-Each task answers with its `title` and `description`, what its declaration says (`code`), what staff saved
-(`saved`), what the scheduler runs it as (`effective`), what staff may do to it (`may`), and its last run - sent
+The tasks are the rows of one partition - `scheduling_partition()`'s, None for the deployment-wide ones unless a
+subclass says otherwise; a partition's rows are added as it's listed, for each task `PARTITIONS` runs in it. Each
+task answers with its `partition`, `title` and `description`, what its declaration says (`code`), what staff saved
+(`saved`), what the scheduler runs it as there (`effective`), what staff may do to it (`may`) and whether they may
+change it there (`writable`), and its last run - sent
 (`last_run_at`), started, finished, and how it ended (`last_outcome`, `last_error`). Something its
 declaration doesn't allow is a 403, `not_allowed_by_declaration`, saying what it does allow. Who counts as staff is
 `permission_classes` - Django's `is_staff` (DRF's `IsAdminUser`) unless the project sets its own.
@@ -82,6 +85,11 @@ class StateSerializer(serializers.Serializer):
 
 class ScheduledTaskSerializer(serializers.Serializer):
     name = serializers.CharField(read_only=True)
+    partition = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text=gettext_lazy("The partition it runs in as this says - null deployment-wide."),
+    )
     title = serializers.CharField(read_only=True, allow_null=True, help_text=gettext_lazy("What staff see it as."))
     description = serializers.CharField(
         read_only=True, allow_null=True, help_text=gettext_lazy("What it does, in a sentence.")
@@ -94,6 +102,9 @@ class ScheduledTaskSerializer(serializers.Serializer):
     effective = StateSerializer(read_only=True, help_text=gettext_lazy("What the scheduler runs it as."))
     may = serializers.ListField(
         child=serializers.CharField(), read_only=True, help_text=gettext_lazy("What staff may do to it.")
+    )
+    writable = serializers.BooleanField(
+        read_only=True, help_text=gettext_lazy("Whether staff may change it in its partition.")
     )
     run_by_hand_at = serializers.DateTimeField(read_only=True, allow_null=True)
     last_run_at = serializers.DateTimeField(
@@ -115,18 +126,31 @@ class ScheduledTaskSerializer(serializers.Serializer):
         read_only=True, allow_null=True, help_text=gettext_lazy("What its last run raised: its class and message.")
     )
 
+    def _deployment_row(self, row):
+        """`row`'s task's deployment-wide row - read once for every row answered."""
+        if row.partition is None:
+            return row
+        if "deployment_rows" not in self.context:
+            self.context["deployment_rows"] = {
+                each.name: each for each in get_task_state_model()._default_manager.filter(partition=None)
+            }
+        return self.context["deployment_rows"].get(row.name)
+
     def to_representation(self, row):
         task = declared_tasks()[row.name]
+        partition_row = row if row.partition is not None else None
         return super().to_representation(
             {
                 "name": row.name,
+                "partition": row.partition,
                 "title": task.title,
                 "description": task.description,
                 "task": task.task,
                 "code": state.declared_state(task),
                 "saved": row,
-                "effective": state.effective_state(task, row),
+                "effective": state.effective(task, self._deployment_row(row), partition_row),
                 "may": state.may(task),
+                "writable": state.writable(task, row.partition),
                 "run_by_hand_at": row.run_by_hand_at,
                 "last_run_at": row.last_run_at,
                 "last_started_at": row.last_started_at,
@@ -166,10 +190,28 @@ class ScheduledTaskViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet, mix
         "run": _EXEMPT["run"],
     }
 
+    def scheduling_partition(self):
+        """The partition whose rows this serves - None, the deployment-wide ones. A partition's API returns its own."""
+        return None
+
     @none_during_schema_generation
     def get_queryset(self):
-        viewable = [name for name, task in declared_tasks().items() if StaffMay.VIEW in task.staff_may]
-        return get_task_state_model()._default_manager.filter(name__in=viewable).order_by("name")
+        partition = self.scheduling_partition()
+        viewable = {name: task for name, task in declared_tasks().items() if StaffMay.VIEW in task.staff_may}
+        if partition is not None:
+            saved = state.rows()
+            missing = [
+                (name, partition)
+                for name, task in viewable.items()
+                if (name, partition) not in saved and partition in state.partitions(task)
+            ]
+            if missing:
+                state.add_rows(missing)
+        return (
+            get_task_state_model()
+            ._default_manager.filter(name__in=list(viewable), partition=partition)
+            .order_by("name")
+        )
 
     def get_object(self):
         name = self.kwargs[self.lookup_field]
@@ -187,7 +229,7 @@ class ScheduledTaskViewSet(IdempotencyMixin, PreconditionMixin, BaseViewSet, mix
         try:
             with transaction.atomic():
                 for change, args, kwargs in changes:
-                    row = change(row.name, *args, **kwargs)
+                    row = change(row.name, *args, partition=row.partition, **kwargs)
         except state.NotAllowed as refused:
             raise _refused(refused) from None
         except ValueError as invalid:

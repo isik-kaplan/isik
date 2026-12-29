@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured
-from django.db import DEFAULT_DB_ALIAS
+from django.db import DEFAULT_DB_ALIAS, transaction
 from django.db.models.signals import post_migrate
 
 from isik._internal.translation import gettext as _
@@ -66,7 +66,8 @@ def sync_permissions(declarations, *, ignore=nullcontext, using=DEFAULT_DB_ALIAS
             row.save(using=using, update_fields=["name"])
     stale = [row.pk for name, row in existing.items() if name not in declared]
     if stale:
-        with ignore():
+        # A savepoint inside: a delete refused rolls back to it before ignore() closes.
+        with ignore(), transaction.atomic(using=using):
             rows.filter(pk__in=stale).delete()
 
 

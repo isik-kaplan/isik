@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.test import RequestFactory
+from django.utils import timezone
 
 from isik.django.apps.billing import operations, swapping
 from isik.django.apps.billing.backends import BillingBackend, BillingEvent, EventKind, declare_backend_source
@@ -37,6 +38,7 @@ def shown(reference="sub-1"):
     return {
         "holder": subscription.holder_id,
         "product": subscription.product,
+        "store": subscription.store,
         "period": subscription.period,
         "renews": subscription.renews,
         "in_trial": subscription.in_trial,
@@ -76,6 +78,7 @@ class TestApplying:
         assert shown() == {
             "holder": alice.pk,
             "product": "acme_monthly",
+            "store": "",
             "period": "monthly",
             "renews": True,
             "in_trial": False,
@@ -149,15 +152,15 @@ class TestApplying:
         assert has_feature(alice, "webhooks")
         assert shown()["last_event_at"] == now + DAY
 
-    def test_apply_says_whether_it_changed_anything(self, alice, now):
+    def test_apply_returns_the_subscription_it_changed(self, alice, now):
         event = BillingEvent(kind=EventKind.STARTED, at=now, reference="sub-1", holder_ids=(str(alice.pk),))
-        assert apply(event, source="revenuecat") is True
+        assert apply(event, source="revenuecat") == Subscription.objects.get()
         # One at the same moment as the last is applied; one before it isn't.
-        assert apply(event, source="revenuecat") is True
+        assert apply(event, source="revenuecat").reference == "sub-1"
         earlier = BillingEvent(kind=EventKind.EXPIRED, at=now - DAY, reference="sub-1")
-        assert apply(earlier, source="revenuecat") is False
+        assert apply(earlier, source="revenuecat") is None
         nobody = BillingEvent(kind=EventKind.STARTED, at=now, reference="sub-2", holder_ids=("$RCAnonymousID:1",))
-        assert apply(nobody, source="revenuecat") is False
+        assert apply(nobody, source="revenuecat") is None
 
     def test_without_periods_none_is_shown(self, store, settings):
         billing = dict(isik_areas(settings).BILLING)
@@ -187,6 +190,227 @@ class TestApplying:
 
         assert grants(alice)[0][3] is None
         assert shown()["expires_at"] is None
+
+
+class TestAnEventNamingNoReference:
+    def event(self, holder, **fields):
+        return BillingEvent(
+            **{
+                "kind": EventKind.STARTED,
+                "at": timezone.now(),
+                "holder_ids": (str(holder.pk),),
+                "entitlements": ("pro",),
+            }
+            | fields
+        )
+
+    def test_is_the_holders_subscription_to_its_product(self, store, alice):
+        store("INITIAL_PURCHASE")
+        store("INITIAL_PURCHASE", original_transaction_id="sub-2", product_id="acme_yearly")
+
+        subscription = apply(self.event(alice, kind=EventKind.CANCELLED, product="acme_yearly"), source="revenuecat")
+
+        assert subscription.reference == "sub-2"
+        assert (shown("sub-1")["renews"], shown("sub-2")["renews"]) == (True, False)
+
+    def test_one_never_seen_is_keyed_by_its_holder_and_product(self, alice):
+        subscription = apply(self.event(alice, product="acme_monthly"), source="revenuecat")
+
+        assert subscription.reference == f"{alice.pk}:acme_monthly"
+        assert grants(alice)[0][:3] == ("webhooks", "revenuecat", f"{alice.pk}:acme_monthly")
+        assert apply(self.event(alice, product="acme_monthly"), source="revenuecat") == subscription
+
+    def test_nor_a_product_is_the_holders_only_subscription(self, store, alice, bob):
+        store("INITIAL_PURCHASE")
+        Subscription.objects.create(
+            holder=bob,
+            reference="",
+            product="acme_monthly",
+            renews=True,
+            in_trial=False,
+            billing_issue=False,
+            last_event_at=timezone.now(),
+        )
+
+        assert apply(self.event(alice, kind=EventKind.CANCELLED), source="revenuecat").reference == "sub-1"
+        assert shown()["renews"] is False
+
+    @pytest.mark.parametrize("reference", ["sub-1", ""])
+    def test_nor_a_product_keeps_the_products_period_and_features(self, store, alice, now, reference):
+        store("INITIAL_PURCHASE", product_id="acme_lifetime", entitlement_ids=[])
+
+        apply(self.event(alice, kind=EventKind.CANCELLED, reference=reference, entitlements=()), source="revenuecat")
+
+        assert (shown()["product"], shown()["renews"]) == ("acme_lifetime", False)
+        assert [name for name, *_ in grants(alice)] == ["long_lived_tokens", "webhooks"]
+
+    def test_nor_a_product_keeps_the_period(self, store, alice):
+        store("INITIAL_PURCHASE")
+
+        apply(self.event(alice, kind=EventKind.CANCELLED), source="revenuecat")
+
+        assert (shown()["product"], shown()["period"]) == ("acme_monthly", "monthly")
+
+    @pytest.mark.parametrize("subscriptions", [0, 2])
+    def test_nor_a_product_with_other_than_one_changes_nothing(self, store, alice, subscriptions):
+        for each in range(subscriptions):
+            store("INITIAL_PURCHASE", original_transaction_id=f"sub-{each}")
+
+        assert apply(self.event(alice, kind=EventKind.EXPIRED), source="revenuecat") is None
+        assert Subscription.objects.count() == subscriptions
+        assert len(grants(alice)) == subscriptions
+
+    def test_several_of_its_product_change_nothing(self, store, alice):
+        store("INITIAL_PURCHASE")
+        store("INITIAL_PURCHASE", original_transaction_id="sub-2")
+
+        assert apply(self.event(alice, kind=EventKind.EXPIRED, product="acme_monthly"), source="revenuecat") is None
+        assert len(grants(alice)) == 2
+
+    def test_naming_nobody_changes_nothing(self):
+        event = BillingEvent(kind=EventKind.STARTED, at=timezone.now(), holder_ids=("$RCAnonymousID:1",))
+
+        assert apply(event, source="revenuecat") is None
+        assert not Subscription.objects.exists()
+
+    def test_an_empty_reference_is_never_looked_up(self, alice, bob):
+        Subscription.objects.create(
+            holder=bob,
+            reference="",
+            product="acme_monthly",
+            renews=True,
+            in_trial=False,
+            billing_issue=False,
+            last_event_at=timezone.now(),
+        )
+
+        subscription = apply(self.event(alice, product="acme_monthly"), source="revenuecat")
+
+        assert (subscription.holder, subscription.reference) == (alice, f"{alice.pk}:acme_monthly")
+        assert Subscription.objects.get(reference="").holder == bob
+
+
+class TestWhenItHappened:
+    def test_an_event_not_saying_is_at_its_receipt(self, alice, now):
+        event = BillingEvent(kind=EventKind.STARTED, at=None, reference="sub-1", holder_ids=(str(alice.pk),))
+
+        assert apply(event, source="revenuecat", received_at=now).last_event_at == now
+
+    def test_received_at_is_only_for_one_not_saying(self, alice, now):
+        event = BillingEvent(kind=EventKind.STARTED, at=now, reference="sub-1", holder_ids=(str(alice.pk),))
+
+        assert apply(event, source="revenuecat", received_at=now - DAY).last_event_at == now
+
+    def test_neither_is_refused(self, alice):
+        event = BillingEvent(kind=EventKind.STARTED, at=None, reference="sub-1", holder_ids=(str(alice.pk),))
+
+        with pytest.raises(ValueError, match="^A billing event that doesn't say when it happened needs the time"):
+            apply(event, source="revenuecat")
+
+    def test_revenuecats_without_a_stamp_takes_the_inbound_events(self, store, alice):
+        store("INITIAL_PURCHASE", event_timestamp_ms=None)
+
+        assert shown()["last_event_at"] == InboundEvent.objects.get().received_at
+        assert has_feature(alice, "webhooks")
+
+    def test_a_transfer_not_saying_is_at_its_receipt(self, store, alice, bob, now):
+        store("INITIAL_PURCHASE")
+        event = BillingEvent(
+            kind=EventKind.TRANSFERRED, at=None, transferred_from=(str(alice.pk),), transferred_to=(str(bob.pk),)
+        )
+
+        (moved,) = apply(event, source="revenuecat", received_at=now + DAY)
+        assert moved.last_event_at == now + DAY
+
+
+class TestArrivingLate:
+    @pytest.mark.parametrize("event_type", ["INITIAL_PURCHASE", "RENEWAL", "CANCELLATION", "BILLING_ISSUE"])
+    def test_a_granting_event_past_its_end_and_the_leeway_is_an_expiry(self, store, alice, event_type):
+        grant(alice, "webhooks", source="revenuecat", reference="sub-1")
+        store(event_type, ends=-DAY)
+
+        assert grants(alice) == []
+        assert (shown()["renews"], shown()["billing_issue"]) == (False, False)
+
+    @pytest.mark.parametrize(("past", "granted"), [(timedelta(0), []), (timedelta(microseconds=-1), ["webhooks"])])
+    def test_its_end_is_the_moment_its_grants_would_end(self, alice, now, monkeypatch, past, granted):
+        monkeypatch.setattr(operations.timezone, "now", lambda: now)
+        event = BillingEvent(
+            kind=EventKind.RENEWED,
+            at=now,
+            reference="sub-1",
+            holder_ids=(str(alice.pk),),
+            entitlements=("pro",),
+            expires_at=now - DAY - past,
+        )
+
+        subscription = apply(event, source="revenuecat")
+
+        assert [name for name, *_ in grants(alice)] == granted
+        assert subscription.renews is bool(granted)
+
+    def test_one_within_the_leeway_grants(self, store, alice, now):
+        store("RENEWAL", ends=-DAY + timedelta(minutes=5))
+
+        assert grants(alice) == [("webhooks", "revenuecat", "sub-1", now + timedelta(minutes=5))]
+        assert shown()["renews"] is True
+
+
+class TestTheStore:
+    def test_is_the_events(self, store):
+        store("INITIAL_PURCHASE", store="PLAY_STORE")
+
+        assert shown()["store"] == "PLAY_STORE"
+
+    def test_an_event_naming_none_keeps_it(self, store):
+        store("INITIAL_PURCHASE", store="APP_STORE")
+        store("RENEWAL", at=DAY)
+        store("CANCELLATION", at=2 * DAY, store="")
+
+        assert shown()["store"] == "APP_STORE"
+
+
+class TestAProductsFeatures:
+    def test_an_event_naming_no_entitlements_grants_its_products(self, store, alice, now):
+        store("INITIAL_PURCHASE", product_id="acme_lifetime", entitlement_ids=[], ends=None)
+
+        assert grants(alice) == [
+            ("long_lived_tokens", "revenuecat", "sub-1", None),
+            ("webhooks", "revenuecat", "sub-1", None),
+        ]
+
+    def test_entitlements_named_are_the_ones_granted(self, store, alice):
+        store("INITIAL_PURCHASE", product_id="acme_lifetime", entitlement_ids=["early"])
+
+        assert [name for name, *_ in grants(alice)] == ["beta"]
+
+    def test_a_products_feature_is_revoked_once_not_entitled(self, store, alice):
+        store("INITIAL_PURCHASE", product_id="acme_lifetime", entitlement_ids=[])
+        store("PRODUCT_CHANGE", at=DAY, product_id="acme_monthly", entitlement_ids=[])
+
+        assert grants(alice) == []
+        assert [name for name, *_ in grants(alice, "revoked")] == ["long_lived_tokens", "webhooks"]
+
+    def test_without_products_nothing_else_is_granted(self, store, alice, settings):
+        billing = dict(isik_areas(settings).BILLING)
+        del billing["PRODUCTS"]
+        isik_areas(settings).BILLING = billing
+        store("INITIAL_PURCHASE", product_id="acme_lifetime", entitlement_ids=[])
+
+        assert grants(alice) == []
+        assert shown()["product"] == "acme_lifetime"
+
+
+class TestThePeriod:
+    def test_is_the_backends(self, store, settings):
+        class Weekly(RevenueCat):
+            def period(self, event):
+                return f"weekly {event.product}"
+
+        isik_areas(settings).BILLING = {**isik_areas(settings).BILLING, "BACKEND": Weekly}
+        store("INITIAL_PURCHASE")
+
+        assert shown()["period"] == "weekly acme_monthly"
 
 
 class TestTransferring:
@@ -247,13 +471,13 @@ class TestTransferring:
         assert (shown("sub-1")["holder"], shown("sub-2")["holder"]) == (alice.pk, bob.pk)
         assert [reference for _, _, reference, _ in grants(alice)] == ["sub-1"]
 
-    def test_apply_says_whether_it_moved_anything(self, store, alice, bob, now):
+    def test_apply_returns_the_subscriptions_it_moved(self, store, alice, bob, now):
         event = BillingEvent(
             kind=EventKind.TRANSFERRED, at=now, transferred_from=(str(alice.pk),), transferred_to=(str(bob.pk),)
         )
-        assert apply(event, source="revenuecat") is False
+        assert apply(event, source="revenuecat") == []
         store("INITIAL_PURCHASE")
-        assert apply(event, source="revenuecat") is True
+        assert apply(event, source="revenuecat") == [Subscription.objects.get()]
 
 
 class TestARenewingSubscription:
@@ -265,10 +489,23 @@ class TestARenewingSubscription:
         store("CANCELLATION", at=DAY)
         assert has_renewing_subscription(alice) is False
 
-    def test_one_past_its_end_doesnt(self, store, alice):
-        store("INITIAL_PURCHASE", ends=-DAY)
+    def test_one_past_its_end_doesnt(self, alice):
+        # Renewing as the store last said, its end passed since - the renewal it promised never told.
+        ended = timezone.now() - timedelta(seconds=1)
+        Subscription.objects.create(
+            holder=alice,
+            reference="sub-1",
+            product="acme_monthly",
+            renews=True,
+            in_trial=False,
+            billing_issue=False,
+            expires_at=ended,
+            last_event_at=ended - DAY,
+        )
 
         assert has_renewing_subscription(alice) is False
+        Subscription.objects.update(expires_at=timezone.now() + DAY)
+        assert has_renewing_subscription(alice) is True
 
 
 class TestTheBackend:
@@ -282,6 +519,7 @@ class TestTheBackend:
             backend.event_type(None, {})
         with pytest.raises(NotImplementedError):
             backend.event({})
+        assert backend.period(BillingEvent(kind=EventKind.STARTED, at=None, product="acme_yearly")) == "yearly"
 
     @pytest.mark.parametrize("backend", [None, "isik.django.apps.billing.backends.EventKind", object()])
     def test_no_source_is_declared_without_one(self, settings, backend):
@@ -297,7 +535,9 @@ class TestTheBackend:
 
     def test_the_backends_source_and_its_handler_are_declared(self, registry, monkeypatch):
         applied = []
-        monkeypatch.setattr(operations, "apply", lambda event, source: applied.append((event, source)))
+        monkeypatch.setattr(
+            operations, "apply", lambda event, source, received_at: applied.append((event, source, received_at))
+        )
 
         backend = declare_backend_source()
 
@@ -306,11 +546,12 @@ class TestTheBackend:
         payload = {"event": {"id": "evt-1", "type": "TEST"}}
         assert (declared.event_id(None, payload), declared.event_type(None, payload)) == ("evt-1", "TEST")
         handler = registry.handler_for("revenuecat", "ANYTHING")
-        handler(type("Inbound", (), {"payload": payload})())
+        inbound = type("Inbound", (), {"payload": payload, "received_at": "received"})()
+        handler(inbound)
         assert applied == []
         payload["event"].update(type="EXPIRATION", event_timestamp_ms=0)
-        handler(type("Inbound", (), {"payload": payload})())
-        assert applied == [(backend.event(payload), "revenuecat")]
+        handler(inbound)
+        assert applied == [(backend.event(payload), "revenuecat", "received")]
 
 
 class TestRevenueCat:
@@ -352,6 +593,7 @@ class TestRevenueCat:
                 "period_type": "TRIAL",
                 "transferred_from": ["e"],
                 "transferred_to": ["f"],
+                "store": "APP_STORE",
             }
         }
 
@@ -366,6 +608,7 @@ class TestRevenueCat:
             in_trial=True,
             transferred_from=("e",),
             transferred_to=("f",),
+            store="APP_STORE",
         )
 
     def test_an_event_of_little(self):
@@ -374,6 +617,7 @@ class TestRevenueCat:
         assert event == BillingEvent(
             kind=EventKind.TRANSFERRED, at=datetime(1970, 1, 1, tzinfo=UTC), holder_ids=(None, None)
         )
+        assert RevenueCat().event({"event": {"type": "TRANSFER"}}).at is None
 
     @pytest.mark.parametrize(
         ("event_type", "reason", "kind"),

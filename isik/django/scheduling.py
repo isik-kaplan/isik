@@ -61,6 +61,13 @@ class Outcome(enum.Enum):
 # The message header naming the scheduled task a Celery task is sent as - read by the worker, which writes the run to
 # the task's row.
 RUN_HEADER = "isik_scheduled_task"
+# The header naming the partition it runs in - absent for a deployment-wide run. `partition_of()` reads it.
+PARTITION_HEADER = "isik_scheduled_partition"
+
+
+def partition_of(task):
+    """The partition the Celery `task` runs in now - None deployment-wide, or for one sent as no scheduled task."""
+    return (task.request.headers or {}).get(PARTITION_HEADER)
 
 
 # A crontab's five fields, in order.
@@ -104,6 +111,7 @@ class ScheduledTask:
     paused: bool = False
     title: str | None = None
     description: str | None = None
+    scope: object = None
 
     @property
     def schedule(self):
@@ -113,7 +121,14 @@ class ScheduledTask:
     @property
     def send_options(self):
         """`options` as it's sent with - its headers naming it, `RUN_HEADER`."""
-        return {**self.options, "headers": {**self.options.get("headers", {}), RUN_HEADER: self.name}}
+        return self.options_in(None)
+
+    def options_in(self, partition):
+        """`options` as it's sent with in `partition` - its headers naming it, and the partition where it's one."""
+        headers = {**self.options.get("headers", {}), RUN_HEADER: self.name}
+        if partition is not None:
+            headers[PARTITION_HEADER] = partition
+        return {**self.options, "headers": headers}
 
     def beat_entry(self):
         """Its entry in a Celery beat schedule."""
@@ -242,6 +257,8 @@ def scheduled_task(name, *, task, **options):
     - `title` and `description` - what staff see it as: a short name and a sentence saying what it does, each a
       string or a lazy translation (`gettext_lazy`). None unless given; `Check.SCHEDULED_TASK_DESCRIPTIONS`, turned
       on, refuses a task without them.
+    - `scope` - anything the project's scheduling hooks read (`PARTITIONS`, `EFFECTIVE_STATE`, `WRITABLE`) - isik
+      never does. None unless given.
     """
     if name in declared:
         raise ValueError(_("A scheduled task called %(name)s is declared already.") % {"name": name})

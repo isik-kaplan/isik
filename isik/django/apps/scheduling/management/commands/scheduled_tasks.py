@@ -28,7 +28,7 @@ class Command(BaseCommand):
         rows = [
             (
                 name,
-                described(state.effective_state(task, saved.get(name))),
+                described(state.effective_state(task, saved.get((name, None)))),
                 ", ".join(state.may(task)),
                 str(task.title or ""),
             )
@@ -37,7 +37,7 @@ class Command(BaseCommand):
         if rows:
             # A task with no title ends at its last column.
             self.stdout.write("\n".join(line.rstrip() for line in columns(rows)))
-        stale = sorted(set(saved) - set(tasks))
+        stale = sorted({name for name, _partition in saved} - set(tasks))
         if prune:
             get_task_state_model()._default_manager.filter(name__in=stale).delete()
             for name in stale:
