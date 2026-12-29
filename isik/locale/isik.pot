@@ -1625,7 +1625,7 @@ msgstr ""
 msgid "%(owner)s.precondition_read_from takes {write action: read action}, not %(value)r."
 msgstr ""
 
-#: isik/django/tabular_drf.py:135
+#: isik/django/tabular_drf.py:139
 #, python-format
 msgid "%(parameter)s is a number of rows, 1 or more."
 msgstr ""
@@ -2131,12 +2131,12 @@ msgstr ""
 msgid "%(view)s honors idempotency keys, which needs its request served in a transaction - turn on ATOMIC_REQUESTS."
 msgstr ""
 
-#: isik/django/tabular_drf.py:115
+#: isik/django/tabular_drf.py:119
 #, python-format
 msgid "%(view)s names no export_permission for its table."
 msgstr ""
 
-#: isik/django/tabular_drf.py:128
+#: isik/django/tabular_drf.py:132
 #, python-format
 msgid "%(view)s names no preview_most."
 msgstr ""

@@ -223,3 +223,23 @@ def test_a_tables_answers_and_query_typed_in_full():
         described["paths"][route]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
         for route in ("/things/columns/", "/things/preview/")
     ] == [{"$ref": "#/components/schemas/ThingColumns"}, {"$ref": "#/components/schemas/ThingPreview"}]
+
+
+def test_a_tabular_view_made_reads_nothing_else_of_itself():
+    from django.utils.functional import classproperty
+
+    from isik.django.drf.viewsets import ViewSetRegistryExemption
+
+    read = []
+
+    class Watched(tabular_views.PersonViewSet):
+        exempt_from_registry = ViewSetRegistryExemption(reason="a test's own class, defined again on every run")
+
+        @classproperty
+        def watched(cls):
+            read.append(cls)
+
+    assert read == []
+    # Its own copies, described - never the view's it was made from.
+    assert Watched.columns is not tabular_views.PersonViewSet.columns
+    assert Watched.preview is not tabular_views.PersonViewSet.preview

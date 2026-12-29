@@ -26,7 +26,8 @@ string>"}}` - and
 from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory
 from django.utils.module_loading import import_string
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
+from drf_spectacular.drainage import isolate_view_method
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -45,7 +46,7 @@ ROWS_PARAMETER = "tabular_rows"
 
 
 def _schema(view_class):
-    """`columns/` and `preview/` as drf-spectacular describes them - their answers named by `view_class`."""
+    """{action: its extend_schema()} - `columns/` and `preview/` as drf-spectacular describes them, by `view_class`."""
     named = view_class.__name__.removesuffix("ViewSet")
     field = inline_serializer(
         f"{named}ColumnsField", {"key": serializers.CharField(), "label": serializers.CharField()}
@@ -83,10 +84,10 @@ def _schema(view_class):
     chosen = OpenApiParameter(COLUMNS_PARAMETER, {"type": "array", "items": {"type": "string"}}, explode=True)
     numbered = OpenApiParameter(NUMBERED_PARAMETER, {"type": "array", "items": {"type": "string"}}, explode=True)
     rows = OpenApiParameter(ROWS_PARAMETER, {"type": "integer", "minimum": 1})
-    return extend_schema_view(
-        columns=extend_schema(responses=columns),
-        preview=extend_schema(responses=preview, parameters=[chosen, numbered, rows]),
-    )
+    return {
+        "columns": extend_schema(responses=columns),
+        "preview": extend_schema(responses=preview, parameters=[chosen, numbered, rows]),
+    }
 
 
 class TabularMixin:
@@ -94,7 +95,10 @@ class TabularMixin:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        _schema(cls)(cls)
+        # Each action's own copy, described - extend_schema_view() would read every attribute of a class still being
+        # made, a classproperty's included.
+        for name, describe in _schema(cls).items():
+            describe(isolate_view_method(cls, name))
 
     # The declared table - a `Table`, or its name.
     table = None

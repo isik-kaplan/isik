@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.88.1] - 2026-12-29
+
+### Fixed
+
+- Making a `TabularMixin` view describes its `columns/` and `preview/` alone, reading nothing else of the class: a
+  history view's filters, which a project's `default_history_filters()` builds, aren't built while the class is made.
+
 ## [0.88.0] - 2026-12-29
 
 ### Changed
