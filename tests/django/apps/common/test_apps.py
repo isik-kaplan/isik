@@ -24,3 +24,20 @@ def test_ready_imports_every_module_in_modules_to_initialize():
         # The test project's rich text references, ISIK['DJANGO']['RICHTEXT']['REFERENCES'].
         call("tests.testapp.references"),
     ]
+
+
+def test_ready_connects_the_history_key_to_every_new_connection_once():
+    from django.db.backends.signals import connection_created
+
+    from isik.django.apps.common.db.history import _set_history_key
+
+    app_config = object.__new__(CommonConfig)
+
+    with (
+        patch.object(connection_created, "connect") as connect,
+        patch("isik.django.apps.common.db.constraints.install"),
+        patch("isik.django.apps.common.apps.importlib.import_module"),
+    ):
+        app_config.ready()
+
+    assert connect.call_args_list == [call(_set_history_key, dispatch_uid="isik_history_key")]
