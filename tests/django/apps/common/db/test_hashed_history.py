@@ -5,6 +5,8 @@ import pgtrigger
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, connection, connections, models, transaction
+from django.db.backends.signals import connection_created
+from django.dispatch.dispatcher import _make_id
 from django.test.utils import isolate_apps
 
 from isik.django.apps.common.db import history as history_module
@@ -91,6 +93,11 @@ class TestDigests:
 class TestTheKey:
     def test_every_connection_has_it(self):
         assert key_set() == KEY
+
+    def test_its_receiver_is_connected_once_under_its_uid(self):
+        keyed = [ref() for key, ref, *_ in connection_created.receivers if key == ("isik_history_key", _make_id(None))]
+
+        assert keyed == [history_module._set_history_key]
 
     def test_its_never_in_the_statements_text(self):
         set_history_key(connection)
