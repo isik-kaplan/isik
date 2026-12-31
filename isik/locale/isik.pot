@@ -4059,7 +4059,7 @@ msgstr ""
 msgid "Only those left at isik's default."
 msgstr ""
 
-#: isik/django/apps/tasks/starting.py:181
+#: isik/django/apps/tasks/starting.py:185
 msgid "Only who started it downloads its file."
 msgstr ""
 
@@ -5242,8 +5242,8 @@ msgstr ""
 msgid "The row, with a 2xx."
 msgstr ""
 
-#: isik/django/apps/tasks/starting.py:138
-#: isik/django/apps/tasks/starting.py:150
+#: isik/django/apps/tasks/starting.py:141
+#: isik/django/apps/tasks/starting.py:154
 msgid "The run is finished."
 msgstr ""
 
@@ -5564,11 +5564,15 @@ msgstr ""
 msgid "This request must say which version it was made against, in an If-Match header."
 msgstr ""
 
-#: isik/django/apps/tasks/starting.py:175
+#: isik/django/apps/tasks/starting.py:139
+msgid "This run can't be cancelled by you."
+msgstr ""
+
+#: isik/django/apps/tasks/starting.py:179
 msgid "This run keeps no file."
 msgstr ""
 
-#: isik/django/apps/tasks/starting.py:159
+#: isik/django/apps/tasks/starting.py:163
 msgid "This run's input is hidden, so it can't be run again."
 msgstr ""
 
@@ -6485,7 +6489,7 @@ msgstr ""
 msgid "You may not change this task."
 msgstr ""
 
-#: isik/django/apps/tasks/starting.py:182
+#: isik/django/apps/tasks/starting.py:186
 msgid "You may not download this run's file."
 msgstr ""
 

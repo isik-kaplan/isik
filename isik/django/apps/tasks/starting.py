@@ -134,13 +134,17 @@ def check_see(run, user):
 def _check_cancel(run, user):
     if not started_by(run, user):
         _lacking(may(run.task_name, "may_cancel"), user, "cancel_not_allowed", _("You may not cancel this run."))
+    allows = conf.setting("MAY_CANCEL_IF")
+    if allows is not None and not allows(run, user):
+        raise Refused(_("This run can't be cancelled by you."), code="cancel_refused")
     if run.state not in UNFINISHED:
         raise Refused(_("The run is finished."), code="run_finished")
 
 
 def cancel(run, user):
     """
-    Cancels `run` for `user` - who started it, or holds its task's `may_cancel`. A queued run ends cancelled now; a
+    Cancels `run` for `user` - who started it, or holds its task's `may_cancel` - where the project's
+    `MAY_CANCEL_IF(run, user)`, if set, allows it. A queued run ends cancelled now; a
     running one at its next `progress()`. Refused for a finished run. Returns the run.
     """
     _check_cancel(run, user)

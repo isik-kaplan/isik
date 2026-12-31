@@ -380,6 +380,37 @@ class TestTheProjectsMay:
             assert cancel(run, other).state == RunState.CANCELLED
 
 
+class TestTheProjectsMayCancelIf:
+    def test_is_asked_of_the_run_and_the_person(self, runs, celery, alice):
+        run = start("testapp.tidy", by=alice, via="app")
+        asked = []
+
+        def allows(given, user):
+            asked.append((given, user))
+            return given.partition != "console"
+
+        with tasks_area(MAY_CANCEL_IF=allows):
+            runs.filter(pk=run.pk).update(partition="console")
+            run.refresh_from_db()
+            assert refusal(cancel, run, alice) == ("This run can't be cancelled by you.", "cancel_refused", None)
+            assert may_do(run, alice) == ["run_again"]
+            assert asked[0] == (run, alice)
+            runs.filter(pk=run.pk).update(partition="acme")
+            run.refresh_from_db()
+            assert cancel(run, alice).state == RunState.CANCELLED
+
+    def test_isnt_asked_of_who_may_not_cancel(self, runs, celery, alice):
+        run = start("testapp.tidy", by=alice, via="app")
+
+        with tasks_area(MAY_CANCEL_IF="tests.django.apps.tasks.test_starting.never"):
+            assert refusal(cancel, run, Person())[1] == "cancel_not_allowed"
+            assert refusal(cancel, run, alice)[1] == "cancel_refused"
+
+
+def never(run, user):
+    return False
+
+
 class TestMayDo:
     def test_what_each_check_allows(self, runs, celery, alice):
         run = start("testapp.tidy", by=alice, kwargs={"found": 1}, via="app")

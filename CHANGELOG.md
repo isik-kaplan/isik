@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-31
+
+### Added
+
+- Tasks: `ISIK['DJANGO']['TASKS']['MAY_CANCEL_IF']`, a hook `(run, user) -> bool` asked once a person may cancel a
+  run - by `may_cancel`/`MAY_CANCEL`, or as its starter - of a superuser and the starter too. False refuses the
+  cancel with `cancel_refused` and leaves `"cancel"` out of the run's `may`.
+
 ## [0.90.0] - 2026-12-29
 
 ### Upgrading

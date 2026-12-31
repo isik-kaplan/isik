@@ -44,6 +44,9 @@ ISIK["DJANGO"]["TASKS"] = {
 - `MAY_SEE`, `MAY_CANCEL`, `MAY_CONFIGURE`: what lets a person see, cancel, or configure the runs of a task whose
   declaration names nothing for it - a permission's name, a list of them (all of them), or `all_of()`/`any_of()`.
   `MAY_SEE` and `MAY_CANCEL` cover tasks nobody declared too; nobody configures those.
+- `MAY_CANCEL_IF(run, user) -> bool`: asked once a person may cancel a run - by `may_cancel`/`MAY_CANCEL`, or as
+  its starter - of a superuser and the starter too. False refuses the cancel, `cancel_refused`, and leaves
+  `"cancel"` out of the run's `may`. It sees the run - its task, partition, starter.
 
 A hook is a callable or its dotted path. `TASK_MODEL`, `RUN_MODEL` and `UNDECLARED` are required. `isik.E038`
 (`Check.TASKS`) refuses keys it doesn't know, a missing required one, models not on the bases below, an

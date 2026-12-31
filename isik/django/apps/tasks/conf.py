@@ -42,9 +42,12 @@ KEYS = (
     "MAY_SEE",
     "MAY_CANCEL",
     "MAY_CONFIGURE",
+    # f(run, user) -> bool: asked once a person may cancel a run by MAY_CANCEL or their own start - of a superuser
+    # and the run's starter too.
+    "MAY_CANCEL_IF",
 )
 REQUIRED = ("TASK_MODEL", "RUN_MODEL", "UNDECLARED")
-HOOKS = ("STARTER", "PARTITION", "FORGET")
+HOOKS = ("STARTER", "PARTITION", "FORGET", "MAY_CANCEL_IF")
 DEFAULTS = {"STARTER": "isik.django.apps.tasks.starters.starter_of_context"}
 
 
