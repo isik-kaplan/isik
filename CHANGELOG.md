@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Scheduling: `WRITABLE` is called `(task, row)` - the state row being changed or listed, its partition
+  `row.partition` - in place of `(task, partition)`. The state functions ask it of the row locked for the change,
+  inside its transaction, so a row the refused change created goes with it; the API's listing passes the row it
+  holds, so a hook reading the row reads it once.
+
 ## [0.91.0] - 2026-12-31
 
 ### Added

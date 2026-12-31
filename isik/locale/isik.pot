@@ -1379,7 +1379,7 @@ msgstr ""
 msgid "%(name)s can not be instantiated."
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:213
+#: isik/django/apps/scheduling/state.py:219
 #, python-format
 msgid "%(name)s can't be changed in %(partition)s."
 msgstr ""
@@ -3367,7 +3367,7 @@ msgstr ""
 msgid "Give every or crontab, not both."
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:257
+#: isik/django/apps/scheduling/state.py:255
 msgid "Give every= or crontab=, one of them."
 msgstr ""
 
@@ -7573,7 +7573,7 @@ msgstr ""
 msgid "path"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:246
+#: isik/django/apps/scheduling/state.py:244
 msgid "pause"
 msgstr ""
 
@@ -7814,11 +7814,11 @@ msgstr ""
 msgid "requires reacceptance"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:264
+#: isik/django/apps/scheduling/state.py:262
 msgid "reschedule"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:283
+#: isik/django/apps/scheduling/state.py:280
 msgid "reset"
 msgstr ""
 
@@ -7830,7 +7830,7 @@ msgstr ""
 msgid "result"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:251
+#: isik/django/apps/scheduling/state.py:249
 msgid "resume"
 msgstr ""
 
@@ -7854,7 +7854,7 @@ msgstr ""
 msgid "revoked"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:313
+#: isik/django/apps/scheduling/state.py:310
 msgid "run"
 msgstr ""
 
@@ -8030,7 +8030,7 @@ msgstr ""
 msgid "swept at"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:271
+#: isik/django/apps/scheduling/state.py:269
 msgid "switch the restart mode of"
 msgstr ""
 
@@ -8081,7 +8081,7 @@ msgstr ""
 msgid "the English release notes are required"
 msgstr ""
 
-#: isik/django/apps/scheduling/state.py:214
+#: isik/django/apps/scheduling/state.py:220
 msgid "the deployment"
 msgstr ""
 

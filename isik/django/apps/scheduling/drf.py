@@ -150,7 +150,7 @@ class ScheduledTaskSerializer(serializers.Serializer):
                 "saved": row,
                 "effective": state.effective(task, self._deployment_row(row), partition_row),
                 "may": state.may(task),
-                "writable": state.writable(task, row.partition),
+                "writable": state.writable(task, row),
                 "run_by_hand_at": row.run_by_hand_at,
                 "last_run_at": row.last_run_at,
                 "last_started_at": row.last_started_at,

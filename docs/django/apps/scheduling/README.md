@@ -135,7 +135,7 @@ newer). Three hooks in `ISIK['DJANGO']['SCHEDULING']`, each a callable or its do
 ISIK["DJANGO"]["SCHEDULING"] = {
     "PARTITIONS": "ops.scheduling.partitions",            # f(task) -> ["acme", "globex", None]
     "EFFECTIVE_STATE": "ops.scheduling.effective",        # f(task, deployment_row, partition_row) -> State
-    "WRITABLE": "ops.scheduling.writable",                # f(task, partition) -> bool
+    "WRITABLE": "ops.scheduling.writable",                # f(task, row) -> bool
 }
 ```
 
@@ -150,8 +150,10 @@ ISIK["DJANGO"]["SCHEDULING"] = {
   its schedule - where it gives none, the deployment row's, else the declaration's, so a schedule given
   deployment-wide reaches every partition that hasn't one of its own. A project's own rule - a deployment row forcing every partition, a ceiling on how often - is this
   hook.
-- `WRITABLE` - whether staff may change `task`'s row in `partition` (None for the deployment's). Unset, always. The
-  state functions ask it after the declaration, and refuse with `NotAllowed` - the API's 403.
+- `WRITABLE` - whether staff may change `task`'s state row `row`, whose `partition` is None for the deployment's.
+  Unset, always. The state functions ask it after the declaration, of the row locked for the change, and refuse with
+  `NotAllowed` - the API's 403 - a row the refused change created gone with it. The API's `writable` is its answer
+  for the row listed.
 
 `scheduled_task(..., scope=...)` carries anything the hooks read - isik never does.
 

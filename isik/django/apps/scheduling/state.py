@@ -107,10 +107,10 @@ def effective(task, deployment_row, partition_row):
     return replace(own, every=deployment.every, crontab=deployment.crontab)
 
 
-def writable(task, partition):
-    """Whether staff may change `task`'s row in `partition` - `WRITABLE`'s answer, else always."""
+def writable(task, row):
+    """Whether staff may change `task`'s state row `row` - `WRITABLE`'s answer, else always."""
     hook = conf.hook("WRITABLE")
-    return True if hook is None else bool(hook(task, partition))
+    return True if hook is None else bool(hook(task, row))
 
 
 def rows():
@@ -201,32 +201,30 @@ def _refused(task, wanted):
     )
 
 
-def _require(task, needed, wanted, partition):
+def _require(task, needed, wanted):
     if not task.staff_may & needed:
         raise _refused(task, wanted)
-    _require_writable(task, partition)
-
-
-def _require_writable(task, partition):
-    if not writable(task, partition):
-        raise NotAllowed(
-            _("%(name)s can't be changed in %(partition)s.")
-            % {"name": task.name, "partition": partition if partition is not None else _("the deployment")}
-        )
 
 
 def _locked_row(task, partition):
+    """`task`'s row in `partition`, locked - refused with `NotAllowed` where `WRITABLE` says staff may not change it,
+    so call it inside a transaction: the row a refusal created goes with it."""
     row, _created = (
         get_task_state_model()
         ._default_manager.select_for_update()
         .get_or_create(name=task.name, partition=partition, defaults={"paused": task.paused})
     )
+    if not writable(task, row):
+        raise NotAllowed(
+            _("%(name)s can't be changed in %(partition)s.")
+            % {"name": task.name, "partition": partition if partition is not None else _("the deployment")}
+        )
     return row
 
 
 def _changed(name, needed, wanted, change, partition):
     task = task_of(name)
-    _require(task, needed, wanted, partition)
+    _require(task, needed, wanted)
     with transaction.atomic():
         row = _locked_row(task, partition)
         change(task, row)
@@ -269,7 +267,6 @@ def set_on_restart(name, source, *, partition=None):
     task = task_of(name)
     if not task.source_editable:
         raise _refused(task, _("switch the restart mode of"))
-    _require_writable(task, partition)
     with transaction.atomic():
         row = _locked_row(task, partition)
         row.on_restart = source.value
@@ -280,7 +277,7 @@ def set_on_restart(name, source, *, partition=None):
 def reset(name, *, partition=None):
     """Sets the task `name` back to the code's now - its schedule where RESCHEDULE is allowed, its pause where PAUSE."""
     task = task_of(name)
-    _require(task, StaffMay.PAUSE | StaffMay.RESCHEDULE, _("reset"), partition)
+    _require(task, StaffMay.PAUSE | StaffMay.RESCHEDULE, _("reset"))
     with transaction.atomic():
         row = _locked_row(task, partition)
         if StaffMay.RESCHEDULE in task.staff_may:

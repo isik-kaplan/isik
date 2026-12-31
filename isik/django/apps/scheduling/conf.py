@@ -23,7 +23,7 @@ KEYS = (
     # f(task, deployment_row, partition_row) -> the State beat runs it as in a partition - partition_row None
     # deployment-wide. Unset, the partition's row, else the deployment's, as state.effective_state() reads it.
     "EFFECTIVE_STATE",
-    # f(task, partition) -> whether staff may change its row there. Unset, always.
+    # f(task, row) -> whether staff may change its state row `row` - its partition is row.partition. Unset, always.
     "WRITABLE",
 )
 HOOKS = ("PARTITIONS", "EFFECTIVE_STATE", "WRITABLE")

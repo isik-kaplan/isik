@@ -156,12 +156,13 @@ class TestTheHooks:
 
     def test_writable_default_and_hook(self, rows, scheduling):
         task = state.task_of(CLEANUP)
-        assert state.writable(task, "acme") is True
-        scheduling(WRITABLE=lambda task, partition: (task.name, partition) == (CLEANUP, None) and 1)
+        acme = state.add_rows([(CLEANUP, "acme")])[(CLEANUP, "acme")]
+        assert state.writable(task, acme) is True
+        scheduling(WRITABLE=lambda task, row: (task.name, row.partition) == (CLEANUP, None) and 1)
 
-        assert state.writable(task, None) is True
-        assert state.writable(task, "acme") is False
-        assert state.writable(state.task_of(SWEEP), None) is False
+        assert state.writable(task, rows[CLEANUP]) is True
+        assert state.writable(task, acme) is False
+        assert state.writable(state.task_of(SWEEP), rows[SWEEP]) is False
 
 
 def acme_and_deployment(task):
@@ -204,20 +205,35 @@ class TestTheVerbs:
         ],
     )
     def test_a_partition_not_writable_is_refused(self, rows, scheduling, verb, args):
-        scheduling(WRITABLE=lambda task, partition: task.name != CLEANUP or partition is None)
+        scheduling(WRITABLE=lambda task, row: task.name != CLEANUP or row.partition is None)
 
         with pytest.raises(state.NotAllowed, match=f"^{CLEANUP} can't be changed in acme.$"):
             verb(CLEANUP, *args, partition="acme")
         assert (CLEANUP, "acme") not in state.rows()
 
     def test_nor_the_deployment(self, rows, scheduling):
-        scheduling(WRITABLE=lambda task, partition: partition is not None)
+        scheduling(WRITABLE=lambda task, row: row.partition is not None)
 
         with pytest.raises(state.NotAllowed, match=f"^{CLEANUP} can't be changed in the deployment.$"):
             state.reschedule(CLEANUP, every=timedelta(hours=1))
 
+    def test_it_sees_the_row_locked_for_the_change(self, rows, scheduling):
+        seen = []
+
+        def lock(task, row):
+            seen.append((row.pk is not None, row.paused))
+            return not row.paused
+
+        scheduling(WRITABLE=lock)
+        state.pause(CLEANUP, partition="acme")
+
+        with pytest.raises(state.NotAllowed):
+            state.resume(CLEANUP, partition="acme")
+        assert seen == [(True, False), (True, True)]
+        assert row_of(CLEANUP, "acme").paused is True
+
     def test_the_declaration_is_asked_first(self, rows, scheduling):
-        scheduling(WRITABLE=lambda task, partition: False)
+        scheduling(WRITABLE=lambda task, row: False)
 
         with pytest.raises(state.NotAllowed, match="declaration doesn't let staff"):
             state.reschedule(SWEEP, every=timedelta(hours=1), partition="acme")
@@ -433,7 +449,7 @@ class TestThePartitionsAPI:
         assert given == [None]
 
     def test_not_writable_there_is_a_403(self, client, in_acme, scheduling):
-        scheduling(WRITABLE=lambda task, partition: task.name != CLEANUP or partition is None)
+        scheduling(WRITABLE=lambda task, row: task.name != CLEANUP or row.partition is None)
         client.get("/acme-tasks/")
 
         assert client.get(f"/acme-tasks/{CLEANUP}/").json()["writable"] is False
