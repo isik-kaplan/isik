@@ -56,9 +56,9 @@ def read_references(field, row, value, context, page=None):
     `value`'s references as the asking user sees them - worked out once for each row and field, and for every row of
     `page` - the rows a list is reading - at once.
     """
-    user, _auth, _base = _asking(context)
+    user, auth, base = _asking(context)
     if row is None:
-        return referencing.resolved_references(field, None, user, value)
+        return referencing.resolved_references(field, None, user, value, auth=auth, base=base)
     key = (field.name, user.pk)
     if not _fresh(row, key, value):
         rows = [row]
@@ -68,13 +68,14 @@ def read_references(field, row, value, context, page=None):
                 for each in page
                 if isinstance(each, type(row)) and not _fresh(each, key, field.value_from_object(each))
             ]
-        values = [field.value_from_object(each) for each in rows]
-        for each, each_value, read in zip(
-            rows, values, referencing.resolve_page([(field, each) for each in rows], user), strict=True
-        ):
-            _cache_of(each)[key] = (each_value, read)
+        read = referencing.resolve_page([(field, each) for each in rows], user, auth=auth, base=base)
+        for index, each in enumerate(rows):
+            _cache_of(each)[key] = (field.value_from_object(each), read[index])
         if not _fresh(row, key, value):
-            _cache_of(row)[key] = (value, referencing.resolved_references(field, row, user, value))
+            _cache_of(row)[key] = (
+                value,
+                referencing.resolved_references(field, row, user, value, auth=auth, base=base),
+            )
     return row._isik_read_references[key][1]
 
 

@@ -141,7 +141,7 @@ registering its kinds. A `Reference`'s parts are each a default a subclass repla
 | `mention` | `"@"` | how a writer types one: a string, `Mention(opens, closes=None)`, or a list |
 | `typed` | none | a `Typed`, or a list: a pattern that, typed whole, names a row without a pick (below) |
 | `hidden_text` | none | the text a reader who may not see the row gets instead of its last known one |
-| `visible(reader, targets)` | the rows `reader` may find | which rows a reader sees shown - or override `visible_to(reader, target)` for one at a time |
+| `visible(reader, targets, *, auth=None, base=None)` | the rows `reader` may find, asked of its viewset with the asking request's `auth` and attributes (`base`) | which rows a reader sees shown - or override `visible_to(reader, target)` for one at a time |
 | `resolve(ids)` | one query | `{str(pk): row}` of the rows that exist |
 | `text(target)`, `hint(target)` | its first show's text; none | a row's line in a search, and a second one telling two apart |
 | `when_referenced(target, by)`, `when_no_longer_referenced(target, by)` | nothing | its actions - see [references](../../references/README.md) |

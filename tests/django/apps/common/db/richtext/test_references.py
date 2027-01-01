@@ -1278,7 +1278,11 @@ class TestEdges:
         monkeypatch.setattr(referencing, "findable", findable)
 
         assert WIDGET.visible(alice, [gadget]) == {str(gadget.pk)}
-        assert asked == [{"ids": [gadget.pk]}]
+        assert WIDGET.visible(alice, [gadget], auth="token", base="base") == {str(gadget.pk)}
+        assert asked == [
+            {"ids": [gadget.pk], "auth": None, "base": None},
+            {"ids": [gadget.pk], "auth": "token", "base": "base"},
+        ]
 
     def test_a_frozen_show_reads_as_it_froze(self, alice, gadget):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk, "link", "Typed")), published=True)

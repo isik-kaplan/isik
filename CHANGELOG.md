@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A reference found through a viewset is asked with what middleware set on the asking request - a tenant, a session -
   where it was asked with its address and headers alone; its own method, query and body stay the search's.
+- Reading a rich text back through the API asks each reference's viewset with the asking request's `auth` and
+  attributes, as writing one does: `resolve_page()`, `resolved_references()` and `Reference.visible()` take `auth=`
+  and `base=`. A `visible()` of a project's own takes them too.
 - An attachment shown by a model no longer installed no longer keeps it in a library.
 
 ### Changed

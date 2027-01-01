@@ -329,13 +329,16 @@ class Reference:
         """A second line telling `target` apart from another of the same text - None for none."""
         return None
 
-    def visible(self, reader, targets):
-        """The pks (as strings) of `targets` that `reader` - a user, maybe anonymous - may see shown."""
+    def visible(self, reader, targets, *, auth=None, base=None):
+        """
+        The pks (as strings) of `targets` that `reader` - a user, maybe anonymous - may see shown; `auth` and `base`,
+        the asking request's, for the viewset asked - see `findable()`.
+        """
         if type(self).visible_to is not Reference.visible_to:
             return {str(target.pk) for target in targets if self.visible_to(reader, target)}
         if not targets:
             return set()
-        found = findable(self, reader, ids=[target.pk for target in targets])
+        found = findable(self, reader, ids=[target.pk for target in targets], auth=auth, base=base)
         return {str(pk) for pk in found.values_list("pk", flat=True)}
 
     def visible_to(self, reader, target):
@@ -844,19 +847,20 @@ def named(field, row):
 # Reading.
 
 
-def resolved_references(field, row, reader, value=None):
+def resolved_references(field, row, reader, value=None, *, auth=None, base=None):
     """
     Each reference of `row`'s `field` - or of `value` - as `reader` sees it, in `row`'s language:
-    `[{kind, id, show, text, href, hidden}]`, one per distinct (kind, id, show).
+    `[{kind, id, show, text, href, hidden}]`, one per distinct (kind, id, show). `auth` and `base` - the asking
+    request's - go to each reference's `visible()`.
     """
-    return resolve_page([(field, row, value)], reader)[0]
+    return resolve_page([(field, row, value)], reader, auth=auth, base=base)[0]
 
 
-def resolve_page(entries, reader):
+def resolve_page(entries, reader, *, auth=None, base=None):
     """
     `resolved_references()` of each `(field, row)` - or `(field, row, value)` - of `entries`, in their order: each
     kind's rows found and checked for `reader` once for all the rows of one where - see `where_of()` - each row read in
-    its own language.
+    its own language. `auth` and `base` - the asking request's - go to each reference's `visible()`.
     """
     reader = reader if reader is not None else AnonymousUser()
     named = [(entry[0], entry[1], _named_in(*entry)) for entry in entries]
@@ -866,7 +870,7 @@ def resolve_page(entries, reader):
     page = [None] * len(named)
     for where, indexes in groups.items():
         with targets_in(where) as there:
-            targets, visible = _found(reader, [named[index][2][0] for index in indexes], there)
+            targets, visible = _found(reader, [named[index][2] for index in indexes], there, auth=auth, base=base)
             for index in indexes:
                 field, row, each = named[index]
                 with in_language(field, row):
@@ -874,10 +878,10 @@ def resolve_page(entries, reader):
     return page
 
 
-def _found(reader, keys_of_rows, there):
-    # Each kind's rows the keys name, and which of them `reader` may see - none where they aren't `there`.
+def _found(reader, named, there, *, auth, base):
+    # Each kind's rows the keys `named` name, and which of them `reader` may see - none where they aren't `there`.
     wanted = {}
-    for keys in keys_of_rows:
+    for keys, _stored, _frozen in named:
         for kind, id, _show in keys:
             if kind in references:
                 wanted.setdefault(kind, set()).add(id)
@@ -885,7 +889,8 @@ def _found(reader, keys_of_rows, there):
     for kind, ids in wanted.items():
         reference = references[kind]
         targets[kind] = reference.resolve(sorted(ids)) if there else {}
-        visible[kind] = reference.visible(reader, list(targets[kind].values())) if there else set()
+        shown = list(targets[kind].values())
+        visible[kind] = reference.visible(reader, shown, auth=auth, base=base) if there else set()
     return targets, visible
 
 

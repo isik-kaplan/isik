@@ -177,6 +177,30 @@ class TestTheSerializerField:
         with django_assert_num_queries(2):
             assert MemoSerializer(memo, context=asked_by(alice)).data["references"]
 
+    def test_its_viewset_reads_the_asking_request(self, alice, bob, monkeypatch):
+        from isik.django.apps.common.db.richtext.drf import read_references
+
+        seen = []
+
+        def get_queryset(self):
+            seen.append((self.request.tenant, self.request.auth))
+            return get_user_model().objects.all()
+
+        monkeypatch.setattr(PersonViewSet, "get_queryset", get_queryset)
+        context = asked_by(alice)
+        context["request"].tenant, context["request"].auth = "acme", "token"
+        memos = [Memo.objects.create(body=body(reference("person", each.pk, "name", "x"))) for each in (alice, bob)]
+
+        reads = [
+            read_references(FIELD, memos[0], body(reference("person", bob.pk, "name")), context, page=[memos[0]]),
+            MemoSerializer(memos[0], context=context).data,
+            MemoSerializer(memos, many=True, context=context).data,
+            read_references(FIELD, None, body(reference("person", bob.pk, "name")), context),
+        ]
+
+        assert all(reads)
+        assert seen == [("acme", "token")] * 5
+
     def test_a_value_no_row_holds(self, alice, gadget):
         assert referencing.resolved_references(FIELD, None, alice, body(reference("widget", gadget.pk, "link")))
 
@@ -700,6 +724,39 @@ class TestAPage:
 
         assert read["text"] == "3"
         assert memo._isik_read_references[("body", alice.pk)][0] is given
+
+    def test_a_row_already_read_isnt_read_again(self, alice, gadget, django_assert_max_num_queries):
+        from isik.django.apps.common.db.richtext.drf import read_references
+
+        named = Memo.objects.create(body=body(reference("widget", gadget.pk, "link")))
+        other = Memo.objects.create(body=body(reference("person", alice.pk, "name")))
+        read_references(FIELD, named, named.body, asked_by(alice))
+
+        with django_assert_max_num_queries(10) as asked:
+            [read] = read_references(FIELD, other, other.body, asked_by(alice), page=[named, other])
+
+        assert read["text"] == "alice"
+        assert not [each for each in asked.captured_queries if Widget._meta.db_table in each["sql"]]
+
+    def test_a_value_other_than_its_row_s_read_in_its_language(self, monkeypatch, alice, gadget):
+        from django.utils import translation
+
+        from isik.django.apps.common.db.richtext.drf import read_references
+        from tests.testapp.models import WidgetNote
+        from tests.testapp.references import WidgetReference
+
+        monkeypatch.setattr(
+            WidgetReference, "shows", {**WidgetReference.shows, "spoken": lambda w: translation.get_language()}
+        )
+        note = WidgetNote.objects.create(
+            widget=gadget, language="tr", body=body(reference("widget", gadget.pk, "link"))
+        )
+        field = WidgetNote._meta.get_field("body")
+
+        with translation.override("en"):
+            [read] = read_references(field, note, body(reference("widget", gadget.pk, "spoken")), asked_by(alice))
+
+        assert read["text"] == "tr"
 
     def test_each_row_in_its_own_language(self, monkeypatch, alice, gadget):
         from django.utils import translation
