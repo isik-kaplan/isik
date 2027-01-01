@@ -196,10 +196,11 @@ class TestTheSerializerField:
             MemoSerializer(memos[0], context=context).data,
             MemoSerializer(memos, many=True, context=context).data,
             read_references(FIELD, None, body(reference("person", bob.pk, "name")), context),
+            FIELD.resolved_references(memos[1], alice, auth="token", base=context["request"]),
         ]
 
         assert all(reads)
-        assert seen == [("acme", "token")] * 5
+        assert seen == [("acme", "token")] * 6
 
     def test_a_value_no_row_holds(self, alice, gadget):
         assert referencing.resolved_references(FIELD, None, alice, body(reference("widget", gadget.pk, "link")))

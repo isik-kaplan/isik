@@ -231,9 +231,9 @@ class RichTextField(ShowsAttachments, models.JSONField):
         entries = self._resolved(row, reader)
         return rendered if entries is None else referencing.as_read(self, rendered, entries)
 
-    def resolved_references(self, row, reader=None):
+    def resolved_references(self, row, reader=None, *, auth=None, base=None):
         """Each reference of `row`'s document as `reader` sees it - see `references.resolved_references()`."""
-        return referencing.resolved_references(self, row, reader)
+        return referencing.resolved_references(self, row, reader, auth=auth, base=base)
 
     def shown(self, instance):
         value = getattr(instance, self.attname)
