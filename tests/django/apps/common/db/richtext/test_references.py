@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import connection
+from django.http import HttpRequest
 from rest_framework import mixins
 from rest_framework.exceptions import NotFound, Throttled
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
@@ -355,6 +356,45 @@ class TestFinding:
         referencing.findable(PERSON, alice, q="al", base=base)
 
         assert seen == [({"version": "v0"}, "/v0/references/search/", {"is_active": "true", "search": "al"}, "list")]
+
+    def test_its_viewset_reads_what_middleware_set_on_the_asking_request(self, rf, monkeypatch, alice):
+        seen = []
+
+        def get_queryset(self):
+            asked = self.request._request
+            seen.append(
+                (self.request.tenant, asked.session, asked.method, asked.POST.dict(), asked.GET.dict(), asked.FILES)
+            )
+            return get_user_model().objects.all()
+
+        monkeypatch.setattr(PersonViewSet, "get_queryset", get_queryset)
+        base = rf.post("/v0/references/search/?q=x", {"posted": "1"})
+        base.tenant, base.session, base.user = "acme", {"k": "v"}, "someone else"
+        base.META["HTTP_X_SEEN"] = "yes"
+
+        referencing.findable(PERSON, alice, base=base)
+
+        assert seen == [("acme", {"k": "v"}, "GET", {}, {"is_active": "true"}, {})]
+        assert "HTTP_X_SEEN" in base.META
+
+    def test_its_own_body_method_and_forms_arent_carried(self, rf, monkeypatch, alice):
+        own = ["method", "POST", "FILES", "_post", "_files", "_body", "_stream", "_read_started", "environ"]
+        own += ["content_type", "content_params"]
+        seen = []
+
+        def get_queryset(self):
+            seen.extend(vars(self.request._request).values())
+            return get_user_model().objects.all()
+
+        monkeypatch.setattr(PersonViewSet, "get_queryset", get_queryset)
+        base = HttpRequest()
+        sentinel = object()
+        for name in own:
+            setattr(base, name, sentinel)
+
+        referencing.findable(PERSON, alice, base=base)
+
+        assert seen and sentinel not in seen
 
     def test_none_without_a_viewset_or_queryset(self, alice):
         bare = type("Bare", (Reference,), {"model": Widget})()

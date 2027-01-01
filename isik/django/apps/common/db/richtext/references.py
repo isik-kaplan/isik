@@ -526,6 +526,25 @@ class _Hidden(Exception):
     """The viewset refused the asking user - nothing found."""
 
 
+# What a search's request holds of its own - everything else of the asking request, what middleware set included,
+# it carries over.
+_ITS_OWN = frozenset(
+    {
+        "method",
+        "POST",
+        "FILES",
+        "_post",
+        "_files",
+        "_body",
+        "_stream",
+        "_read_started",
+        "environ",
+        "content_type",
+        "content_params",
+    }
+)
+
+
 def _viewset_rows(reference, user, *, auth=None, params=None, base=None):
     """
     The rows `reference`'s viewset lists for `user`, asked as its `list` with the query `params` - its `initial()`
@@ -537,6 +556,7 @@ def _viewset_rows(reference, user, *, auth=None, params=None, base=None):
     http = HttpRequest()
     http.method = "GET"
     if base is not None:
+        http.__dict__.update({name: value for name, value in vars(base).items() if name not in _ITS_OWN})
         http.META = dict(base.META)
         http.path = http.path_info = base.path
         http.resolver_match = base.resolver_match

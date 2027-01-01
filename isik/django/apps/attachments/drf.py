@@ -33,7 +33,7 @@ from isik.common.utils.exemptions import makes_own_exemptions
 from isik.django.apps.attachments import files
 from isik.django.apps.attachments.libraries import libraries as declared
 from isik.django.apps.attachments.swapping import get_attachment_model
-from isik.django.apps.attachments.uses import FOLLOWED
+from isik.django.apps.attachments.uses import FOLLOWED, model_of
 from isik.django.apps.idempotency.drf import IdempotencyMixin
 from isik.django.drf.error_handling import refusal
 from isik.django.drf.viewsets.base import BaseViewSet
@@ -62,6 +62,12 @@ def _declared(key):
     if key not in declared:
         raise ValidationError(_("No library called %(key)s is declared.") % {"key": key})
     return key
+
+
+def _label_shown(label):
+    # Its model's label, as it's written - the stored lower-case one where the model is gone.
+    model = model_of(label)
+    return label if model is None else model._meta.label
 
 
 class AttachmentUseSerializer(serializers.Serializer):
@@ -104,8 +110,8 @@ class AttachmentSerializer(serializers.Serializer):
         }
         if self.context.get("with_uses"):
             represented["uses"] = [
-                {"model": use.holder_type.model_class()._meta.label, "id": use.holder_id, "field": use.field}
-                for use in attachment.uses.select_related("holder_type").order_by("holder_id", "field")
+                {"model": _label_shown(use.holder_label), "id": use.holder_id, "field": use.field}
+                for use in attachment.uses.order_by("holder_id", "field")
             ]
         return super().to_representation(represented)
 

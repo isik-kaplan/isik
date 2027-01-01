@@ -90,11 +90,11 @@ class TestTheUses:
             memo = Memo.objects.create(body=body(reference("widget", gadget.pk), reference("person", alice.pk, "name")))
 
         [widget, person] = sorted(uses_in(memo), key=lambda use: use.kind, reverse=True)
-        assert (widget.kind, widget.target_id, widget.field, widget.named_by) == (
+        assert (widget.kind, widget.target_id, widget.field, widget.named_by_id) == (
             "widget",
             str(gadget.pk),
             "body",
-            alice,
+            str(alice.pk),
         )
         assert (person.kind, person.target_id) == ("person", str(alice.pk))
         assert (widget.removed_at, widget.acted_at, widget.unacted_at) == (None, None, None)
@@ -104,8 +104,8 @@ class TestTheUses:
             anonymous = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         unnamed = Memo.objects.create(body=body(reference("widget", gadget.pk)))
 
-        assert [use.named_by for use in uses_in(anonymous)] == [None]
-        assert [use.named_by for use in uses_in(unnamed)] == [None]
+        assert [use.named_by_id for use in uses_in(anonymous)] == [None]
+        assert [use.named_by_id for use in uses_in(unnamed)] == [None]
 
     def test_removed_and_named_again(self, alice, gadget, other):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk), reference("widget", other.pk)))
@@ -121,8 +121,8 @@ class TestTheUses:
             memo.save()
 
         assert uses_in(memo).count() == 2
-        assert uses_in(memo).get(target_id=str(gadget.pk)).named_by == alice
-        assert uses_in(memo).get(target_id=str(other.pk)).named_by is None
+        assert uses_in(memo).get(target_id=str(gadget.pk)).named_by_id == str(alice.pk)
+        assert uses_in(memo).get(target_id=str(other.pk)).named_by_id is None
         assert len(live(memo)) == 2
 
     def test_only_kinds_the_field_takes(self, gadget):
@@ -156,7 +156,7 @@ class TestTheUses:
 
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         ReferenceUse.objects.create(
-            holder_type=using._type_of(memo), holder_id=str(memo.pk), field="body", kind="widget", target_id="1"
+            holder_label=using.label_of(memo), holder_id=str(memo.pk), field="body", kind="widget", target_id="1"
         )
         memo.delete()
 
@@ -176,9 +176,9 @@ class TestTheUses:
     def test_only_their_holder_s_and_kind_s(self, gadget, other):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         note = WidgetNote.objects.create(widget=other)
-        for holder_type, kind in ((using._type_of(note), "widget"), (using._type_of(memo), "person")):
+        for holder_label, kind in ((using.label_of(note), "widget"), (using.label_of(memo), "person")):
             ReferenceUse.objects.create(
-                holder_type=holder_type, holder_id=str(memo.pk), field="body", kind=kind, target_id=str(gadget.pk)
+                holder_label=holder_label, holder_id=str(memo.pk), field="body", kind=kind, target_id=str(gadget.pk)
             )
 
         assert uses_in(memo).count() == 2
@@ -190,7 +190,7 @@ class TestTheUses:
 
         def meanwhile(user):
             ReferenceUse.objects.create(
-                holder_type=using._type_of(memo),
+                holder_label=using.label_of(memo),
                 holder_id=str(memo.pk),
                 field="body",
                 kind="widget",
@@ -210,7 +210,7 @@ class TestTheUses:
         gone = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         uses = list(uses_of(gadget).order_by("created_at"))
         Memo.objects.filter(pk=gone.pk)._raw_delete(using="default")
-        using._type_of(Memo), using._type_of(WidgetNote)
+        using.label_of(Memo), using.label_of(WidgetNote)
 
         with django_assert_num_queries(2):
             held = holders_of(uses)
@@ -221,7 +221,7 @@ class TestTheUses:
     def test_holders_of_a_model_gone(self, gadget):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
         [use] = uses_in(memo)
-        use.holder_type = type(use.holder_type).objects.create(app_label="gone", model="gone")
+        use.holder_label = "gone.gone"
 
         assert holders_of([use]) == []
         [kept] = uses_in(memo)
@@ -317,7 +317,7 @@ class TestTheActions:
             )
 
         assert [target for _which, target, _by in heard.ran] == [other]
-        assert caplog.messages == [f"The referenced action of widget for {using._type_of(Memo).pk} {memo.pk} failed."]
+        assert caplog.messages == [f"The referenced action of widget for {using.label_of(Memo)} {memo.pk} failed."]
         assert uses_in(memo).get(target_id=str(gadget.pk)).acted_at is None
         assert uses_in(memo).get(target_id=str(other.pk)).acted_at is not None
         assert reference_use_drift() == [
@@ -381,7 +381,7 @@ class TestTheActions:
         memo = Memo.objects.create(published=True)
         for kind, field in (("aaa", "body"), ("widget", "summary"), ("widget", "body")):
             ReferenceUse.objects.create(
-                holder_type=using._type_of(memo),
+                holder_label=using.label_of(memo),
                 holder_id=str(memo.pk),
                 field=field,
                 kind=kind,
@@ -432,7 +432,7 @@ class TestDeletingWhatsNamed:
         Memo.objects.create(body=body(reference("widget", other.pk)))
         memo = Memo.objects.create()
         ReferenceUse.objects.create(
-            holder_type=using._type_of(memo),
+            holder_label=using.label_of(memo),
             holder_id=str(memo.pk),
             field="body",
             kind="person",
@@ -547,7 +547,7 @@ class TestDrift:
             (memo, "body", "aaa", gadget, timezone.now()),
         ):
             ReferenceUse.objects.create(
-                holder_type=using._type_of(Memo),
+                holder_label=using.label_of(Memo),
                 holder_id=str(holder.pk),
                 field=field,
                 kind=kind,
@@ -896,9 +896,14 @@ class TestWhere:
         assert acted_in == [(gadget, "b")]
 
     def test_the_projects_fields_on_each_use(self, settings, gadget, other):
-        moment = timezone.now()
+        moment, asked = timezone.now(), []
+
+        def fields(row):
+            asked.append(row)
+            return {"unacted_at": moment}
+
         areas = isik_areas(settings)
-        areas.REFERENCES = {**getattr(areas, "REFERENCES", {}), "USE_FIELDS": lambda row: {"unacted_at": moment}}
+        areas.REFERENCES = {**getattr(areas, "REFERENCES", {}), "USE_FIELDS": fields}
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk), reference("widget", other.pk)))
         ReferenceUse.objects.update(unacted_at=None)
         memo.body = body(reference("widget", gadget.pk))
@@ -911,9 +916,12 @@ class TestWhere:
 
         assert ReferenceUse.objects.get(target_id=str(gadget.pk)).unacted_at == moment
         assert ReferenceUse.objects.get(target_id=str(other.pk)).unacted_at is None
+        ReferenceUse.objects.update(unacted_at=None)
         memo.body = None
         memo.save()
-        assert set(ReferenceUse.objects.values_list("unacted_at", flat=True)) == {moment, None}
+        assert ReferenceUse.objects.get(target_id=str(gadget.pk)).unacted_at == moment
+        assert ReferenceUse.objects.get(target_id=str(other.pk)).unacted_at is None
+        assert {each.pk for each in asked} == {memo.pk}
 
     def test_by_its_dotted_path(self, settings, gadget):
         isik_areas(settings).REFERENCES = {"USE_FIELDS": f"{__name__}.fields_of"}
@@ -925,3 +933,41 @@ class TestWhere:
 
 def fields_of(row):
     return [("unacted_at", timezone.now())]
+
+
+class TestDriftScoped:
+    def test_the_holders_given_alone(self, gadget, other):
+        memos = [Memo.objects.create(body=body(reference("widget", gadget.pk))) for _each in range(2)]
+        Memo.objects.filter(pk__in=[memo.pk for memo in memos]).update(body=body(reference("widget", other.pk)))
+        note = WidgetNote.objects.create(widget=gadget)
+        WidgetNote.objects.filter(pk=note.pk).update(body=body(reference("widget", gadget.pk)))
+
+        assert reference_use_drift(holders=[Memo.objects.filter(pk=memos[0].pk)]) == [
+            f"testapp.Memo {memos[0].pk}'s body names other rows than its uses say."
+        ]
+        assert len(reference_use_drift(holders=[Memo])) == 2
+        assert reference_use_drift(holders=[WidgetNote]) == [
+            f"testapp.WidgetNote {note.pk}'s body names other rows than its uses say."
+        ]
+
+    def test_the_uses_given_alone(self, gadget, other):
+        mine = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+        theirs = Memo.objects.create(body=body(reference("widget", other.pk)))
+        ReferenceUse.objects.filter(holder_id=str(theirs.pk)).update(holder_id="gone")
+        scope = ReferenceUse.objects.filter(holder_id=str(mine.pk))
+
+        assert reference_use_drift(repair=True, holders=[Memo.objects.filter(pk=mine.pk)], uses=scope) == []
+        assert ReferenceUse.objects.filter(holder_id="gone").exists()
+        assert reference_use_drift(holders=[Memo.objects.filter(pk=mine.pk)], uses=ReferenceUse.objects.none()) == [
+            f"testapp.Memo {mine.pk}'s body names other rows than its uses say."
+        ]
+        assert list(uses_in(mine, uses=ReferenceUse.objects.none())) == []
+        assert reference_use_drift(holders=[Memo.objects.filter(pk=mine.pk)], uses=ReferenceUse.objects.all()) == [
+            "testapp.Memo gone is gone, and its body's uses are still there."
+        ]
+
+    def test_a_holder_outside_the_rows_walked_isnt_gone(self, gadget):
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk)))
+
+        assert reference_use_drift(repair=True, holders=[Memo.objects.none()]) == []
+        assert uses_in(memo).exists()

@@ -65,27 +65,27 @@ def _deleted(sender, instance, **kwargs):
         uses_in(instance).delete()
 
 
-def _type_of(model_or_row):
-    # Here rather than at import: a model declaring a field taking references imports this module as it's built.
-    from django.contrib.contenttypes.models import ContentType
-
-    return ContentType.objects.get_for_model(model_or_row)
+def label_of(model_or_row):
+    """The `holder_label` of a model's uses, or a row's - its concrete model's lower-case `app_label.model`."""
+    return model_or_row._meta.concrete_model._meta.label_lower
 
 
-def _type_by_id(type_id):
-    from django.contrib.contenttypes.models import ContentType
-
-    return ContentType.objects.get_for_id(type_id)
+def model_of(label):
+    """The model a `holder_label` names - None for one no longer installed."""
+    try:
+        return apps.get_model(label)
+    except LookupError:
+        return None
 
 
 def _uses():
     return get_reference_use_model()._default_manager
 
 
-def uses_in(row, field_name=None):
-    """The uses `row` holds, removed ones too - `field_name`'s alone, when given."""
-    uses = _uses().filter(holder_type=_type_of(row), holder_id=str(row.pk))
-    return uses if field_name is None else uses.filter(field=field_name)
+def uses_in(row, field_name=None, *, uses=None):
+    """The uses `row` holds, removed ones too - `field_name`'s alone, when given - of `uses`, else of every use."""
+    held = (uses if uses is not None else _uses().all()).filter(holder_label=label_of(row), holder_id=str(row.pk))
+    return held if field_name is None else held.filter(field=field_name)
 
 
 def _kinds_of(model):
@@ -109,22 +109,20 @@ def holders_of(uses):
     uses = list(uses)
     wanted = defaultdict(set)
     for use in uses:
-        wanted[use.holder_type_id].add(use.holder_id)
+        wanted[use.holder_label].add(use.holder_id)
     rows = {}
-    for type_id, ids in wanted.items():
-        model = _type_by_id(type_id).model_class()
+    for label, ids in wanted.items():
+        model = model_of(label)
         # A model no longer installed holds none.
         if model is not None:
             key = model._meta.pk
             found = model._default_manager.filter(pk__in=[key.to_python(each) for each in ids])
-            rows.update({(type_id, str(row.pk)): row for row in found})
-    return [
-        (use, rows[use.holder_type_id, use.holder_id]) for use in uses if (use.holder_type_id, use.holder_id) in rows
-    ]
+            rows.update({(label, str(row.pk)): row for row in found})
+    return [(use, rows[use.holder_label, use.holder_id]) for use in uses if (use.holder_label, use.holder_id) in rows]
 
 
 def _signed_in(user):
-    return user if user is not None and user.is_authenticated else None
+    return str(user.pk) if user is not None and user.is_authenticated else None
 
 
 def use_fields(row):
@@ -140,7 +138,7 @@ def sync_uses(row, field, user):
     Writes the uses of `row`'s `field` - `user` naming what's new, with `use_fields(row)` - and, once the save
     commits, runs the actions due.
     """
-    holder = {"holder_type": _type_of(row), "holder_id": str(row.pk), "field": field.name}
+    holder = {"holder_label": label_of(row), "holder_id": str(row.pk), "field": field.name}
     names = referencing.named(field, row)
     held = {(use.kind, use.target_id): use for use in _uses().filter(**holder)}
     use = get_reference_use_model()
@@ -148,7 +146,7 @@ def sync_uses(row, field, user):
     own = use_fields(row)
     _uses().bulk_create(
         [
-            use(**holder, **own, kind=kind, target_id=target, named_by=named_by)
+            use(**holder, **own, kind=kind, target_id=target, named_by_id=named_by)
             for kind, target in sorted(names - set(held))
         ],
         ignore_conflicts=True,
@@ -156,7 +154,7 @@ def sync_uses(row, field, user):
     for (kind, _target), each in held.items():
         if (kind, _target) in names and each.removed_at is not None:
             again = {"acted_at": None, "unacted_at": None} if _acts_again(kind) else {}
-            _uses().filter(pk=each.pk).update(**own, removed_at=None, named_by=named_by, **again)
+            _uses().filter(pk=each.pk).update(**own, removed_at=None, named_by_id=named_by, **again)
     gone = [each.pk for key, each in held.items() if key not in names and each.removed_at is None]
     _uses().filter(pk__in=gone).update(**own, removed_at=Now())
     model, pk = type(row), row.pk
@@ -233,7 +231,7 @@ def _claimed(use, due, reference, by, target):
             action(target, by)
             sent.send(sender=type(reference), target=target, by=by)
     except Exception:
-        logger.exception("The %s action of %s for %s %s failed.", due, use.kind, use.holder_type_id, use.holder_id)
+        logger.exception("The %s action of %s for %s %s failed.", due, use.kind, use.holder_label, use.holder_id)
         return False
     return True
 
@@ -276,26 +274,44 @@ def _target_deleted(sender, instance, **kwargs):
 # Drift.
 
 
-def reference_use_drift(*, repair=False, limit=None):
+def _holders(holders):
+    """(model, field, the rows to walk) for each followed field - of `holders`' models and rows, where given."""
+    given = None
+    if holders is not None:
+        given = {}
+        for each in holders:
+            rows = each if isinstance(each, models.QuerySet) else each._default_manager.all()
+            given[rows.model] = rows
+    for model, field in FOLLOWED:
+        if model._meta.swapped or not model._meta.managed:
+            continue
+        if given is None:
+            yield model, field, model._default_manager.all()
+        elif model in given:
+            yield model, field, given[model]
+
+
+def reference_use_drift(*, repair=False, limit=None, holders=None, uses=None):
     """
     Where the uses and the texts disagree, one sentence each - a row whose uses aren't what its text names, uses of
     a row that's gone, and an action due that hasn't run. `repair=True` sets each right as it's found, the actions
-    run as the row's saver: nobody. `limit` stops after that many.
+    run as the row's saver: nobody. `limit` stops after that many. `holders` - models, or querysets of their rows -
+    are the rows walked, every followed model's unless given; `uses` - a queryset - the uses compared with them and
+    called gone, every use unless given: give the uses of the rows walked, or a row's uses outside them are rewritten
+    by a repair. Each row's targets are read in its where - see `referencing.where_of()`.
     """
     found = []
 
     def full():
         return limit is not None and len(found) >= limit
 
-    for model, field in FOLLOWED:
-        if model._meta.swapped or not model._meta.managed:
-            continue
-        holder_type = _type_of(model)
-        for row in model._default_manager.iterator():
+    scope = uses if uses is not None else _uses().all()
+    for model, field, rows in _holders(holders):
+        for row in rows.iterator():
             if full():
                 return found
-            uses = list(uses_in(row, field.name))
-            live = {(use.kind, use.target_id) for use in uses if use.removed_at is None}
+            held = list(uses_in(row, field.name, uses=scope))
+            live = {(use.kind, use.target_id) for use in held if use.removed_at is None}
             if live != referencing.named(field, row):
                 found.append(
                     _("%(model)s %(pk)s's %(field)s names other rows than its uses say.")
@@ -304,7 +320,7 @@ def reference_use_drift(*, repair=False, limit=None):
                 if repair:
                     sync_uses(row, field, None)
                 continue
-            for use in uses:
+            for use in held:
                 reference = referencing.references.get(use.kind)
                 due = None if reference is None else _due(use, reference, field, row)
                 if due is not None and _there(reference, use, row):
@@ -324,7 +340,7 @@ def reference_use_drift(*, repair=False, limit=None):
         if full():
             return found
         keys = model._default_manager.annotate(key=Cast("pk", models.CharField())).values("key")
-        orphans = _uses().filter(holder_type=holder_type, field=field.name).exclude(holder_id__in=keys)
+        orphans = scope.filter(holder_label=label_of(model), field=field.name).exclude(holder_id__in=keys)
         for holder_id in sorted(set(orphans.values_list("holder_id", flat=True))):
             found.append(
                 _("%(model)s %(pk)s is gone, and its %(field)s's uses are still there.")

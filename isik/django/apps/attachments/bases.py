@@ -166,13 +166,11 @@ class AbstractAttachmentUse(BaseModel):
         db_comment="The attachment the row shows - one in use can't be deleted.",
         verbose_name=gettext_lazy("attachment"),
     )
-    holder_type = models.ForeignKey(
-        "contenttypes.ContentType",
-        on_delete=models.CASCADE,
-        related_name="+",
-        help_text=gettext_lazy("The model of the row showing it."),
-        db_comment="The model of the row showing the attachment.",
-        verbose_name=gettext_lazy("holder type"),
+    holder_label = models.CharField(
+        max_length=200,
+        help_text=gettext_lazy("The model of the row showing it, as app_label.model."),
+        db_comment="The model of the row showing the attachment, as its lower-case app_label.model.",
+        verbose_name=gettext_lazy("holder label"),
     )
     holder_id = models.CharField(
         max_length=64,
@@ -192,7 +190,7 @@ class AbstractAttachmentUse(BaseModel):
         constraints = [
             # Its index answers "what does this row show" too - a holder's columns lead it.
             models.UniqueConstraint(
-                fields=["holder_type", "holder_id", "field", "attachment"],
+                fields=["holder_label", "holder_id", "field", "attachment"],
                 name="%(app_label)s_%(class)s_once",
                 violation_error_message=gettext_lazy("A field shows each attachment once."),
             )

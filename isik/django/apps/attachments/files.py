@@ -127,12 +127,13 @@ def add_to_library(attachment, key, *, by=None):
 
 def _reaching(attachment, remaining):
     """Each use of `attachment` no library of `remaining` lets reach it, as a sentence."""
-    from isik.django.apps.attachments.uses import allowed_libraries
+    from isik.django.apps.attachments.uses import allowed_libraries, model_of
 
     found = []
-    for use in attachment.uses.select_related("holder_type").order_by("holder_id", "field"):
-        model = use.holder_type.model_class()
-        if not allowed_libraries(model, use.field) & remaining:
+    for use in attachment.uses.order_by("holder_id", "field"):
+        model = model_of(use.holder_label)
+        # A model no longer installed reaches it through no library.
+        if model is not None and not allowed_libraries(model, use.field) & remaining:
             found.append(
                 _("%(model)s %(pk)s's %(field)s shows it.")
                 % {"model": model._meta.label, "pk": use.holder_id, "field": use.field}

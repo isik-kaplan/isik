@@ -7,7 +7,7 @@ A queryset's `update()` or `delete()`, and SQL of a project's own, write no uses
 where the uses, the rows and the libraries disagree, and `repair=True` sets the uses right.
 """
 
-from django.contrib.postgres.aggregates import ArrayAgg
+from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db import models
 from django.db.models.functions import Cast
@@ -70,18 +70,16 @@ def attachment_problems(ids, allowed, storages=None):
     storages `storages`, one sentence each: ids naming none, and attachments outside them.
     """
     normalized, invalid = _normalized(ids)
-    rows = {
-        str(pk): (keys, storage)
-        for pk, keys, storage in get_attachment_model()
-        ._default_manager.filter(pk__in=list(normalized))
-        .annotate(keys=ArrayAgg("memberships__library", filter=models.Q(memberships__isnull=False), default=[]))
-        .values_list("pk", "keys", "storage")
-    }
+    # {pk: (its libraries' keys, its storage)} - None among the keys of one in no library, which no key allowed is.
+    rows = {}
+    found = get_attachment_model()._default_manager.filter(pk__in=list(normalized))
+    for pk, key, storage in found.values_list("pk", "memberships__library", "storage"):
+        rows.setdefault(str(pk), (set(), storage))[0].add(key)
     missing = sorted(invalid + [given for key, given in normalized.items() if key not in rows])
     problems = []
     if missing:
         problems.append(_("It shows attachments that don't exist: %(ids)s.") % {"ids": ", ".join(missing)})
-    outside = sorted(normalized[key] for key, (keys, _storage) in rows.items() if not set(keys) & allowed)
+    outside = sorted(normalized[key] for key, (keys, _storage) in rows.items() if not keys & allowed)
     if outside:
         problems.append(
             _("It shows attachments in none of %(libraries)s: %(ids)s.")
@@ -98,17 +96,23 @@ def attachment_problems(ids, allowed, storages=None):
     return problems
 
 
-def _type_of(model_or_instance):
-    # Here rather than at import: a model declaring a field showing attachments imports this module as it's built.
-    from django.contrib.contenttypes.models import ContentType
+def label_of(model_or_instance):
+    """The `holder_label` of a model's uses, or a row's - its concrete model's lower-case `app_label.model`."""
+    return model_or_instance._meta.concrete_model._meta.label_lower
 
-    return ContentType.objects.get_for_model(model_or_instance)
+
+def model_of(label):
+    """The model a `holder_label` names - None for one no longer installed."""
+    try:
+        return apps.get_model(label)
+    except LookupError:
+        return None
 
 
 def uses_of(instance, field_name=None):
     """The uses of attachments `instance` writes - `field_name`'s alone, when given."""
     uses = get_attachment_use_model()._default_manager.filter(
-        holder_type=_type_of(instance), holder_id=str(instance.pk)
+        holder_label=label_of(instance), holder_id=str(instance.pk)
     )
     return uses if field_name is None else uses.filter(field=field_name)
 
@@ -124,10 +128,10 @@ def sync_uses(instance, field):
     uses.exclude(attachment_id__in=shown).delete()
     held = {str(pk) for pk in uses.values_list("attachment_id", flat=True)}
     use = get_attachment_use_model()
-    holder_type = _type_of(instance)
+    holder_label = label_of(instance)
     use._default_manager.bulk_create(
         [
-            use(attachment_id=pk, holder_type=holder_type, holder_id=str(instance.pk), field=field.name)
+            use(attachment_id=pk, holder_label=holder_label, holder_id=str(instance.pk), field=field.name)
             for pk in sorted(shown - held)
         ]
     )
@@ -145,7 +149,7 @@ def attachment_use_drift(*, repair=False):
     for model, field in FOLLOWED:
         if model._meta.swapped or not model._meta.managed:
             continue
-        holder_type = _type_of(model)
+        holder_label = label_of(model)
         for instance in model._default_manager.iterator():
             held = {str(pk) for pk in uses_of(instance, field.name).values_list("attachment_id", flat=True)}
             if held != _shown(instance, field):
@@ -156,7 +160,7 @@ def attachment_use_drift(*, repair=False):
                 if repair:
                     sync_uses(instance, field)
         keys = model._default_manager.annotate(key=Cast("pk", models.CharField())).values("key")
-        orphans = use._default_manager.filter(holder_type=holder_type, field=field.name).exclude(holder_id__in=keys)
+        orphans = use._default_manager.filter(holder_label=holder_label, field=field.name).exclude(holder_id__in=keys)
         for holder_id in sorted(set(orphans.values_list("holder_id", flat=True))):
             found.append(
                 _("%(model)s %(pk)s is gone, and its %(field)s's uses are still there.")
@@ -167,10 +171,9 @@ def attachment_use_drift(*, repair=False):
         reached = get_membership_model()._default_manager.filter(
             attachment=models.OuterRef("attachment"), library__in=field.allowed_libraries()
         )
-        outside = (
-            use._default_manager.filter(holder_type=holder_type, field=field.name)
+        outside = sorted(
+            use._default_manager.filter(holder_label=holder_label, field=field.name)
             .exclude(models.Exists(reached))
-            .order_by("holder_id", "attachment")
             .values_list("holder_id", "attachment")
         )
         for holder_id, attachment in outside:

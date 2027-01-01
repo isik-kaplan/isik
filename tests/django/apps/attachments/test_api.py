@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from isik.django.apps.attachments.drf import AttachmentViewSet, _own_exemptions
 from isik.django.apps.attachments.files import libraries_of, store_attachment
-from isik.django.apps.attachments.models import Attachment
+from isik.django.apps.attachments.models import Attachment, AttachmentUse
 from isik.django.conf import isik_with
 from tests.testapp.libraries import DRAFTS, LEGAL, SHARED
 from tests.testapp.models import Brochure, EmailUser
@@ -126,6 +126,13 @@ class TestReading:
 
         assert response.json()["uses"] == [{"model": "testapp.Brochure", "id": str(brochure.pk), "field": "cover"}]
         assert response["ETag"]
+
+    def test_one_shown_by_a_model_no_longer_installed(self, client):
+        attachment = stored()
+        Brochure.objects.create(cover=attachment)
+        AttachmentUse.objects.update(holder_label="gone.brochure")
+
+        assert client.get(url(attachment)).json()["uses"][0]["model"] == "gone.brochure"
 
 
 class TestUploading:

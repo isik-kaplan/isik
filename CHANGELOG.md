@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.0] - 2027-01-01
+
+### Upgrading
+
+- Migrations: `isik_references` 0002 and `isik_attachments` 0003. A use names its row's model by `holder_label` - its
+  lower-case `app_label.model` - in place of `holder_type`, a key to `ContentType`; a reference's use names its saver
+  by `named_by_id`, the user's primary key as text, in place of `named_by`, a key to the user model. isik's
+  migrations copy what the old columns held. A project owning `AttachmentUse` or `ReferenceUse`: run makemigrations,
+  then, between adding `holder_label` - with `preserve_default=False` - and removing `holder_type`, put
+  `isik.django.apps.common.db.upgrading.CopyHolderLabels("<model>")`; for a reference use, add the new field as
+  `named_by_text`, put `CopyNamedBy("<model>", into="named_by_text")`, remove `named_by`, and rename `named_by_text`
+  to `named_by_id` - isik's `isik_references` 0002 is the pattern.
+
+### Added
+
+- `reference_use_drift(holders=..., uses=...)` - the rows it walks, models or querysets, and the uses it compares
+  with them.
+- `isik.django.apps.common.db.upgrading` - `CopyHolderLabels` and `CopyNamedBy`, migration operations in SQL that
+  never render a state's models.
+
+### Fixed
+
+- A reference found through a viewset is asked with what middleware set on the asking request - a tenant, a session -
+  where it was asked with its address and headers alone; its own method, query and body stay the search's.
+- An attachment shown by a model no longer installed no longer keeps it in a library.
+
+### Changed
+
+- The uses of attachments and references are plain columns - no key to `ContentType` or the user model - so they may
+  live in another schema than the rows they're of. `holders_of()` resolves a holder by its label.
+
 ## [0.92.0] - 2027-01-01
 
 ### Upgrading

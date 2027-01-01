@@ -4,7 +4,6 @@ with `class Meta(AbstractReferenceUse.Meta)`, which brings its constraint along,
 `ISIK['DJANGO']['REFERENCES']['USE_MODEL']`.
 """
 
-from django.conf import settings
 from django.db import models
 from django.db.models.signals import class_prepared
 
@@ -19,13 +18,11 @@ class AbstractReferenceUse(BaseModel):
     there: a reference the text stops naming is marked removed, keeping whether its actions ran.
     """
 
-    holder_type = models.ForeignKey(
-        "contenttypes.ContentType",
-        on_delete=models.CASCADE,
-        related_name="+",
-        help_text=gettext_lazy("The model of the row naming it."),
-        db_comment="The model of the row whose rich text names the target.",
-        verbose_name=gettext_lazy("holder type"),
+    holder_label = models.CharField(
+        max_length=200,
+        help_text=gettext_lazy("The model of the row naming it, as app_label.model."),
+        db_comment="The model of the row whose rich text names the target, as its lower-case app_label.model.",
+        verbose_name=gettext_lazy("holder label"),
     )
     holder_id = models.CharField(
         max_length=64,
@@ -51,14 +48,13 @@ class AbstractReferenceUse(BaseModel):
         db_comment="The primary key, as text, of the row named.",
         verbose_name=gettext_lazy("target id"),
     )
-    named_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+    named_by_id = models.CharField(
+        max_length=64,
         null=True,
         blank=True,
-        related_name="+",
         help_text=gettext_lazy("Who saved the text naming it - none where nobody signed in did."),
-        db_comment="The user who saved the text naming the target, as last named; null for none or one deleted.",
+        db_comment="The primary key, as text, of the user who saved the text naming the target, as last named; null "
+        "for none.",
         verbose_name=gettext_lazy("named by"),
     )
     removed_at = models.DateTimeField(
@@ -88,7 +84,7 @@ class AbstractReferenceUse(BaseModel):
         constraints = [
             # Its index answers "what does this row name" too - a holder's columns lead it.
             models.UniqueConstraint(
-                fields=["holder_type", "holder_id", "field", "kind", "target_id"],
+                fields=["holder_label", "holder_id", "field", "kind", "target_id"],
                 name="%(app_label)s_%(class)s_once",
                 violation_error_message=gettext_lazy("A field names each row once."),
             )

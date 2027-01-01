@@ -4,7 +4,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -336,6 +335,16 @@ class TestJoiningAndLeaving:
         )
         assert libraries_of(attachment) == {"legal"}
 
+    def test_a_use_of_a_model_no_longer_installed_reaches_nothing(self):
+        attachment = stored(b"x", libraries=[LEGAL, DRAFTS])
+        Brochure.objects.create(cover=attachment)
+        AttachmentUse.objects.update(holder_label="gone.brochure")
+
+        remove_from_library(attachment, DRAFTS)
+        remove_from_library(attachment, LEGAL)
+
+        assert libraries_of(attachment) == set()
+
     def test_a_use_reaching_it_through_another_library_lets_it_leave(self):
         attachment = stored(b"x", libraries=[LEGAL, SHARED])
         Brochure.objects.create(cover=attachment)
@@ -614,7 +623,7 @@ class TestARichTextsUses:
         holder = text(one.pk)
         AttachmentUse.objects.create(
             attachment=stored(b"2"),
-            holder_type=ContentType.objects.get_for_model(Document),
+            holder_label=Document._meta.label_lower,
             holder_id=holder.pk,
             field="body",
         )
@@ -625,7 +634,7 @@ class TestARichTextsUses:
         holder = text(stored(b"1").pk)
         other = AttachmentUse.objects.create(
             attachment=stored(b"2"),
-            holder_type=ContentType.objects.get_for_model(holder),
+            holder_label=holder._meta.label_lower,
             holder_id=holder.pk,
             field="other",
         )
@@ -674,6 +683,13 @@ class TestTheProblemsOfShowing:
     def test_a_field_allowing_no_library(self):
         assert attachment_problems([stored(b"1").pk], set()) == [
             f"It shows attachments in none of no library: {Attachment.objects.get().pk}."
+        ]
+
+    def test_each_one_kept_outside_named(self):
+        first, second = stored(b"1", storage="private"), stored(b"2", storage="private")
+
+        assert attachment_problems([first.pk, second.pk], {"shared"}, {"default"}) == [
+            f"It shows attachments kept outside default: {', '.join(sorted([str(first.pk), str(second.pk)]))}."
         ]
 
     def test_any_storage_unless_given(self):
@@ -852,12 +868,15 @@ class TestDrift:
 
     def test_another_field_s_or_model_s_uses_are_not_its_own(self):
         holder = text(stored(b"1").pk)
-        holder_type = ContentType.objects.get_for_model(holder)
-        AttachmentUse.objects.create(attachment=stored(b"2"), holder_type=holder_type, holder_id=holder.pk, field="x")
-        AttachmentUse.objects.create(attachment=stored(b"3"), holder_type=holder_type, holder_id="gone", field="x")
+        holder_label = holder._meta.label_lower
+        # Each in no library: outside any, were it the field's or the model's own.
         AttachmentUse.objects.create(
-            attachment=stored(b"4"),
-            holder_type=ContentType.objects.get_for_model(Document),
+            attachment=stored(b"2", libraries=[]), holder_label=holder_label, holder_id=holder.pk, field="x"
+        )
+        AttachmentUse.objects.create(attachment=stored(b"3"), holder_label=holder_label, holder_id="gone", field="x")
+        AttachmentUse.objects.create(
+            attachment=stored(b"4", libraries=[]),
+            holder_label=Document._meta.label_lower,
             holder_id="g",
             field="body",
         )
@@ -884,10 +903,30 @@ class TestDrift:
         brochure = Brochure.objects.create(cover=attachment)
         AttachmentMembership.objects.filter(attachment=attachment).update(library="drafts")
 
+        stored(b"elsewhere", libraries=[LEGAL])
+
         assert attachment_use_drift(repair=True) == [
             f"testapp.Brochure {brochure.pk}'s cover shows {attachment.pk}, in none of its libraries."
         ]
         assert attachment_use_drift() != []
+
+    def test_each_file_outside_in_holder_and_file_order(self):
+        holders = [text(stored(language.encode()).pk, language=language) for language in ("en", "tr")]
+        files = [stored(f"out{each}".encode(), libraries=[]) for each in range(3)]
+        for holder, shown_files in ((holders[1], files[:1]), (holders[0], files[1:])):
+            for each in reversed(shown_files):
+                AttachmentUse.objects.create(
+                    attachment=each, holder_label=holder._meta.label_lower, holder_id=holder.pk, field="body"
+                )
+
+        found = [line for line in attachment_use_drift() if "in none of" in line]
+
+        label = "isik_documents.DocumentText"
+        assert found == [
+            f"{label} {holders[0].pk}'s body shows {files[1].pk}, in none of its libraries.",
+            f"{label} {holders[0].pk}'s body shows {files[2].pk}, in none of its libraries.",
+            f"{label} {holders[1].pk}'s body shows {files[0].pk}, in none of its libraries.",
+        ]
 
     def test_a_library_never_declared(self):
         attachment = stored(b"1")
@@ -980,7 +1019,7 @@ def test_a_use_is_written_once_per_field_and_attachment():
 
     with pytest.raises(IntegrityError):
         AttachmentUse.objects.bulk_create(
-            [AttachmentUse(attachment=use.attachment, holder_type=use.holder_type, holder_id=holder.pk, field="body")]
+            [AttachmentUse(attachment=use.attachment, holder_label=use.holder_label, holder_id=holder.pk, field="body")]
         )
 
 

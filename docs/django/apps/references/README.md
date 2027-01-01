@@ -11,16 +11,20 @@ INSTALLED_APPS = [..., "django.contrib.contenttypes", "isik.django.apps.referenc
 
 ## Uses
 
-Each save of a row whose `RichTextField(references=...)` names rows writes its `ReferenceUse` rows - `holder_type`
-(a `ContentType`), `holder_id`, `field`, `kind`, `target_id`, `named_by`:
+Each save of a row whose `RichTextField(references=...)` names rows writes its `ReferenceUse` rows - `holder_label`
+(the row's concrete model, as its lower-case `app_label.model`), `holder_id`, `field`, `kind`, `target_id`,
+`named_by_id`. Each is a plain column - no key to `ContentType` or the user model - so the uses may live in another
+schema than the rows they're of:
 
-- a row the text names anew gets a use, `named_by` the user saving it (see `acting()`), none for nobody signed in;
+- a row the text names anew gets a use, `named_by_id` the primary key of the user saving it (see `acting()`), none for
+  nobody signed in;
 - one it no longer names is marked `removed_at`, and kept - with whether its actions ran;
 - one named again has the mark cleared.
 
 A row's uses go with it - its delete, a cascade's included. `uses_of(target)` - a queryset of the uses naming a row
 that their texts still name; `uses_in(row, field_name=None)` - a row's, removed ones too. `holders_of(uses)` - `[(use,
-row)]`, one query for each model holding them, leaving out rows that are gone; who may see one stays the project's.
+row)]`, one query for each model holding them, leaving out rows that are gone and models no longer installed - read
+where the code is; who may see one stays the project's.
 
 The use model is swappable: subclass `AbstractReferenceUse` - `class Meta(AbstractReferenceUse.Meta)` brings its
 constraint, and each concrete model gets its `(kind, target_id)` index - and name it in
@@ -74,4 +78,12 @@ it - doesn't count. A refusal is raised inside the delete's transaction: to carr
 A queryset's `update()`, and SQL of a project's own, write no uses. `reference_use_drift(repair=False, limit=None)`
 says, one sentence each, where a row's uses aren't what its text names, where the uses of a row that's gone are still
 there, and where an action is due and hasn't run; `repair=True` sets each right as it's found, running the actions with
-`by.user` None. `limit` stops after that many - a scheduled task repairs in batches.
+`by.user` None. `limit` stops after that many - a scheduled task repairs in batches. `holders` - models, or querysets
+of their rows - are the rows it walks, every followed model's unless given; `uses` - a queryset - the uses it compares
+with them and calls gone, every use unless given. Give the uses of the rows walked: a repair rewrites a walked row's
+uses it wasn't given. A row a use names that's outside the rows walked, and still there, isn't gone. Each row's
+targets are read in its where - see rich text's `REFERENCES_WHERE`:
+
+```python
+reference_use_drift(repair=True, holders=[Announcement], uses=ReferenceUse.objects.all())
+```
