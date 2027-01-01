@@ -88,7 +88,7 @@ class ShowsAttachments:
 
         problems = attachment_problems(ids, self.allowed_libraries(), self.attachment_storages)
         if problems:
-            raise ValidationError(problems, code="attachment")
+            raise ValidationError([ValidationError(each, code="attachment") for each in problems])
 
 
 class AttachmentField(ShowsAttachments, models.ForeignKey):

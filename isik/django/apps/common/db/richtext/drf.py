@@ -95,7 +95,7 @@ def _fresh(row, key, value):
 
 def page_of(field):
     """The rows the list `field`'s serializer is in is reading - None outside a list, or before it reads them."""
-    lister = getattr(field.parent, "parent", None)
+    lister = field.parent.parent
     if not isinstance(lister, serializers.ListSerializer):
         return None
     rows = lister.instance

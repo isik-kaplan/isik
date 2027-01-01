@@ -379,7 +379,7 @@ class TestFinding:
 
     def test_its_own_body_method_and_forms_arent_carried(self, rf, monkeypatch, alice):
         own = ["method", "POST", "FILES", "_post", "_files", "_body", "_stream", "_read_started", "environ"]
-        own += ["content_type", "content_params"]
+        own += ["content_type", "content_params", "_force_auth_user", "_force_auth_token"]
         seen = []
 
         def get_queryset(self):
@@ -1456,6 +1456,10 @@ class TestWhere:
             {"kind": "person", "id": str(alice.pk), "show": "name", "text": "Someone", "href": None, "hidden": True},
         ]
         assert inside == []
+
+    def test_a_gone_where_yields_false(self, wheres):
+        with referencing.targets_in("gone") as there:
+            assert there is False
 
     def test_a_row_of_no_where_reads_where_the_code_is(self, wheres, inside, alice, gadget):
         memo = Memo.objects.create(body=body(reference("widget", gadget.pk, "link", "Old")))

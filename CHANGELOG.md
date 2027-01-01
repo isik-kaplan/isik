@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attributes, as writing one does: `resolve_page()`, `resolved_references()` - the field's too - and `Reference.visible()` take `auth=`
   and `base=`. A `visible()` of a project's own takes them too.
 - An attachment shown by a model no longer installed no longer keeps it in a library.
+- Each of a field's refusals of the attachments it shows carries the code `attachment` - the code given was dropped,
+  Django keeping none for a list of messages.
+- A reference's search is asked as the user given it, not a test client's forced login the asking request carried.
 
 ### Documentation
 

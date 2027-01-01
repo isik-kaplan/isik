@@ -1,5 +1,7 @@
 """References over REST - the rich text serializer field refusing and rewriting them, and the picker's endpoints."""
 
+from types import SimpleNamespace
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
@@ -237,10 +239,14 @@ class TestTheSerializerField:
 
         assert MemoSerializer(data={"body": value}, context={"request": request}).is_valid()
         assert MemoSerializer(memo, data={"body": value}, context={"request": request}).is_valid()
+        assert MemoSerializer(
+            SimpleNamespace(body=value), data={"body": value}, context={"request": request}
+        ).is_valid()
 
         assert asked == [
             (alice, {"stored": None, "auth": "token", "base": http, "row": None}),
             (alice, {"stored": value, "auth": "token", "base": http, "row": memo}),
+            (alice, {"stored": None, "auth": "token", "base": http, "row": None}),
         ]
 
     def test_a_frozen_row_reads_as_it_froze(self, alice, gadget):
@@ -664,6 +670,36 @@ class TestAPage:
             assert [each["references"][0]["text"] for each in read] == [f"W{number}" for number in range(size)]
             assert all(texts(each["body"]) == [f"W{number}", "bob"] for number, each in enumerate(read))
         assert counts[0] == counts[1]
+
+    def test_its_references_alone_the_same_for_two_rows_and_ten(self, alice, bob):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        class ReferencesAlone(RichTextModelSerializerMixin, serializers.ModelSerializer):
+            references = RichTextReferencesField("body")
+
+            class Meta:
+                model = Memo
+                fields = ["references"]
+
+        counts = []
+        for size in (2, 10):
+            rows = list(self.page(alice, bob, size))
+            with CaptureQueriesContext(connection) as captured:
+                read = ReferencesAlone(rows, many=True, context=asked_by(alice)).data
+            counts.append(len(captured))
+            assert [each["references"][0]["text"] for each in read] == [f"W{number}" for number in range(size)]
+        assert counts[0] == counts[1]
+
+    def test_saved_as_the_asking_person(self, alice, gadget):
+        from isik.django.apps.references.models import ReferenceUse
+
+        given = MemoSerializer(data={"body": body(reference("widget", gadget.pk, "link"))}, context=asked_by(alice))
+        assert given.is_valid()
+
+        given.save()
+
+        assert list(ReferenceUse.objects.values_list("named_by_id", flat=True)) == [str(alice.pk)]
 
     def test_a_list_serializer_of_the_project_s_own(self, alice, bob):
         class Listing(serializers.ListSerializer):

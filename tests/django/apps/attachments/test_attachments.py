@@ -452,6 +452,19 @@ class TestDeleting:
             delete_attachment(attachment)
 
         assert error.value.message == f"Something shows it: isik_documents.DocumentText {holder.pk}'s body shows it."
+
+    def test_each_one_showing_it_named(self):
+        attachment = stored(b"x")
+        holders = [text(attachment.pk, language=language) for language in ("en", "tr")]
+
+        with refused("in_use") as error:
+            delete_attachment(attachment)
+
+        lines = [f"isik_documents.DocumentText {holder.pk}'s body shows it." for holder in holders]
+        assert error.value.message in {
+            f"Something shows it: {' '.join(lines)}",
+            f"Something shows it: {' '.join(lines[::-1])}",
+        }
         with pytest.raises(ProtectedError):
             attachment.delete()
 
@@ -530,6 +543,14 @@ class TestSweeping:
 
         assert list(Attachment.objects.all()) == [young]
         assert not Attachment.objects.filter(pk=old.pk).exists()
+
+    def test_one_goes_the_moment_its_delay_ends(self, monkeypatch, django_capture_on_commit_callbacks):
+        moment = timezone.now()
+        monkeypatch.setattr(timezone, "now", lambda: moment)
+        attachment = stored(b"due", libraries=[LEGAL, DRAFTS])
+        Attachment.objects.filter(pk=attachment.pk).update(unused_since=moment - timedelta(days=1))
+
+        assert self.sweep(django_capture_on_commit_callbacks) == 1
 
     def test_a_library_keeping_its_files_keeps_it(self, django_capture_on_commit_callbacks):
         self.aged(stored(b"kept", libraries=[LEGAL, SHARED]), timedelta(days=30))
@@ -824,8 +845,10 @@ class TestAnAttachmentField:
         field = AttachmentField(attachment_libraries=[SHARED], attachment_storage="private", attachment_storages=[])
 
         field.refuse_outside([stored(b"1", storage="private").pk])
-        with pytest.raises(ValidationError):
-            field.refuse_outside([stored(b"2").pk, stored(b"3", storage="private").pk])
+        with pytest.raises(ValidationError) as error:
+            field.refuse_outside([stored(b"2").pk, stored(b"3", storage="private").pk, "gone"])
+
+        assert [each.code for each in error.value.error_list] == ["attachment", "attachment"]
 
     def test_its_shown_ids(self):
         attachment = stored(b"1")

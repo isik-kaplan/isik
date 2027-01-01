@@ -127,6 +127,17 @@ class TestReading:
         assert response.json()["uses"] == [{"model": "testapp.Brochure", "id": str(brochure.pk), "field": "cover"}]
         assert response["ETag"]
 
+    def test_its_uses_by_row_then_field(self, client):
+        attachment = stored()
+        for holder, field in (("h1", "b"), ("h1", "a"), ("h0", "c")):
+            AttachmentUse.objects.create(
+                attachment=attachment, holder_label="testapp.brochure", holder_id=holder, field=field
+            )
+
+        uses = client.get(url(attachment)).json()["uses"]
+
+        assert [(each["id"], each["field"]) for each in uses] == [("h0", "c"), ("h1", "a"), ("h1", "b")]
+
     def test_one_shown_by_a_model_no_longer_installed(self, client):
         attachment = stored()
         Brochure.objects.create(cover=attachment)
@@ -312,6 +323,14 @@ class TestDeleting:
 
         assert response.status_code == 204
         assert not Attachment.objects.exists()
+
+    def test_one_in_a_library_the_person_may_not_change_is_refused(self, client):
+        attachment = stored(libraries=[LEGAL])
+
+        response = client.delete(url(attachment), headers={"If-Match": client.get(url(attachment))["ETag"]})
+
+        assert response.status_code == 403
+        assert Attachment.objects.exists()
 
     def test_one_in_use_is_refused(self, client):
         attachment = stored()

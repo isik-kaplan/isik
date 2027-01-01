@@ -544,6 +544,9 @@ _ITS_OWN = frozenset(
         "environ",
         "content_type",
         "content_params",
+        # A test client's forced login - the search is the given user's.
+        "_force_auth_user",
+        "_force_auth_token",
     }
 )
 

@@ -230,10 +230,10 @@ def sweep_unused_attachments():
             model._default_manager.filter(unused_since__isnull=False)
             .exclude(Exists(kept))
             .select_for_update(skip_locked=True)
-            .values_list("pk", flat=True)
+            .values_list("pk")
         )
         rows = (
-            model._default_manager.filter(pk__in=list(candidates))
+            model._default_manager.filter(pk__in=[pk for (pk,) in candidates])
             .annotate(keys=ArrayAgg("memberships__library", filter=Q(memberships__isnull=False), default=[]))
             .values_list("pk", "unused_since", "keys", "storage", "path")
         )
