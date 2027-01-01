@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `base=`. A `visible()` of a project's own takes them too.
 - An attachment shown by a model no longer installed no longer keeps it in a library.
 
+### Documentation
+
+- The sync README: a namespaced cursor guards a client's pulls, not its pushes - a client syncing more than one
+  namespace keeps a local database for each.
+
 ### Changed
 
 - The uses of attachments and references are plain columns - no key to `ContentType` or the user model - so they may

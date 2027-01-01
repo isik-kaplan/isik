@@ -238,6 +238,10 @@ With `OFFLINE_PERIOD` set, `isik.E027` holds `RETENTION` to at least it - a clie
 back to a cursor pruning passed - and `ISIK['DJANGO']['IDEMPOTENCY']['RETENTION']` to longer than it - a client
 pushing keys whose claims are gone runs a write whose answer it lost twice.
 
+`CURSOR_NAMESPACE` guards what a client pulls, not what it pushes: a client keeping its queue through a 410 sends a
+write made in one namespace to another, where it may succeed. A client syncing more than one namespace keeps a
+local database - and its queue - for each.
+
 ## Operations
 
 - `prune_sync_log(batch=None)` deletes the entries older than `RETENTION`, up to `batch` of them, and marks
