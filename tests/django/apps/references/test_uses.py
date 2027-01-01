@@ -16,6 +16,8 @@ from isik.django.apps.references import swapping
 from isik.django.apps.references import uses as using
 from isik.django.apps.references.models import ReferenceUse
 from isik.django.apps.references.uses import holders_of, reference_use_drift, uses_in, uses_of
+from isik.django.conf import isik_areas
+from tests.django.apps.common.db.richtext.wheres import INSIDE
 from tests.testapp.models import Memo, Widget, WidgetNote
 from tests.testapp.references import WidgetReference
 
@@ -856,3 +858,70 @@ class TestTheIndex:
                 app_label = "isik_references"
 
         assert Proxied._meta.indexes == []
+
+
+class TestWhere:
+    @pytest.fixture
+    def acted_in(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(
+            WidgetReference, "when_referenced", lambda self, target, by: seen.append((target, INSIDE.get()))
+        )
+        return seen
+
+    def test_an_action_runs_in_its_holders_where(self, wheres, acted_in, gadget, django_capture_on_commit_callbacks):
+        memo = Memo(body=body(reference("widget", gadget.pk)), published=True)
+        wheres[str(memo.pk)] = "a"
+
+        with django_capture_on_commit_callbacks(execute=True):
+            memo.save()
+
+        assert acted_in == [(gadget, "a")]
+
+    def test_in_a_gone_where_it_waits_for_a_repair(self, wheres, acted_in, gadget, django_capture_on_commit_callbacks):
+        memo = Memo(body=body(reference("widget", gadget.pk)), published=True)
+        wheres[str(memo.pk)] = "a"
+        with django_capture_on_commit_callbacks() as callbacks:
+            memo.save()
+        wheres[str(memo.pk)] = "gone"
+        for callback in callbacks:
+            callback()
+
+        assert (acted_in, uses_in(memo).get().acted_at) == ([], None)
+        assert reference_use_drift(repair=True) == []
+        wheres[str(memo.pk)] = "b"
+        assert reference_use_drift(repair=True) == [
+            f"testapp.Memo {memo.pk}'s body has widget {gadget.pk}'s referenced action to run."
+        ]
+        assert acted_in == [(gadget, "b")]
+
+    def test_the_projects_fields_on_each_use(self, settings, gadget, other):
+        moment = timezone.now()
+        areas = isik_areas(settings)
+        areas.REFERENCES = {**getattr(areas, "REFERENCES", {}), "USE_FIELDS": lambda row: {"unacted_at": moment}}
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk), reference("widget", other.pk)))
+        ReferenceUse.objects.update(unacted_at=None)
+        memo.body = body(reference("widget", gadget.pk))
+        memo.save()
+        named = ReferenceUse.objects.get(target_id=str(gadget.pk))
+        named.removed_at = timezone.now()
+        named.save()
+        ReferenceUse.objects.update(unacted_at=None)
+        memo.save()
+
+        assert ReferenceUse.objects.get(target_id=str(gadget.pk)).unacted_at == moment
+        assert ReferenceUse.objects.get(target_id=str(other.pk)).unacted_at is None
+        memo.body = None
+        memo.save()
+        assert set(ReferenceUse.objects.values_list("unacted_at", flat=True)) == {moment, None}
+
+    def test_by_its_dotted_path(self, settings, gadget):
+        isik_areas(settings).REFERENCES = {"USE_FIELDS": f"{__name__}.fields_of"}
+
+        Memo.objects.create(body=body(reference("widget", gadget.pk)))
+
+        assert ReferenceUse.objects.get().unacted_at is not None
+
+
+def fields_of(row):
+    return [("unacted_at", timezone.now())]

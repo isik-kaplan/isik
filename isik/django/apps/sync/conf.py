@@ -37,7 +37,15 @@ DEFAULTS = {
     "PUSH": {},
     # The header every sync request and response names its protocol version in - a client sends the same.
     "PROTOCOL_HEADER": SYNC_PROTOCOL_HEADER.default,
+    # f(request) -> str: the namespace the feed signs its cursors in - a schema, a tenant - so a cursor made in one
+    # is expired in another. None signs every cursor in one.
+    "CURSOR_NAMESPACE": None,
+    # f(request, synced) -> bool: whether the synced model `synced` syncs for `request` - its feed and its pushes.
+    # None, every one.
+    "SYNCED_HERE": None,
 }
+# The keys naming a function - the function itself, or its dotted path.
+HOOKS = ("CURSOR_NAMESPACE", "SYNCED_HERE")
 
 # The backend a push runs on when PUSH names none.
 DEFAULT_PUSH_BACKEND = "isik.django.apps.sync.push.ViewPushBackend"
@@ -54,6 +62,12 @@ def configured():
 def setting(name):
     """`name`'s value: the project's, else its default."""
     return configured().get(name, DEFAULTS[name])
+
+
+def hook(name):
+    """`name`'s function - of `HOOKS` - imported where it's a dotted path; None where unset."""
+    value = setting(name)
+    return import_string(value) if isinstance(value, str) else value
 
 
 def push_backend_class():

@@ -13,8 +13,9 @@ from collections import OrderedDict
 from django.core import signing
 from django.db.models import Q
 
+from isik.django.apps.sync import conf
 from isik.django.apps.sync.choices import ROW_OPERATIONS, SCOPE_OPERATIONS, Operation
-from isik.django.apps.sync.declarations import scopes_of, synced_models
+from isik.django.apps.sync.declarations import scopes_of, synced_here
 from isik.django.apps.sync.log import IN_ORDER, Position, horizon, last_position, warn_of_lag, watermark
 from isik.django.apps.sync.reading import Reader
 from isik.django.apps.sync.swapping import get_sync_log_model
@@ -27,18 +28,22 @@ class CursorExpired(Exception):
     """The cursor is before what pruning removed - or isn't one this server made."""
 
 
-def encode_cursor(state):
-    """
-    A cursor holding `state`, signed - with no timestamp, unlike `signing.dumps()`'s: the same state is the same
-    cursor whenever it's made, so a page served again the same is the same page.
-    """
-    return signing.Signer(salt=CURSOR_SALT).sign_object(state)
+def _signer(namespace):
+    return signing.Signer(salt=CURSOR_SALT if namespace is None else f"{CURSOR_SALT}:{namespace}")
 
 
-def decode_cursor(cursor):
-    """The state a cursor holds - `CursorExpired` for one not signed here."""
+def encode_cursor(state, namespace=None):
+    """
+    A cursor holding `state`, signed in `namespace` - with no timestamp, unlike `signing.dumps()`'s: the same state is
+    the same cursor whenever it's made, so a page served again the same is the same page.
+    """
+    return _signer(namespace).sign_object(state)
+
+
+def decode_cursor(cursor, namespace=None):
+    """The state a cursor holds - `CursorExpired` for one not signed here, in `namespace`."""
     try:
-        return signing.Signer(salt=CURSOR_SALT).unsign_object(cursor)
+        return _signer(namespace).unsign_object(cursor)
     except signing.BadSignature:
         raise CursorExpired() from None
 
@@ -59,7 +64,9 @@ class Feed:
         self.request = request
         self.user = request.user
         self.scopes = scopes_of(self.user)
-        self.synced = synced_models()
+        self.synced = synced_here(request)
+        namespace = conf.hook("CURSOR_NAMESPACE")
+        self.namespace = None if namespace is None else namespace(request)
         self.cursor = cursor
         # How many more row changes this page carries - None for no end.
         self.budget = limit
@@ -86,7 +93,7 @@ class Feed:
             self.state = state
             self._open(_snapshot())
         else:
-            state = decode_cursor(self.cursor)
+            state = decode_cursor(self.cursor, self.namespace)
             cut = horizon()
             if cut is not None and Position(*state["p"]) < cut:
                 raise CursorExpired()
@@ -98,7 +105,7 @@ class Feed:
         has_more = self._serve()
         return {
             "changes": self.changes,
-            "cursor": encode_cursor(state),
+            "cursor": encode_cursor(state, self.namespace),
             "has_more": has_more,
             "remaining": self._remaining(),
         }

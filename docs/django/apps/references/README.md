@@ -24,7 +24,9 @@ row)]`, one query for each model holding them, leaving out rows that are gone; w
 
 The use model is swappable: subclass `AbstractReferenceUse` - `class Meta(AbstractReferenceUse.Meta)` brings its
 constraint, and each concrete model gets its `(kind, target_id)` index - and name it in
-`ISIK['DJANGO']['REFERENCES']['USE_MODEL']`.
+`ISIK['DJANGO']['REFERENCES']['USE_MODEL']`. `ISIK['DJANGO']['REFERENCES']['USE_FIELDS']` - `f(row) -> {field:
+value}`, or its dotted path - gives the project's own fields of each use `row`'s text writes: set on a use it adds,
+and on each it marks removed or named again - a partition, a tenant.
 
 ## Actions
 

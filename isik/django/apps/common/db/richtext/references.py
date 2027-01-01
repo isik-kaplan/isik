@@ -34,6 +34,12 @@ replaced with the row's on save by `prepared_value()`, which also refuses naming
 the rich text serializer field does both. A frozen show - one of a field with `snapshot_when`, unless it says
 `frozen=False` - keeps its text and address as they were the moment its row froze.
 
+Where a row's references find their rows - a schema, a tenant - is
+`ISIK['DJANGO']['RICHTEXT']['REFERENCES_WHERE'](row)`, and `REFERENCES_ENTER(where)` the context manager reading
+there: reading, saving, freezing and the actions enter the holding row's where around reading its targets. One
+raising `TargetsGone` as it's entered makes that where's rows found nowhere. What has no row - a writer's search, a
+new row's save - reads where the code already is.
+
 Kinds are registered as the module `ISIK['DJANGO']['RICHTEXT']['REFERENCES']` names is imported, once every app is
 ready.
 """
@@ -43,7 +49,7 @@ import binascii
 import inspect
 import re
 import unicodedata
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
@@ -57,9 +63,11 @@ from django.db import models
 from django.dispatch import Signal
 from django.http import Http404, HttpRequest, QueryDict
 from django.utils import translation
+from django.utils.module_loading import import_string
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.db.richtext.typed import Typed, typed_of
+from isik.django.conf import django_setting
 
 
 NODE = "reference"
@@ -75,6 +83,37 @@ references = {}
 # Sent beside a reference's actions, as each runs - `sender` its `Reference`, with `target` and `by`.
 referenced = Signal()
 no_longer_referenced = Signal()
+
+
+class TargetsGone(Exception):
+    """Raised by `REFERENCES_ENTER`'s context manager as it's entered: the rows there are found nowhere."""
+
+
+def _hook(key):
+    value = django_setting("RICHTEXT", key)
+    return import_string(value) if isinstance(value, str) else value
+
+
+def where_of(row):
+    """Where `row`'s references find their rows - `REFERENCES_WHERE(row)`; None, where the code already is."""
+    hook = _hook("REFERENCES_WHERE")
+    return None if hook is None or row is None else hook(row)
+
+
+@contextmanager
+def targets_in(where):
+    """
+    Reads inside `where` - `REFERENCES_ENTER(where)` entered, for a where not None. Yields whether its rows are
+    there: False where entering raised `TargetsGone`.
+    """
+    with ExitStack() as stack:
+        there = True
+        if where is not None:
+            try:
+                stack.enter_context(_hook("REFERENCES_ENTER")(where))
+            except TargetsGone:
+                there = False
+        yield there
 
 
 class Moment(Enum):
@@ -669,11 +708,11 @@ def prepared_value(field, value, user, *, stored=None, auth=None, base=None, row
     for each reference new to it - a (kind, id, show) `stored` hasn't - that `user` may not find. One `user` may not
     find, already in `stored`, keeps its text.
     """
-    with in_language(field, row):
-        return _prepared(field, value, user, stored=stored, auth=auth, base=base)
+    with in_language(field, row), targets_in(where_of(row)) as there:
+        return _prepared(field, value, user, stored=stored, auth=auth, base=base, there=there)
 
 
-def _prepared(field, value, user, *, stored, auth, base):
+def _prepared(field, value, user, *, stored, auth, base, there):
     if value is None or not field.takes_references:
         return value
     name = node_name(field)
@@ -690,7 +729,7 @@ def _prepared(field, value, user, *, stored, auth, base):
     found, problems = {}, []
     for kind, ids in by_kind.items():
         reference = references[kind]
-        rows = findable(reference, user, terms=terms[kind], ids=sorted(ids), auth=auth, base=base)
+        rows = findable(reference, user, terms=terms[kind], ids=sorted(ids), auth=auth, base=base) if there else ()
         found[kind] = {str(row.pk): row for row in rows}
     texts = {}
     for node in nodes_of(doc, name):
@@ -723,11 +762,11 @@ def frozen_references(field, row):
     `row`'s frozen shows, as they'd freeze now in its language - `[{kind, id, show, text, href}]` - refused with
     `nothing_to_freeze` for one with nothing to show yet.
     """
-    with in_language(field, row):
-        return _frozen(field, row)
+    with in_language(field, row), targets_in(where_of(row)) as there:
+        return _frozen(field, row, there)
 
 
-def _frozen(field, row):
+def _frozen(field, row, there):
     name = node_name(field)
     value = getattr(row, field.attname)
     if value is None:
@@ -741,7 +780,8 @@ def _frozen(field, row):
                 keys.append(key)
     targets = {}
     for kind in {key[0] for key in keys}:
-        targets[kind] = references[kind].resolve(sorted({key[1] for key in keys if key[0] == kind}))
+        ids = sorted({key[1] for key in keys if key[0] == kind})
+        targets[kind] = references[kind].resolve(ids) if there else {}
     frozen, problems = [], []
     for kind, id, show in keys:
         target = targets[kind].get(str(normalized_id(references[kind], id)))
@@ -795,25 +835,38 @@ def resolved_references(field, row, reader, value=None):
 def resolve_page(entries, reader):
     """
     `resolved_references()` of each `(field, row)` - or `(field, row, value)` - of `entries`, in their order: each
-    kind's rows found and checked for `reader` once for them all, each row read in its own language.
+    kind's rows found and checked for `reader` once for all the rows of one where - see `where_of()` - each row read in
+    its own language.
     """
     reader = reader if reader is not None else AnonymousUser()
     named = [(entry[0], entry[1], _named_in(*entry)) for entry in entries]
+    groups = {}
+    for index, (_field, row, _each) in enumerate(named):
+        groups.setdefault(where_of(row), []).append(index)
+    page = [None] * len(named)
+    for where, indexes in groups.items():
+        with targets_in(where) as there:
+            targets, visible = _found(reader, [named[index][2][0] for index in indexes], there)
+            for index in indexes:
+                field, row, each = named[index]
+                with in_language(field, row):
+                    page[index] = _entries(*each, targets, visible)
+    return page
+
+
+def _found(reader, keys_of_rows, there):
+    # Each kind's rows the keys name, and which of them `reader` may see - none where they aren't `there`.
     wanted = {}
-    for _field, _row, (keys, _stored, _frozen) in named:
+    for keys in keys_of_rows:
         for kind, id, _show in keys:
             if kind in references:
                 wanted.setdefault(kind, set()).add(id)
     targets, visible = {}, {}
     for kind, ids in wanted.items():
         reference = references[kind]
-        targets[kind] = reference.resolve(sorted(ids))
-        visible[kind] = reference.visible(reader, list(targets[kind].values()))
-    page = []
-    for field, row, each in named:
-        with in_language(field, row):
-            page.append(_entries(*each, targets, visible))
-    return page
+        targets[kind] = reference.resolve(sorted(ids)) if there else {}
+        visible[kind] = reference.visible(reader, list(targets[kind].values())) if there else set()
+    return targets, visible
 
 
 def _named_in(field, row, value=None):
@@ -932,9 +985,25 @@ def _filter_problems(where, reference, names):
     return []
 
 
+def where_problems():
+    """What's wrong with `REFERENCES_WHERE` and `REFERENCES_ENTER`, one sentence each."""
+    problems, given = [], {}
+    for key in ("REFERENCES_WHERE", "REFERENCES_ENTER"):
+        try:
+            given[key] = _hook(key)
+        except ImportError:
+            problems.append(_("ISIK['DJANGO']['RICHTEXT']['%(key)s'] can't be imported.") % {"key": key})
+            continue
+        if given[key] is not None and not callable(given[key]):
+            problems.append(_("ISIK['DJANGO']['RICHTEXT']['%(key)s'] isn't callable.") % {"key": key})
+    if given.get("REFERENCES_WHERE") is not None and "REFERENCES_ENTER" in given and given["REFERENCES_ENTER"] is None:
+        problems.append(_("ISIK['DJANGO']['RICHTEXT'] gives REFERENCES_WHERE and no REFERENCES_ENTER to read there."))
+    return problems
+
+
 def declaration_problems():
-    """What's wrong with each registered reference, one sentence each."""
-    problems = []
+    """What's wrong with each registered reference, and with where they're read, one sentence each."""
+    problems = where_problems()
     for kind, reference in sorted(references.items()):
         where = _("The reference %(kind)s") % {"kind": kind}
         model = reference.target_model

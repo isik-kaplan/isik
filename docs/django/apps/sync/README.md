@@ -178,7 +178,7 @@ serializer, permissions, idempotency and preconditions - in order, each in a tra
 
 - An entry refused, or raising, is that entry's result alone (a raise is a 500, `{"code": "error"}`, logged);
   it commits nothing - not its write, not its idempotency key - and the next entry runs.
-- An entry naming a model nothing syncs is a 404, `{"code": "sync_model_unknown"}`; one whose method its model's
+- An entry naming a model nothing syncs - for the request, by `SYNCED_HERE` - is a 404, `{"code": "sync_model_unknown"}`; one whose method its model's
   viewset doesn't take - no action for it, or a method outside its `http_method_names` - a 405,
   `{"code": "sync_action_not_allowed"}`. Both are answers for good: a client drops the entry, where it would retry
   a 5xx.
@@ -231,6 +231,8 @@ under, where its rows are created for a model a client creates:
 | `LAG_WARNING` | how long an open transaction may hold the feed back before each page logs a warning | None - no warning |
 | `PUSH` | `{"BACKEND": ..., "OPTIONS": {...}}` | `ViewPushBackend`, no limits |
 | `PROTOCOL_HEADER` | the header every request and response names the protocol version in - the client's `protocolHeader` the same | `Sync-Protocol` |
+| `CURSOR_NAMESPACE` | `f(request) -> str`, or its dotted path: the namespace the feed signs a cursor in - a schema, a tenant. A cursor made in another is a 410, `sync_cursor_expired` | None - one for all |
+| `SYNCED_HERE` | `f(request, synced) -> bool`, or its dotted path: whether a synced model syncs for the request. One that doesn't is left out of its feed and its snapshots, and a push's entry naming it is `sync_model_unknown` | None - every one |
 
 With `OFFLINE_PERIOD` set, `isik.E027` holds `RETENTION` to at least it - a client offline that long would come
 back to a cursor pruning passed - and `ISIK['DJANGO']['IDEMPOTENCY']['RETENTION']` to longer than it - a client

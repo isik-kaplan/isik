@@ -28,6 +28,19 @@ class TestTheSettings:
     def test_unset_is_fine(self):
         assert sync_problems() == []
 
+    @pytest.mark.parametrize("name", ["CURSOR_NAMESPACE", "SYNCED_HERE"])
+    def test_a_hook(self, name):
+        assert problems(**{name: len}) == []
+        assert problems(**{name: "builtins.len"}) == []
+        assert problems(**{name: "nowhere.at_all"}) == [f"{AREA}['{name}'] can't be imported."]
+        assert problems(**{name: 3}) == [f"{AREA}['{name}'] is a function, or its dotted path."]
+
+    def test_each_hook_refused(self):
+        assert problems(CURSOR_NAMESPACE="nowhere.at_all", SYNCED_HERE="nowhere.either") == [
+            f"{AREA}['CURSOR_NAMESPACE'] can't be imported.",
+            f"{AREA}['SYNCED_HERE'] can't be imported.",
+        ]
+
     def test_keys_it_doesn_t_know(self):
         assert problems(B=1, A=2) == [f"{AREA} has keys it doesn't know: A, B."]
 

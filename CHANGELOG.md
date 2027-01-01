@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.92.0] - 2027-01-01
+
+### Upgrading
+
+- Scheduling's `WRITABLE` hook is called `(task, row)` now - see Changed.
+
+### Added
+
+- Rich text references: `ISIK['DJANGO']['RICHTEXT']['REFERENCES_WHERE'](row)` and `REFERENCES_ENTER(where)` -
+  where a row's references' rows are read, and the context manager reading there. Reading, saving, freezing and the
+  actions enter the holding row's where, a page read once per where; `TargetsGone`, raised entering one, reads its
+  rows as gone. `isik.E037` checks the two.
+- References: `ISIK['DJANGO']['REFERENCES']['USE_FIELDS'](row)` - the project's own fields of each use a row's text
+  writes.
+- Sync: `CURSOR_NAMESPACE(request)`, the namespace a cursor is signed in - one made in another is expired - and
+  `SYNCED_HERE(request, synced)`, whether a synced model syncs for a request: left out of its feed, and
+  `sync_model_unknown` to a push. `isik.E027` checks both.
+
+### Fixed
+
+- Rich text: `from_markdown()` reads a paragraph with a schema that has no image node - it looked one up for every
+  paragraph; an image in the Markdown is still refused.
+
 ### Changed
 
 - Scheduling: `WRITABLE` is called `(task, row)` - the state row being changed or listed, its partition

@@ -39,7 +39,7 @@ ISIK = {
 | `DJANGO.DRF` | `PAGINATION_MAX_PAGE_SIZE`, `SHOWS_MISSING_PERMISSIONS` | [pagination](drf/pagination.md), [permissions](drf/permissions.md#what-a-refused-request-lacks-missingpermissionsmixin) |
 | `DJANGO.FEEDBACK` | `COMMENTS_TIPTAP_SCHEMA_PATH` | [tiptap](apps/feedback/comments/tiptap.md) |
 | `DJANGO.TEMPLATED_FIELDS` | `DELIMITERS`, `UNDEFINED`, `POLICY` | [templated fields](apps/templated_fields/README.md) |
-| `DJANGO.RICHTEXT` | `FORMAT`, `SCHEMA_PATH` | [rich text](apps/common/db/richtext.md) |
+| `DJANGO.RICHTEXT` | `FORMAT`, `SCHEMA_PATH`, `REFERENCES`, `REFERENCES_WHERE`, `REFERENCES_ENTER` | [rich text](apps/common/db/richtext.md) |
 | `DJANGO.ATTACHMENTS` | `ATTACHMENT_MODEL`, `USE_MODEL` | [attachments](apps/attachments/README.md) |
 | `DJANGO.DOCUMENTS` | `DOCUMENT_MODEL`, `VERSION_MODEL`, `TEXT_MODEL` | [documents](apps/documents/README.md) |
 

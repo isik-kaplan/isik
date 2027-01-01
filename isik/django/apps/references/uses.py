@@ -24,10 +24,12 @@ from django.db import models, transaction
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Cast, Now
 from django.db.models.signals import post_delete, post_save
+from django.utils.module_loading import import_string
 
 from isik._internal.translation import gettext as _
 from isik.django.apps.common.db.richtext import references as referencing
 from isik.django.apps.references.swapping import get_reference_use_model
+from isik.django.conf import django_setting
 
 
 logger = logging.getLogger(__name__)
@@ -125,25 +127,38 @@ def _signed_in(user):
     return user if user is not None and user.is_authenticated else None
 
 
+def use_fields(row):
+    """What the project writes on each of `row`'s uses besides - `ISIK['DJANGO']['REFERENCES']['USE_FIELDS'](row)`."""
+    hook = django_setting("REFERENCES", "USE_FIELDS")
+    if hook is None:
+        return {}
+    return dict((import_string(hook) if isinstance(hook, str) else hook)(row))
+
+
 def sync_uses(row, field, user):
     """
-    Writes the uses of `row`'s `field` - `user` naming what's new - and, once the save commits, runs the actions due.
+    Writes the uses of `row`'s `field` - `user` naming what's new, with `use_fields(row)` - and, once the save
+    commits, runs the actions due.
     """
     holder = {"holder_type": _type_of(row), "holder_id": str(row.pk), "field": field.name}
     names = referencing.named(field, row)
     held = {(use.kind, use.target_id): use for use in _uses().filter(**holder)}
     use = get_reference_use_model()
     named_by = _signed_in(user)
+    own = use_fields(row)
     _uses().bulk_create(
-        [use(**holder, kind=kind, target_id=target, named_by=named_by) for kind, target in sorted(names - set(held))],
+        [
+            use(**holder, **own, kind=kind, target_id=target, named_by=named_by)
+            for kind, target in sorted(names - set(held))
+        ],
         ignore_conflicts=True,
     )
     for (kind, _target), each in held.items():
         if (kind, _target) in names and each.removed_at is not None:
             again = {"acted_at": None, "unacted_at": None} if _acts_again(kind) else {}
-            _uses().filter(pk=each.pk).update(removed_at=None, named_by=named_by, **again)
+            _uses().filter(pk=each.pk).update(**own, removed_at=None, named_by=named_by, **again)
     gone = [each.pk for key, each in held.items() if key not in names and each.removed_at is None]
-    _uses().filter(pk__in=gone).update(removed_at=Now())
+    _uses().filter(pk__in=gone).update(**own, removed_at=Now())
     model, pk = type(row), row.pk
 
     def run_actions():
@@ -182,10 +197,16 @@ def act(model, pk, field_name, user):
 
 
 def _run(use, due, reference, by):
-    """Claims `use` for its `due` action and runs it, in one transaction - False where it wasn't due or it failed."""
-    target = reference.resolve([use.target_id]).get(use.target_id)
-    if target is None:
-        return False
+    """
+    Claims `use` for its `due` action and runs it, in one transaction, in the holding row's where - False where it
+    wasn't due, its target isn't there, or it failed.
+    """
+    with referencing.targets_in(referencing.where_of(by.row)) as there:
+        target = reference.resolve([use.target_id]).get(use.target_id) if there else None
+        return target is not None and _claimed(use, due, reference, by, target)
+
+
+def _claimed(use, due, reference, by, target):
     if due == "referenced":
         claim, method, signal = (
             {"acted_at__isnull": True, "removed_at__isnull": True},
@@ -215,6 +236,11 @@ def _run(use, due, reference, by):
         logger.exception("The %s action of %s for %s %s failed.", due, use.kind, use.holder_type_id, use.holder_id)
         return False
     return True
+
+
+def _there(reference, use, row):
+    with referencing.targets_in(referencing.where_of(row)) as there:
+        return there and bool(reference.resolve([use.target_id]))
 
 
 # Deleting what's named.
@@ -281,7 +307,7 @@ def reference_use_drift(*, repair=False, limit=None):
             for use in uses:
                 reference = referencing.references.get(use.kind)
                 due = None if reference is None else _due(use, reference, field, row)
-                if due is not None and reference.resolve([use.target_id]):
+                if due is not None and _there(reference, use, row):
                     found.append(
                         _("%(model)s %(pk)s's %(field)s has %(kind)s %(target)s's %(action)s action to run.")
                         % {

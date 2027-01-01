@@ -50,8 +50,22 @@ def setting_problems():
             )
     if not _is_count(conf.setting("PAGE_LIMIT")):
         problems.append(_("%(area)s['PAGE_LIMIT'] is a whole number of at least 1, or None.") % {"area": AREA})
+    problems += _hook_problems()
     problems += _push_problems()
     problems += _offline_problems()
+    return problems
+
+
+def _hook_problems():
+    problems = []
+    for name in conf.HOOKS:
+        try:
+            hook = conf.hook(name)
+        except ImportError:
+            problems.append(_("%(area)s['%(name)s'] can't be imported.") % {"area": AREA, "name": name})
+            continue
+        if hook is not None and not callable(hook):
+            problems.append(_("%(area)s['%(name)s'] is a function, or its dotted path.") % {"area": AREA, "name": name})
     return problems
 
 

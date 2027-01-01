@@ -1385,3 +1385,104 @@ class TestEdges:
 def test_the_connection_is_postgres():
     # Searching uses icontains, which every backend has - this suite's is Postgres.
     assert connection.vendor == "postgresql"
+
+
+class TestWhere:
+    def test_a_row_is_read_in_its_where_each_where_once(self, wheres, inside, alice, gadget):
+        memos = [Memo.objects.create(body=body(reference("widget", gadget.pk, "link", "Old"))) for _each in range(3)]
+        wheres.update({str(memos[0].pk): "a", str(memos[1].pk): "b", str(memos[2].pk): "a"})
+        inside.clear()
+
+        page = referencing.resolve_page([(FIELD, memo) for memo in memos], alice)
+
+        assert [read[0]["text"] for read in page] == ["Gadget"] * 3
+        assert [where for what, where in inside if what == "widget.resolve"] == ["a", "b"]
+        assert {where for what, where in inside if what in ("widget.visible", "shown")} == {"a", "b"}
+        assert None not in {where for _what, where in inside}
+
+    def test_a_gone_where_reads_each_text_as_stored_unlinked(self, wheres, inside, alice, gadget):
+        memo = Memo.objects.create(
+            body=body(reference("widget", gadget.pk, "link", "Old"), reference("person", alice.pk, "name", "alice"))
+        )
+        wheres[str(memo.pk)] = "gone"
+        inside.clear()
+
+        assert FIELD.resolved_references(memo, alice) == [
+            {"kind": "widget", "id": str(gadget.pk), "show": "link", "text": "Old", "href": None, "hidden": False},
+            {"kind": "person", "id": str(alice.pk), "show": "name", "text": "Someone", "href": None, "hidden": True},
+        ]
+        assert inside == []
+
+    def test_a_row_of_no_where_reads_where_the_code_is(self, wheres, inside, alice, gadget):
+        memo = Memo.objects.create(body=body(reference("widget", gadget.pk, "link", "Old")))
+        inside.clear()
+
+        assert FIELD.resolved_references(memo, alice)[0]["text"] == "Gadget"
+        assert {where for _what, where in inside} == {None}
+        assert referencing.where_of(None) is None
+
+    def test_unset_a_row_has_no_where(self, gadget):
+        assert referencing.where_of(Memo(body=None)) is None
+
+    def test_saving_finds_in_the_rows_where(self, wheres, inside, alice, gadget):
+        memo = Memo(body=None)
+        wheres[str(memo.pk)] = "a"
+        value = body(reference("widget", gadget.pk, "link", "x"))
+
+        assert texts(referencing.prepared_value(FIELD, value, alice, row=memo)) == ["Gadget"]
+        assert {where for _what, where in inside} == {"a"}
+
+    def test_saving_in_a_gone_where_keeps_what_it_held_and_refuses_the_new(self, wheres, alice, gadget):
+        memo = Memo(body=None)
+        wheres[str(memo.pk)] = "gone"
+        stored = body(reference("widget", gadget.pk, "link", "Old"))
+
+        kept = referencing.prepared_value(FIELD, stored, alice, stored=stored, row=memo)
+        with pytest.raises(ValidationError) as refused:
+            referencing.prepared_value(FIELD, stored, alice, row=memo)
+
+        assert texts(kept) == ["Old"]
+        assert [error.code for error in refused.value.error_list] == ["reference_not_found"]
+
+    def test_freezing_resolves_in_the_rows_where(self, wheres, inside, alice, gadget):
+        memo = Memo(body=body(reference("widget", gadget.pk, "link", "x")))
+        wheres[str(memo.pk)] = "a"
+
+        assert [each["text"] for each in referencing.frozen_references(FIELD, memo)] == ["Gadget"]
+        assert [where for what, where in inside if what == "widget.resolve"] == ["a"]
+        wheres[str(memo.pk)] = "gone"
+        with pytest.raises(ValidationError) as refused:
+            referencing.frozen_references(FIELD, memo)
+        assert [error.code for error in refused.value.error_list] == ["nothing_to_freeze"]
+
+
+class TestWhereChecks:
+    @pytest.mark.parametrize(
+        ("given", "problems"),
+        [
+            ({"REFERENCES_WHERE": len, "REFERENCES_ENTER": "contextlib.nullcontext"}, []),
+            ({}, []),
+            (
+                {"REFERENCES_WHERE": len},
+                ["ISIK['DJANGO']['RICHTEXT'] gives REFERENCES_WHERE and no REFERENCES_ENTER to read there."],
+            ),
+            ({"REFERENCES_ENTER": len}, []),
+            (
+                {"REFERENCES_WHERE": "nowhere.at_all", "REFERENCES_ENTER": 3},
+                [
+                    "ISIK['DJANGO']['RICHTEXT']['REFERENCES_WHERE'] can't be imported.",
+                    "ISIK['DJANGO']['RICHTEXT']['REFERENCES_ENTER'] isn't callable.",
+                ],
+            ),
+            (
+                {"REFERENCES_WHERE": len, "REFERENCES_ENTER": "nowhere.at_all"},
+                ["ISIK['DJANGO']['RICHTEXT']['REFERENCES_ENTER'] can't be imported."],
+            ),
+        ],
+    )
+    def test_the_settings(self, settings, given, problems):
+        areas = isik_areas(settings)
+        areas.RICHTEXT = {**areas.RICHTEXT, **given}
+
+        assert referencing.where_problems() == problems
+        assert referencing.declaration_problems() == problems

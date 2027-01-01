@@ -1,12 +1,13 @@
 """The feed beyond the protocol's fixtures: cursors, limits, snapshots asked for, and rows a person can't see."""
 
 import pytest
+from django.core import signing
 from django.db import connection
 from django.test import override_settings
 from rest_framework.permissions import BasePermission
 from rest_framework.test import APIClient
 
-from isik.django.apps.sync.feed import CursorExpired, decode_cursor, encode_cursor
+from isik.django.apps.sync.feed import CURSOR_SALT, CursorExpired, decode_cursor, encode_cursor
 from isik.django.apps.sync.swapping import get_sync_log_model
 from isik.django.conf import override_isik
 from tests.django.apps.sync import support
@@ -59,11 +60,50 @@ class TestACursor:
         with pytest.raises(CursorExpired):
             decode_cursor("made-up")
 
+    def test_one_made_in_another_namespace_is_expired(self, client):
+        spaces = iter(["a", "a", "b"])
+
+        def namespace(request):
+            assert str(request.user.pk) == ALICE
+            return next(spaces)
+
+        with override_isik(DJANGO={"SYNC": {"CURSOR_NAMESPACE": namespace}}):
+            cursor = caught_up(client)
+            assert pulled(client, cursor=cursor)["cursor"] == cursor
+            response = client.get("/sync/changes", {"cursor": cursor}, headers=HEADERS)
+
+        assert (response.status_code, response.json()) == (410, {"code": "sync_cursor_expired"})
+        assert decode_cursor(cursor, "a")["p"]
+        with pytest.raises(CursorExpired):
+            decode_cursor(cursor)
+        assert encode_cursor({"p": 1}, "a") != encode_cursor({"p": 1})
+        # One made before namespaces were, signed in none, still reads.
+        assert encode_cursor({"p": 1}) == signing.Signer(salt=CURSOR_SALT).sign_object({"p": 1})
+
     def test_holds_its_state_signed(self):
         state = {"p": [1, 2], "open": None, "queue": []}
 
         assert decode_cursor(encode_cursor(state)) == state
         assert encode_cursor(state) == encode_cursor(state)
+
+
+class TestWhatSyncsHere:
+    def test_a_model_not_synced_here_is_neither_served_nor_snapshotted(self, client):
+        support.create("tasks", task(1))
+        support.create("projects", {"id": "0190a000-0000-7000-8000-200000000001", "owner": ALICE, "name": "p"})
+
+        with override_isik(DJANGO={"SYNC": {"SYNCED_HERE": "tests.django.apps.sync.test_feed.no_tasks"}}):
+            first = pulled(client)
+            again = pulled(client, cursor=first["cursor"], snapshot=["tasks"])
+
+        assert "tasks" not in {model for _op, model, _id in ops(first)}
+        assert ("upsert", "projects") in [(op, model) for op, model, _id in ops(first)]
+        assert decode_cursor(again["cursor"])["queue"] == []
+
+
+def no_tasks(request, synced):
+    assert str(request.user.pk) == ALICE
+    return synced.name != "tasks"
 
 
 class TestTheLimit:

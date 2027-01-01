@@ -381,6 +381,9 @@ class TestReadingMarkdown:
 
         assert str(node.value) == "The schema has no horizontal_rule node for Markdown's horizontal_rule."
         assert str(mark.value) == "The schema has no em mark for Markdown's em."
+        assert format.from_markdown("a") == doc(paragraph({"type": "text", "text": "a"}))
+        with pytest.raises(ValueError, match="^The schema has no image node for Markdown's image.$"):
+            format.from_markdown("![](s)")
 
     def test_markup_with_no_node_to_read_into_is_refused(self, monkeypatch):
         from markdown_it.token import Token

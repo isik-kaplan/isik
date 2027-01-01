@@ -333,8 +333,9 @@ class _Reader:
 
     def closed(self, kind, token, content, parent):
         if kind == "paragraph":
-            image = self.node_type("image")
-            if not image.is_block:
+            # A schema with no image node holds no image here - one in the Markdown is refused as it's read.
+            image = self.schema.nodes.get(self.names["image"])
+            if image is None or not image.is_block:
                 parent.append(self.make("paragraph", None, content))
                 return
             # Where images are blocks, one amid text splits its paragraph.

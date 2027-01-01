@@ -6,8 +6,9 @@ model's REST view, in a transaction of its own.
     ISIK['DJANGO']['SYNC']['PUSH'] = {"BACKEND": "acme.sync.QueuedPushBackend", "OPTIONS": {"MAX_ENTRIES": 200}}
 
 Whatever the backend, an entry's result is `{key, status, etag?, data? | current? | errors?}`, in entry order.
-An entry naming a model nothing syncs is answered `404 {"code": "sync_model_unknown"}`, and one whose method its
-model's viewset doesn't take `405 {"code": "sync_action_not_allowed"}`.
+An entry naming a model nothing syncs - for this request, by `SYNCED_HERE` - is answered
+`404 {"code": "sync_model_unknown"}`, and one whose method its model's viewset doesn't take
+`405 {"code": "sync_action_not_allowed"}`.
 """
 
 import contextlib
@@ -22,7 +23,7 @@ from rest_framework import status
 from rest_framework.renderers import JSONRenderer
 from rest_framework.schemas.generators import EndpointEnumerator
 
-from isik.django.apps.sync.declarations import synced_models
+from isik.django.apps.sync.declarations import synced_here
 from isik.django.apps.sync.reading import viewset_of
 
 
@@ -157,7 +158,7 @@ class ViewPushBackend(PushBackend):
         return [self.run_entry(request, index, entry, routes) for index, entry in enumerate(entries)]
 
     def run_entry(self, request, index, entry, routes):
-        synced = synced_models().get(entry["model"])
+        synced = synced_here(request).get(entry["model"])
         if synced is None:
             return {"key": entry["key"], "status": status.HTTP_404_NOT_FOUND, "errors": {"code": "sync_model_unknown"}}
         if not takes(viewset_of(synced), entry["method"]):

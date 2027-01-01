@@ -217,6 +217,27 @@ http(s) one or a path of this site, refused otherwise when a show gives one. `fi
 `to_markdown(value, round_trip=True)` writes `[text](ref:kind/id#show)`, each part percent-encoded, which
 `from_markdown()` reads back to one - it passes the same refusal as a node through `prepared_value()`.
 
+### Where
+
+A row's references may name rows living elsewhere - another schema, a tenant's database:
+
+```python
+ISIK["DJANGO"]["RICHTEXT"] = {
+    ...,
+    "REFERENCES_WHERE": "ops.tenancy.partition_of",   # f(row) -> where its references' rows are, None for here
+    "REFERENCES_ENTER": "ops.tenancy.in_schema",      # f(where) -> a context manager reading there
+}
+```
+
+Reading, saving (`prepared_value(row=...)`), freezing and the actions each enter the holding row's where around
+reading its references' rows - and working out their shows. A page of rows is read once for each where its rows
+have. A context manager raising `TargetsGone` as it's entered makes that where's rows found nowhere: a reader gets
+each reference's last known text, unlinked, as for a row that's gone; a save refuses a reference it names anew and
+keeps the texts of those it held; freezing refuses with `nothing_to_freeze`; an action stays due, for
+`reference_use_drift(repair=True)` to run once its rows are there again. What has no row - a writer's search, a new
+row's save - reads where the code already is. `isik.E037` refuses a `REFERENCES_WHERE` without a
+`REFERENCES_ENTER`, and either that can't be imported or isn't callable.
+
 ### Over REST
 
 - `RichTextSerializerField` refuses and writes references as `prepared_value()` does, for the asking user, each

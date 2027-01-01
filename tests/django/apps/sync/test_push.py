@@ -171,6 +171,21 @@ class TestAnEntrysRequest:
 
 @pytest.mark.django_db
 class TestPushing:
+    def test_an_entry_of_a_model_not_synced_here_is_unknown(self, client):
+        asked = []
+
+        def here(request, synced):
+            asked.append((str(request.user.pk), synced.name))
+            return synced.name != "tasks"
+
+        with override_isik(DJANGO={"SYNC": {"SYNCED_HERE": here}}):
+            response = pushed(client, created())
+
+        assert response.json()["results"][0]["status"] == 404
+        assert response.json()["results"][0]["errors"] == {"code": "sync_model_unknown"}
+        assert ("tasks" in [name for _pk, name in asked], {pk for pk, _name in asked}) == (True, {ALICE})
+        assert SyncTask.objects.count() == 0
+
     def test_an_entry_raising_is_its_own_500_and_writes_nothing(self, client, monkeypatch, caplog):
         def broken(self, serializer):
             serializer.save()

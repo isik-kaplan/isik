@@ -228,6 +228,14 @@ def synced_models():
     return dict(sorted(SYNCED.items()))
 
 
+def synced_here(request):
+    """The models of `synced_models()` syncing for `request` - those `SYNCED_HERE` says, every one where it's unset."""
+    from isik.django.apps.sync import conf
+
+    here = conf.hook("SYNCED_HERE")
+    return {name: synced for name, synced in synced_models().items() if here is None or here(request, synced)}
+
+
 def memberships_by_kind():
     """{kind: Memberships} - each scope kind's memberships, from the first synced model declaring them."""
     found = {}
