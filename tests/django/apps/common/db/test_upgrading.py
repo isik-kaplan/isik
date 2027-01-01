@@ -1,48 +1,49 @@
 """Carrying rows across an upgrade - in SQL, never rendering a state's models."""
 
+from types import SimpleNamespace
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 
 from isik.django.apps.common.db.upgrading import CopyHolderLabels, CopyNamedBy
 from tests.testapp.models import Memo
 
 
-BEFORE = ("isik_references", "0001_initial")
-AFTER = ("isik_references", "0002_holder_label")
+def probed(*operations):
+    """Runs `operations` on a table standing in for a use model's, mid-upgrade - returns its rows."""
+    state = SimpleNamespace(models={("app", "probe"): SimpleNamespace(options={"db_table": "upgrading_probe"})})
+    with connection.schema_editor() as editor:
+        for operation in operations:
+            operation.database_forwards("app", editor, state, state)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT holder_label, named_by_text FROM upgrading_probe ORDER BY id")
+        return cursor.fetchall()
 
 
 @pytest.fixture
-def migrated_back(transactional_db):
-    executor = MigrationExecutor(connection)
-    executor.migrate([BEFORE])
-    yield executor
-    executor = MigrationExecutor(connection)
-    executor.migrate([AFTER])
-
-
-def test_a_reference_use_keeps_its_holder_and_saver(migrated_back):
-    alice = get_user_model().objects.create(username="alice", email="alice@example.com")
-    old = migrated_back.loader.project_state(BEFORE).apps.get_model("isik_references", "ReferenceUse")
-    kept = old.objects.create(
-        holder_type_id=ContentType.objects.get_for_model(Memo).pk,
-        holder_id="m",
-        field="body",
-        kind="widget",
-        target_id="w",
-        named_by_id=alice.pk,
-    )
-    nobody = old.objects.create(
-        holder_type_id=ContentType.objects.get_for_model(Memo).pk, holder_id="n", field="body", kind="w", target_id="x"
-    )
-
-    MigrationExecutor(connection).migrate([AFTER])
-
+def probe(db):
     with connection.cursor() as cursor:
-        cursor.execute("SELECT id, holder_label, named_by_id FROM isik_reference_use ORDER BY holder_id")
-        assert cursor.fetchall() == [(kept.pk, "testapp.memo", str(alice.pk)), (nobody.pk, "testapp.memo", None)]
+        cursor.execute(
+            "CREATE TABLE upgrading_probe (id int PRIMARY KEY, holder_type_id int, holder_label varchar(200), "
+            "named_by_id uuid, named_by_text varchar(64))"
+        )
+    return connection
+
+
+def test_a_use_keeps_its_holder_and_saver(probe):
+    alice = get_user_model().objects.create(username="alice", email="alice@example.com")
+    memo = ContentType.objects.get_for_model(Memo).pk
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO upgrading_probe (id, holder_type_id, named_by_id) VALUES (1, %s, %s), (2, %s, NULL)",
+            [memo, alice.pk, memo],
+        )
+
+    rows = probed(CopyHolderLabels("probe"), CopyNamedBy("probe", into="named_by_text"))
+
+    assert rows == [("testapp.memo", str(alice.pk)), ("testapp.memo", None)]
 
 
 class TestAnOperation:
@@ -96,6 +97,8 @@ class TestAnOperation:
         editor = type("Editor", (), {"execute": lambda self, sql: ran.append(sql)})()
 
         operation.database_forwards("app", editor, None, None)
-        operation.database_backwards("app", editor, None, None)
 
         assert ran == []
+
+    def test_refuses_migrating_back(self):
+        assert (CopyHolderLabels("use").reversible, CopyNamedBy("use", into="x").reversible) == (False, False)

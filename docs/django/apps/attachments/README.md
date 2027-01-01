@@ -53,7 +53,8 @@ rule left None holds nothing back. A file sits in any number of libraries, and e
   rename a library refuses is refused by the database.
 - `AttachmentUse` - that one row shows an attachment: `attachment` (`PROTECT` - one in use can't be deleted),
   `holder_label` (the row's concrete model, as its lower-case `app_label.model` - a plain column, no key to
-  `ContentType`), `holder_id`, `field`. Unique on those four, holder first, so "what does this row show" reads its
+  `ContentType` - `uses.label_of(model_or_row)` writes it, `uses.model_of(label)` reads it), `holder_id`, `field`.
+  Unique on those four, holder first, so "what does this row show" reads its
   index; "what shows this file" reads `attachment`'s.
 
 Each is swappable: a project subclasses `AbstractAttachment`, `AbstractAttachmentMembership` and

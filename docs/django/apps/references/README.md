@@ -24,7 +24,8 @@ schema than the rows they're of:
 A row's uses go with it - its delete, a cascade's included. `uses_of(target)` - a queryset of the uses naming a row
 that their texts still name; `uses_in(row, field_name=None)` - a row's, removed ones too. `holders_of(uses)` - `[(use,
 row)]`, one query for each model holding them, leaving out rows that are gone and models no longer installed - read
-where the code is; who may see one stays the project's.
+where the code is; who may see one stays the project's. `label_of(model_or_row)` - the `holder_label` of a model's
+uses, or a row's; `model_of(label)` - the model one names, None for one no longer installed.
 
 The use model is swappable: subclass `AbstractReferenceUse` - `class Meta(AbstractReferenceUse.Meta)` brings its
 constraint, and each concrete model gets its `(kind, target_id)` index - and name it in

@@ -14,11 +14,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrations: `isik_references` 0002 and `isik_attachments` 0003. A use names its row's model by `holder_label` - its
   lower-case `app_label.model` - in place of `holder_type`, a key to `ContentType`; a reference's use names its saver
   by `named_by_id`, the user's primary key as text, in place of `named_by`, a key to the user model. isik's
-  migrations copy what the old columns held. A project owning `AttachmentUse` or `ReferenceUse`: run makemigrations,
-  then, between adding `holder_label` - with `preserve_default=False` - and removing `holder_type`, put
-  `isik.django.apps.common.db.upgrading.CopyHolderLabels("<model>")`; for a reference use, add the new field as
-  `named_by_text`, put `CopyNamedBy("<model>", into="named_by_text")`, remove `named_by`, and rename `named_by_text`
-  to `named_by_id` - isik's `isik_references` 0002 is the pattern.
+  migrations copy what the old columns held. Migrating back past them is refused - the old keys can't come back.
+- **A project owning `AttachmentUse` or `ReferenceUse` edits the migration makemigrations writes.** makemigrations
+  asks for a default for `holder_label`; whatever is typed is what every existing use gets unless the copy runs. Order
+  its operations as isik's `isik_references` 0002 does - for a reference use:
+
+  ```python
+  from isik.django.apps.common.db.upgrading import CopyHolderLabels, CopyNamedBy
+
+  operations = [
+      # makemigrations' RemoveTrigger and RemoveConstraint first, as it writes them.
+      migrations.AddField("referenceuse", "holder_label", models.CharField(...), preserve_default=False),
+      migrations.AddField("referenceuse", "named_by_text", models.CharField(...)),   # named_by_id's field, renamed
+      CopyHolderLabels("referenceuse"),
+      migrations.RemoveField("referenceuse", "holder_type"),
+      CopyNamedBy("referenceuse", into="named_by_text"),
+      migrations.RemoveField("referenceuse", "named_by"),
+      migrations.RenameField("referenceuse", "named_by_text", "named_by_id"),
+      # makemigrations' AddTrigger and AddConstraint last.
+  ]
+  ```
+
+  An attachment use takes the `holder_label` lines alone. The two operations work in SQL on the table the state
+  names, never rendering a state's models, skip a model swapped for another, and ask the project's routers.
+- Code reading `use.holder_type` or `use.named_by` reads `use.holder_label` - `label_of()` writes one, `model_of()`
+  reads one - and `use.named_by_id`.
 
 ### Added
 

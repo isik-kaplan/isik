@@ -18,7 +18,8 @@ from django.db.migrations.operations.base import Operation
 
 
 class _Copy(Operation):
-    reversible = True
+    # Migrating back would bring the old keys back empty, and `holder_type` can't be - refused before anything runs.
+    reversible = False
     reduces_to_sql = True
 
     def __init__(self, model_name):
@@ -46,10 +47,6 @@ class _Copy(Operation):
         table = self._table(app_label, schema_editor, from_state)
         if table is not None:
             schema_editor.execute(self.sql(schema_editor.quote_name(table), schema_editor.quote_name))
-
-    def database_backwards(self, app_label, schema_editor, from_state, to_state):
-        # The old columns come back empty - what they held isn't kept.
-        pass
 
 
 class CopyHolderLabels(_Copy):
